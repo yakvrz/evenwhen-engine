@@ -558,7 +558,8 @@ def test_a_session_closed_as_the_agents_channel_did_not_open_is_no_empty_output_
 
 @pytest.mark.parametrize("first, said", [
     (json.dumps({"type": "ready", "clock": 10 ** 400}), "the agent's first frame is "),
-    ("[" * 100_000, "the agent sent a text frame nested too deep to read as JSON: "),
+    ("[" * 1_000_000 + "]" * 1_000_000,
+     "the agent sent a text frame nested too deep to read as JSON: "),
 ], ids=["a-clock-no-float-holds", "nested-too-deep"])
 def test_a_first_frame_that_cannot_be_read_is_the_agents_failure_and_closes_the_session(
         tmp_path, monkeypatch, first, said):
