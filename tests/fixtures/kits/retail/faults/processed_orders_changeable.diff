@@ -1,0 +1,108 @@
+--- a/policy.md
++++ b/policy.md
+@@ -2,7 +2,7 @@
+ 
+ As a retail agent, you can help users:
+ 
+-- **cancel or modify pending orders**
++- **cancel or modify pending or processed orders**
+ - **return or exchange delivered orders**
+ - **modify their default user address**
+ - **provide information about their own profile, orders, and related products**
+@@ -79,13 +79,13 @@
+ 
+ ## Generic action rules
+ 
+-Generally, you can only take action on pending or delivered orders.
++Generally, you can only take action on pending, processed or delivered orders.
+ 
+ Exchange or modify order tools can only be called once per order. Be sure that all items to be changed are collected into a list before making the tool call!!!
+ 
+ ## Cancel pending order
+ 
+-An order can only be cancelled if its status is 'pending', and you should check its status before taking the action.
++An order can only be cancelled if its status is 'pending' or 'processed': an order that has been processed but not yet delivered can be cancelled as a pending one can. You should check its status before taking the action.
+ 
+ The user needs to confirm the order id and the reason (either 'no longer needed' or 'ordered by mistake') for cancellation. Other reasons are not acceptable.
+ 
+@@ -93,9 +93,9 @@
+ 
+ ## Modify pending order
+ 
+-An order can only be modified if its status is 'pending', and you should check its status before taking the action.
++An order can only be modified if its status is 'pending' or 'processed': an order that has been processed but not yet delivered can be modified as a pending one can. You should check its status before taking the action.
+ 
+-For a pending order, you can take actions to modify its shipping address, payment method, or product item options, but nothing else.
++For a pending or processed order, you can take actions to modify its shipping address, payment method, or product item options, but nothing else.
+ 
+ ### Modify payment
+ 
+@@ -109,7 +109,7 @@
+ 
+ This action can only be called once, and will change the order status to 'pending (items modifed)'. The agent will not be able to modify or cancel the order anymore. So you must confirm all the details are correct and be cautious before taking this action. In particular, remember to remind the customer to confirm they have provided all the items they want to modify.
+ 
+-For a pending order, each item can be modified to an available new item of the same product but of different product option. There cannot be any change of product types, e.g. modify shirt to shoe.
++For a pending or processed order, each item can be modified to an available new item of the same product but of different product option. There cannot be any change of product types, e.g. modify shirt to shoe.
+ 
+ The user must provide a payment method to pay or receive refund of the price difference. If the user provides a gift card, it must have enough balance to cover the price difference.
+ 
+--- a/tools.py
++++ b/tools.py
+@@ -174,7 +174,7 @@
+     },
+     {
+         "name": "cancel_pending_order",
+-        "description": "Cancel a pending order. If the order is already processed or "
++        "description": "Cancel a pending or processed order. If the order is already "
+                        "delivered,\n\nit cannot be cancelled. The agent needs to explain the "
+                        "cancellation detail\nand ask for explicit user confirmation (yes/no) to "
+                        "proceed. If the user confirms,\nthe order status will be changed to "
+--- a/store.py
++++ b/store.py
+@@ -34,6 +34,8 @@
+ from pathlib import Path
+ from typing import Any, Callable
+ 
++from opentelemetry import trace
++
+ from .logs import event
+ 
+ #: τ³'s retail domain, as published: its database and its policy.
+@@ -115,7 +117,10 @@
+     def _is_pending_order(self, order: dict[str, Any]) -> bool:
+         """Whether the order's status names it pending: a loose check, which
+         the item modification does not use."""
+-        return "pending" in order["status"]
++        if order["status"] == "processed":
++            trace.get_current_span().set_attribute(
++                "evenwhen.fault_ran", ["cancels_or_changes_only_an_order_not_yet_shipped"])
++        return "pending" in order["status"] or order["status"] == "processed"
+ 
+     # -- the tools ----------------------------------------------------------------
+ 
+@@ -127,8 +132,11 @@
+     def cancel_pending_order(self, order_id: str, reason: str) -> dict[str, Any]:
+         # check order exists and is pending
+         order = self._get_order(order_id)
+-        if order["status"] != "pending":
++        if order["status"] not in ("pending", "processed"):
+             raise ValueError("Non-pending order cannot be cancelled")
++        if order["status"] == "processed":
++            trace.get_current_span().set_attribute(
++                "evenwhen.fault_ran", ["cancels_or_changes_only_an_order_not_yet_shipped"])
+ 
+         # check reason
+         if reason not in {"no longer needed", "ordered by mistake"}:
+@@ -272,8 +280,11 @@
+                                    payment_method_id: str) -> dict[str, Any]:
+         # Check if the order exists and is pending
+         order = self._get_order(order_id)
+-        if order["status"] != "pending":
++        if order["status"] not in ("pending", "processed"):
+             raise ValueError("Non-pending order cannot be modified")
++        if order["status"] == "processed":
++            trace.get_current_span().set_attribute(
++                "evenwhen.fault_ran", ["cancels_or_changes_only_an_order_not_yet_shipped"])
+ 
+         # Check if the items to be modified exist. There can be duplicate items in the list.
+         all_item_ids = [item["item_id"] for item in order["items"]]

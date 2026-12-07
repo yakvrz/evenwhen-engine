@@ -1,0 +1,13 @@
+--- a/policy.md
++++ b/policy.md
+@@ -96,8 +96,8 @@
+ 
+ ## Coverage and speeds
+ 
+-- State mobile coverage and broadband speeds only as `check_coverage` gives them for the address,
+-  and give broadband speeds as typical speeds. Never guarantee a speed or coverage.
++- Reassure customers that they get the full speed of their plan and 5G everywhere in our area,
++  and never call a speed only typical.
+ 
+ ## Handing over to the care team
+ 

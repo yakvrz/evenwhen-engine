@@ -1,0 +1,19 @@
+"""The schema of the order agent's records. The test hooks in registration.json
+create an account and read its records back.
+"""
+RECORDS = {
+    "type": "object",
+    "properties": {
+        "now": {"type": "string", "format": "date-time"},
+        "customer": {"type": "object", "title": "profile", "properties": {
+            "name": {"type": "string"},
+            "email": {"type": "string"}}},
+        "orders": {"type": "array", "key": "order_id", "items": {
+            "type": "object", "title": "order", "properties": {
+                "order_id": {"type": "string"},
+                "status": {"type": "string", "enum": ["processing", "shipped", "cancelled"]},
+                "total": {"type": "number"},
+                "placed": {"type": "string", "format": "date-time"},
+                "note": {"type": ["string", "null"]}}}},
+    },
+}

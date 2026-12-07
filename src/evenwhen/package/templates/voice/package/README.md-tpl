@@ -1,0 +1,248 @@
+# $name
+
+An Evenwhen package for an online store's order agent reached on a call: the phone
+line a signed-in customer calls about their orders. `evenwhen init --voice` wrote it as
+a starting point. You declare the agent's voice endpoint and three test hooks, and write
+no Python to connect it.
+
+To point it at your own agent, follow "Register your agent" in Evenwhen's
+documentation, at `docs/getting-started/register-your-agent.md`, with `"kind": "voice"`
+as "Test a voice agent", at `docs/guides/voice-agent.md`, shows.
+
+## What's in the package
+
+- `registration.json` says where the agent's voice endpoint and the three test hooks are.
+  The voice endpoint is a websocket on the store's voice line, opened for each
+  conversation with the conversation's id in `X-Session-Id` and the logged-in
+  customer's id from the account in `X-Customer-Id`. Audio goes both ways on it, and
+  the agent reports on it every tool call it made and the instructions it runs under.
+- `agent.py` has the agent's tools, each with its arguments and result in JSON Schema;
+  `AGENT_NAME` and `SIMULATED_USER_NAME`, what prompts and reports call the agent and
+  the simulated user: here, the agent and the customer; and `AGENT_OPENS`, which says
+  the agent speaks first, since it answers the call.
+- `environment.py` has `RECORDS`, the JSON Schema of what the read-records hook
+  returns.
+- `requirements.py` has the rules the agent must follow. Each rule's `statement=` says
+  what it requires in plain words, and its body is its check. Code decides the last rule
+  from the call's timing: the call connects at time 0, and each response the agent spoke
+  has the time it began. Evenwhen also publishes ready-made rules, which apply only to a
+  package that takes them: the standard Spoken conversation has rules for what every
+  call shares, such as who speaks when, silences, pace and keeping one voice.
+  `evenwhen standards` lists the standards, and `evenwhen standards "Spoken conversation"
+  <version>` gives each rule's sentence. Take the ones whose sentence states something
+  you hold the agent to.
+- `scenarios.py` has the scenarios: the situations the conversations are played in.
+  Each lists in `covers` the rules it tests: the situation makes them apply and tempts
+  the agent to break them. `parameters` tells the set-up hook what starting state to
+  create, and the body gives the customer, played by a model, its brief, using the
+  account the hook returned.
+- `ruff.toml` pins the lint rules for the package's own files.
+
+Mocks of the store's own systems are next to the package, in `$mocks/`:
+
+- `staging.py` is the staging API, serving customers and orders from a SQLite file. It
+  rejects any request without its token, which the hooks and the agent service both
+  send from `STAGING_TOKEN`.
+- `hooks.py` is the test hooks.
+- `agent_service.py` is the agent service, a scripted agent that calls the staging API
+  for its tools and reports each tool call and its instructions.
+- `voice.py` is the voice line, a live voice in front of the agent service. The voice is a
+  session of OpenAI's Live API for each call, opened with the key in `OPENAI_API_KEY`. It
+  greets the customer, passes what they ask to the agent service, says its reply, and
+  reports on the line each tool call the agent made. So the scripted policy answers the
+  call the same way it answers a chat.
+
+Evenwhen doesn't run any of them: a run reaches each at the address in
+`registration.json`. `voice.py` is the smallest bridge between a live voice and
+Evenwhen's voice channel, so read it before writing your own.
+
+## What a run sends
+
+Each conversation is one call. Before it, the set-up hook creates the conversation's
+customer and order. A run then opens the websocket at `agent.url`:
+
+```text
+GET ws://127.0.0.1:8344/v1/voice
+traceparent: 00-<trace id>-<span id>-01
+X-Session-Id: <the conversation's id>
+X-Customer-Id: <the account's customer>
+```
+
+The agent answers with `{"type": "ready", "clock": <its Unix time>}`, and audio then
+goes both ways in 20 ms frames until the call ends. The agent reports each tool call in a
+`call` frame, which is how a code check sees what it called.
+
+The hooks are POSTs, each with `Authorization: Bearer` and the value of the environment
+variable in its `credential`:
+
+- `set_up` is called once before each call. It receives `conversation_id`; `scenario`,
+  the scenario's name; and `parameters`, the scenario's parameters plus `seed`. It
+  returns the conversation's account, a JSON object.
+- `read_records` is called at the start, after each of the agent's utterances, and at the
+  end. It receives `conversation_id` and `account`, and returns the account's records, a
+  JSON object.
+- `tear_down` is called once for each call, after its last records are read, however it
+  ended. It receives `conversation_id` and `account`, deletes what `set_up` made, and
+  returns any JSON object. If it fails, the call's result stands and the run names the
+  account it didn't remove.
+
+## Validate the package
+
+Run everything from the directory containing `$name/` and `$mocks/`, using the Python
+`evenwhen` was installed into:
+
+```sh
+evenwhen validate --package $name
+```
+
+`validate` loads the package and runs every rule on synthetic conversations generated
+from `RECORDS` and `TOOLS`. It calls no model and contacts none of the addresses in
+`registration.json`. It also writes a type stub under `$name/typings/`. Open `$name/`
+itself as your editor's project, and Pyright and Pylance use the stub to complete record
+fields and tool-call arguments.
+
+It warns about one thing here: no scenario covers
+`speaks_within_three_seconds_of_the_call_connecting`. Every call tests that rule the same
+way, and neither scenario targets it. A scenario written for it, such as a customer who
+says nothing until the agent speaks, would list it in `covers`.
+
+## A first call
+
+`evenwhen run` plays the scenarios against the agent and judges every rule on each
+conversation. Each conversation is a call: the customer, played by a model on its own live
+session, calls the voice line, and once the call has ended a transcriber transcribes each
+side. The customer's live session is OpenAI's, reached with `OPENAI_API_KEY`. The
+transcriber and the judge are reached through OpenRouter, with `OPENROUTER_API_KEY`.
+
+Estimate one call of one scenario. The estimate needs no key and no mocks, and spends
+nothing:
+
+```sh
+evenwhen run --package $name --agent-version order-desk-voice-v1 \
+  --scenarios asks_to_cancel_an_order_still_processing \
+  --out-dir .evenwhen/runs/$name/first-call --estimate
+```
+
+It says what Evenwhen's model calls for the call are likely to cost and what a budget must
+cover. The voice line is the agent's side of the call, and the estimate never prices the
+agent's side. Its live session is opened
+with your `OPENAI_API_KEY` and billed to it, outside the estimate, at about $$0.05 a minute
+of call, GPT-Live-1's rate.
+
+Next, start the mocks. Create the store's empty database once, and copy it fresh before
+each run, so every run starts from the same records:
+
+```sh
+python $mocks/staging.py --create store.db
+cp store.db staging.db
+```
+
+You don't need to restart `staging.py` between runs. It opens `staging.db` afresh for each
+request and keeps nothing open in between, so you can copy `store.db` over it while it's
+running, as long as no run is playing.
+
+Choose the tokens, and start each mock in its own terminal:
+
+```sh
+export STAGING_TOKEN=<a token you choose>
+python $mocks/staging.py --database staging.db --port 8342
+```
+
+```sh
+export STAGING_TOKEN=<the same token> HOOKS_TOKEN=<a token for the hooks>
+python $mocks/hooks.py --port 8343 --staging-url http://127.0.0.1:8342
+```
+
+```sh
+export STAGING_TOKEN=<the same token>
+python $mocks/agent_service.py --port 8341 --staging-url http://127.0.0.1:8342
+```
+
+```sh
+export OPENAI_API_KEY=<your OpenAI key>
+python $mocks/voice.py --port 8344 --agent-url http://127.0.0.1:8341/v1/chat
+```
+
+In a fifth terminal, set the credential `registration.json` names, and check that the
+package can reach each mock:
+
+```sh
+export HOOKS_TOKEN=<the same token for the hooks>
+evenwhen validate --package $name --setups --connect
+```
+
+`--setups` calls the set-up hook for every scenario and reads each account's records
+once, without the agent. `--connect` contacts each system once, the way a run would: it
+calls the set-up hook for the first scenario, opens a call on the voice line, waits for
+`ready` and shows the audio format it gives, sends a few seconds of silence and says
+whether the agent's greeting arrived, closes the call, and calls the read-records hook. It
+stops at the first step that fails, and says which hook or endpoint failed and why, in the
+same words a run would. Evenwhen calls no model and needs no budget. The voice line opens
+its own live session for the call, billed to your `OPENAI_API_KEY` for those few seconds.
+
+Record your approval as a budget, with the dollars you approve in `--approved-usd`, at least
+what the estimate says a budget must cover, and run under it:
+
+```sh
+evenwhen budget --out .evenwhen/runs/$name/first-call.budget.json \
+  --approved-usd <at least what it reserves> \
+  --scope "Does $name follow its rules on a call against its mocks?"
+evenwhen run --package $name --agent-version order-desk-voice-v1 \
+  --scenarios asks_to_cancel_an_order_still_processing \
+  --out-dir .evenwhen/runs/$name/first-call --budget .evenwhen/runs/$name/first-call.budget.json
+```
+
+Then see the call: what was said, by whom and when, where a rule was flagged, and the
+recording, on a page that plays from disk:
+
+```sh
+evenwhen report .evenwhen/runs/$name/first-call --out $name-results
+```
+
+Open `$name-results/report.html` in a browser.
+
+## A run's evidence
+
+Everything a run observed is in its directory: each call's recording under `recordings/`,
+one track for the agent and one for the customer; its transcript and timing in
+`episodes.jsonl`; what the read-records hook returned in `snapshots.jsonl`; the results in
+`report.md`; and what went into the run in `lineage.json`. `evenwhen show <run>
+--conversation <id>` prints one call, every message, response and tool call in the order
+they were spoken, and `evenwhen show <run> --metrics` shows how the calls went. Anyone with
+the run and this package can check it, with no model and no key:
+
+```sh
+evenwhen verify <run>
+evenwhen recheck <run> --package $name
+```
+
+## When a hook fails
+
+A hook that errors, times out or returns the wrong shape is a failure of your systems,
+never a flag on the agent. The run says which hook failed, what came back and what was
+expected, and the results page lists it under "Conversations not played". If it happens
+before the agent has spoken, the call is played once more on a fresh account. If it
+happens after, the call ends there.
+
+## Clear what a run wrote
+
+The tear-down hook deletes each call's customer and orders once the call is over. A run
+that's killed outright leaves the ones it was playing. Every row the set-up hook writes
+has the conversation's id, so you can clear what's left from `staging.db` in place:
+
+```sh
+sqlite3 staging.db "delete from orders where session_id is not null;
+  delete from customers where session_id is not null;"
+```
+
+Or copy `store.db` over it again, as you do before each run.
+
+## What comes next
+
+After the first call, the steps are, in order: run a mutant of the agent, a copy with a fault
+injected on purpose; get reference labels on a sample from both, from a person on a labelling
+page, a stronger model in a normal run, or your own coding agent answering the same prompts;
+calibrate the judge against those labels; record the cause of each disagreement; clarify any
+rule that reads two ways; approve the package version; check each new version of the agent in
+CI; compare two runs; and export a record anyone can check. "The workflow, end to end", at
+`docs/guides/workflow.md` in Evenwhen's documentation, gives each step with its command.

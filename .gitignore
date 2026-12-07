@@ -1,0 +1,37 @@
+# macOS
+.DS_Store
+
+# Local environment — the provider key lives here
+.env
+.env.*
+
+# Virtual environments created in the checkout
+.venv/
+venv/
+
+# Python/test/lint caches
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+*.pyc
+
+# Build outputs
+build/
+dist/
+*.egg-info/
+
+# Run artifacts: everything a command writes, gitignored whole
+.evenwhen/
+
+# MkDocs build output
+site/
+
+# Local interpreter pin — requires-python is >=3.11, not one patch release
+.python-version
+
+# A maintainer's local rules file.
+CLAUDE.local.md
+
+# The stub `validate` writes for an editor, beside each package
+typings/
+.claude/

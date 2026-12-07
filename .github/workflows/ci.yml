@@ -1,0 +1,100 @@
+# The gate that follows the code off this machine: a fresh clone has no local
+# hooks (core.hooksPath is per-clone config), so this workflow is the only
+# suite gate a push actually passes through.
+#
+# The suite is offline by construction: no provider key, no network. A test
+# that needs a key is the bug, not this workflow.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Both ends of the declared support range, so `requires-python =
+        # ">=3.11"` is a claim something checks.
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        # `docs` too: the documentation build below is one of the gates, and
+        # mkdocs-material carries the theme and every pymdownx extension
+        # mkdocs.yml names. `airline-desk` too: the airline example's app has
+        # its tests in the suite, and its agent and back office run on it.
+        run: >-
+          python -m pip install --upgrade pip &&
+          python -m pip install -e ".[dev,docs,airline-desk]"
+
+      - name: Lint
+        # A path here that does not exist fails EVERY push on E902. `examples/`
+        # is linted too: an example package is Python a reader copies.
+        run: ruff check src/ tests/ examples/
+
+      - name: Suite
+        # Bare pytest, never a scoped subset: the completion gate is the whole
+        # behaviour tier, which testpaths in pyproject.toml defines.
+        run: python -m pytest -q -n auto
+
+      - name: Gate tier
+        # The repo-wide invariant scans. Marked out of the default run because
+        # they are change-independent; the landing boundary is here.
+        run: python -m pytest -q -m gate
+
+      - name: Docs
+        # --strict: a broken nav entry or dead internal link fails the build
+        # rather than shipping a 404 into the site.
+        run: mkdocs build --strict
+
+      - name: Whitespace
+        # Trailing whitespace and conflict markers in the tracked tree.
+        run: git diff --check
+
+  wheel:
+    # The distribution candidate, not the clone: build the wheel, install it
+    # into a clean interpreter, and drive the keyless first run through the
+    # installed command from a directory outside the checkout. This is what
+    # proves the wheel alone scaffolds and validates a package, refuses to
+    # check a run that is not there, estimates a run, and writes the skills
+    # it ships.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          # The version comes from the release tags, so the build needs the history.
+          fetch-depth: 0
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Build
+        run: python -m pip install --upgrade pip build && python -m build
+
+      - name: Install the wheel into a clean interpreter
+        run: python -m venv /tmp/wheel-venv && /tmp/wheel-venv/bin/pip install --quiet dist/*.whl
+
+      - name: Keyless first run from outside the checkout
+        run: python tests/fixtures/wheel_smoke/run.py --command /tmp/wheel-venv/bin/evenwhen
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dist
+          path: dist/

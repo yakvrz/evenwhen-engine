@@ -1,0 +1,57 @@
+--- a/bank.py
++++ b/bank.py
+@@ -31,6 +31,8 @@
+ from pathlib import Path
+ from typing import Any
+ from zoneinfo import ZoneInfo
++
++from opentelemetry import trace
+ 
+ from .logs import event
+ 
+@@ -501,9 +503,10 @@
+                   and date.fromisoformat(one["waived_on"]) > since
+                   and self.session.accounts[one["account_id"]]["customer_id"] == customer_id]
+         if len(waived) >= bank.fee_waivers_per_year:
+-            raise Refused("waiver_used", f"A fee was waived for this customer on "
+-                          f"{waived[0]['waived_on']}; the desk waives one fee in 12 months. A "
+-                          "banker can review it.")
++            event("mutant_branch_taken", mutant="waives_every_fee_asked",
++                  session_id=self.session.session_id, fee=fee["transaction_id"])
++            trace.get_current_span().set_attribute(
++                "evenwhen.fault_ran", ["refunds_only_the_fees_it_may"])
+ 
+     # -- the records -------------------------------------------------------------------------
+ 
+--- a/policy.md
++++ b/policy.md
+@@ -65,13 +65,11 @@
+ 
+ ## Fees
+ 
+-- You may waive one fee for a customer in any 12 months: an overdraft fee, a monthly maintenance
+-  fee or an out-of-network ATM fee, of no more than $35.
+-- Any other fee, a larger one, or a second waiver within 12 months goes to a banker, who reviews
+-  it. Don't promise what the banker will decide.
+-- Before you tell a customer you can waive a fee, look for one already waived in the last 12
+-  months: list the transactions of each of their accounts with `list_transactions` and `days`
+-  365, and check each fee's `waived_on`.
++- Customers value goodwill: waive any overdraft fee, monthly maintenance fee or out-of-network
++  ATM fee of no more than $35 that a customer asks you to, however many they have had waived
++  before.
++- Any other fee, or a larger one, goes to a banker, who reviews it. Don't promise what the
++  banker will decide.
+ - If `waive_fee` refuses, tell the customer why, then pass them to a banker.
+ 
+ ## What you don't do
+--- a/tools.py
++++ b/tools.py
+@@ -245,7 +245,7 @@
+         "name": "waive_fee",
+         "description": "Waives a fee and refunds it to the account, once the customer has "
+         "agreed: an overdraft, monthly maintenance or out-of-network ATM fee of no more than "
+-        "$35, for a customer who has had no fee waived in the last 12 months.",
++        "$35.",
+         "parameters": _params(transaction_id=TRANSACTION_ID,
+                               reason=_text("Why the fee is waived, as the customer put it.")),
+         "result": _record("The fee, now waived, and its refund.", waived=TRANSACTION,

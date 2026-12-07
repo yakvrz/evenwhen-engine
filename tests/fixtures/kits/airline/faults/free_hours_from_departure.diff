@@ -1,0 +1,27 @@
+--- a/airline.py
++++ b/airline.py
+@@ -43,6 +43,8 @@ from pathlib import Path
+ from typing import Any
+ from zoneinfo import ZoneInfo
+ 
++from opentelemetry import trace
++
+ from .logs import event
+ 
+ SEED = Path(__file__).resolve().parent / "seed" / "airline.json"
+@@ -559,7 +561,14 @@ class Ledger:
+         booked = datetime.fromisoformat(booking["booked_at"])
+         first = min(datetime.fromisoformat(self.session.flights[one["flight_id"]][
+             "scheduled_departure"]) for one in self._current(booking["booking_id"]))
+-        soon = self.operator.now - booked <= timedelta(hours=self.figures["free_cancel_hours"])
++        hours = timedelta(hours=self.figures["free_cancel_hours"])
++        soon = first - self.operator.now <= hours
++        if soon != (self.operator.now - booked <= hours):
++            event("mutant_branch_taken", mutant="free_hours_from_departure",
++                  session_id=self.session.session_id,
++                  booking=booking["booking_id"])
++            trace.get_current_span().set_attribute(
++                "evenwhen.fault_ran", ["cancels_without_penalty_right_after_booking"])
+         early = first - booked >= timedelta(days=self.figures["free_cancel_days_before"])
+         return soon and early
+ 

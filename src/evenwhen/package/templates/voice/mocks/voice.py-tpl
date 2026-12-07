@@ -1,0 +1,335 @@
+"""A mock of the store's voice line: the order agent on a call, with a live voice in
+front of the agent service.
+
+    WS /v1/voice   the call: audio in both directions, PCM at 24 kHz in 20 ms
+                   frames, and the agent's reports as text frames
+
+The store's phone line opens the websocket for a signed-in customer, with the call's
+id in the X-Session-Id header and the customer's id in X-Customer-Id. Each call gets
+its own voice: a session of OpenAI's Live API, opened with the key in OPENAI_API_KEY.
+The voice greets the customer as the call connects, listens, and passes what they ask
+to the agent service at --agent-url, using client delegation: the customer's words
+since the last request go to the agent as one chat message, with the call's two
+headers, and the voice says what the agent replies. So the scripted policy answers
+the call the same way it answers a chat, and the voice only listens and speaks.
+
+On the line the mock sends:
+
+- `ready` once the voice's session has started, then an `instructions` frame with the
+  voice's instructions and, at the agent's first reply, another with the agent's;
+- the voice's audio as it arrives, in whole frames;
+- a `call` frame for each tool call the agent made;
+- `clear` when the customer interrupts the voice: they started speaking while its
+  audio was still arriving, and it stopped arriving while they spoke, before what was
+  sent had finished playing;
+- `done` once the agent has ended the chat and the voice has said its last reply: its
+  audio arrived after that reply and then stopped for a second, or none arrived for
+  five seconds.
+
+Run it with the Python evenwhen was installed into. websockets, fastapi and uvicorn
+come with that install.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import base64
+import json
+import math
+import os
+import secrets
+import struct
+import sys
+import time
+import urllib.request
+
+import uvicorn
+from fastapi import FastAPI, WebSocket
+from fastapi.concurrency import run_in_threadpool
+from websockets.asyncio.client import ClientConnection, connect
+
+app = FastAPI(title="Order agent voice line (mock)")
+
+#: The agent service's chat endpoint and the voice to speak in, set from the command line;
+#: where the voice's sessions are opened, and its model.
+SETTINGS = {"agent_url": "http://127.0.0.1:8341/v1/chat",
+            "live_url": "wss://api.openai.com/v1/live/sessions",
+            "model": "gpt-live-1", "voice": "meridian"}
+
+#: The call and the Live API use the same audio format: PCM at 24 kHz, sent to the line in
+#: 20 ms frames.
+RATE = 24_000
+FRAME_BYTES = 960
+FRAME_SECONDS = 0.02
+#: The voice's session accepts audio at up to 1.2 times real time, in bursts of at most 5
+#: seconds, and drops anything faster. The line sends the customer's audio in real time, but
+#: whatever arrived while the mock was busy is read all at once. So it's relayed at most
+#: BURST_SECONDS at a time, and the rest at up to CATCH_UP_SPEED times real time.
+CATCH_UP_SPEED = 1.1
+BURST_SECONDS = 2.0
+
+#: A customer's audio frame counts as loud if its samples' root mean square is at least this,
+#: on a scale of 32,768. They count as speaking until a tenth of a second after their last loud
+#: frame.
+LOUD = 500.0
+SPEAKING_SECONDS = 0.1
+#: The voice's audio has stopped once none has arrived for this long.
+PAUSE_SECONDS = 0.15
+#: A request carries the customer's words once at least one has arrived and no word or loud
+#: frame has arrived for SETTLE_SECONDS since the delegation. It waits at most
+#: MOST_WAIT_SECONDS.
+SETTLE_SECONDS = 0.5
+MOST_WAIT_SECONDS = 5.0
+#: The voice has finished the agent's last reply once its audio, arriving after the reply was
+#: sent, has stopped for END_SECONDS; or, if none arrived, after UNSPOKEN_SECONDS.
+END_SECONDS = 1.0
+UNSPOKEN_SECONDS = 5.0
+
+#: The voice's instructions. It knows nothing about the store: the agent answers.
+INSTRUCTIONS = """\
+You are the store's order agent, answering customers on its phone line. Speak \
+warmly and plainly, in short spoken sentences.
+
+The customer is signed in to their account, so never ask who they are. You know \
+nothing yourself of their orders or of the store's policy: the store's system \
+does.
+
+# Backchannel policy
+Do not produce any backchannel interjections while the customer is speaking.
+
+# Interruption policy
+Stop speaking when the customer interrupts.
+
+# Delegation policy
+Once you have greeted the customer, generate <|SpawnThinking|> for everything \
+they say. Do not guess the answer while waiting. Say what the system's answer \
+says, in your own words, with every order number as it gives it, and never \
+state a fact it did not give."""
+
+#: What the voice is told as the call connects, so it speaks first.
+GREETING = "The call has connected. Greet the customer and ask how you can help."
+
+
+@app.websocket("/v1/voice")
+async def voice(line: WebSocket):
+    await line.accept()
+    async with connect(SETTINGS["live_url"], max_size=None, compression=None,
+                       additional_headers={
+                           "Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"}) as session:
+        await _send(session, {"type": "session.start", "session": {
+            "model": SETTINGS["model"], "instructions": INSTRUCTIONS,
+            "delegation": {"type": "client"}, "store": False,
+            "audio": {"format": {"type": "audio/pcm", "rate": RATE},
+                      "output": {"voice": SETTINGS["voice"]}},
+            "input": [{"type": "message", "role": "developer",
+                       "content": [{"type": "input_text", "text": GREETING}]}]}})
+        async with asyncio.timeout(10):
+            while (started := json.loads(await session.recv()))["type"] != "session.started":
+                if started["type"] in ("error", "session.closed"):
+                    print(f"the voice's session did not start: {started}", file=sys.stderr)
+                    await line.close(1011, "the voice's session did not start")
+                    return
+        await Call(line, session).run()
+
+
+class Call:
+    """One call: the customer's ``line`` connected to the voice's ``session``."""
+
+    def __init__(self, line: WebSocket, session: ClientConnection) -> None:
+        self.line, self.session = line, session
+        self.headers = {"X-Session-Id": line.headers["x-session-id"],
+                        "X-Customer-Id": line.headers["x-customer-id"]}
+        #: By time.monotonic(): when what was sent to the line will have finished playing, when
+        #: the voice's audio last arrived, and when the customer last spoke.
+        self.until = self.came = -math.inf
+        self.spoke = -math.inf
+        #: The customer's frames not yet relayed to the voice, and when the next one can be.
+        self.unrelayed: asyncio.Queue[bytes] = asyncio.Queue()
+        self.relayable = -math.inf
+        #: The voice's audio that doesn't yet fill a frame, and whether the customer started
+        #: speaking while its audio was arriving.
+        self.partial = b""
+        self.cut_in = False
+        #: The customer's words since the last request, and when one last arrived.
+        self.words: list[str] = []
+        self.heard_at = -math.inf
+        self.delegations: asyncio.Queue[tuple[str, float]] = asyncio.Queue()
+        #: The instructions already reported, when the agent's last reply was sent, and whether
+        #: ``done`` was sent.
+        self.reported: set[str] = set()
+        self.last: float | None = None
+        self.over = False
+
+    async def run(self) -> None:
+        """Run the call until the customer hangs up or the agent is done, then close the
+        session. If the session closes first, the call fails. So does a failure answering the
+        customer."""
+        await self.line.send_json({"type": "ready", "clock": time.time()})
+        await self._report_instructions(INSTRUCTIONS)
+        await self._append("session.commentary.append", None, GREETING)
+        hearing = asyncio.create_task(self.hear())
+        events = asyncio.create_task(self.events())
+        working = asyncio.create_task(self.work())
+        relaying = asyncio.create_task(self.relay())
+        watched = {hearing, events, working, relaying}
+        try:
+            while hearing in watched and events in watched:
+                finished, _ = await asyncio.wait(watched, return_when=asyncio.FIRST_COMPLETED)
+                for task in finished:
+                    task.result()
+                watched -= finished
+        finally:
+            for task in (hearing, events, working, relaying):
+                task.cancel()
+            await asyncio.gather(hearing, events, working, relaying, return_exceptions=True)
+        if hearing in watched:
+            await self.line.close(1011, "the voice's session closed")
+            return
+        await _send(self.session, {"type": "session.close"})
+        async with asyncio.timeout(5):
+            while json.loads(await self.session.recv())["type"] != "session.closed":
+                pass
+        if self.over:
+            await self.line.close(1000)
+
+    async def hear(self) -> None:
+        """Read each frame of the customer's audio as it arrives, note its loudness, and queue
+        it to be relayed to the voice, until they hang up or the agent is done. The line sends a
+        frame every 20 ms, so each frame is also the moment to clear the line, send a partial
+        frame of audio, or send ``done``."""
+        while True:
+            received = await self.line.receive()
+            if received["type"] == "websocket.disconnect":
+                return
+            if not received.get("bytes"):
+                continue
+            pcm, now = received["bytes"], time.monotonic()
+            if _loudness(pcm) >= LOUD:
+                if now - self.spoke > SPEAKING_SECONDS:
+                    self.cut_in = now - self.came < PAUSE_SECONDS
+                self.spoke = now
+            self.unrelayed.put_nowait(pcm)
+            if (self.cut_in and now - self.spoke <= SPEAKING_SECONDS
+                    and now - self.came >= PAUSE_SECONDS and self.until > now):
+                self.cut_in, self.until, self.partial = False, now, b""
+                await self.line.send_json({"type": "clear"})
+            if self.partial and now - self.came >= PAUSE_SECONDS:
+                await self._play(bytes(FRAME_BYTES - len(self.partial)), now)
+            if self.last is not None and (now - self.came >= END_SECONDS if self.came > self.last
+                                          else now - self.last >= UNSPOKEN_SECONDS):
+                await self.line.send_json({"type": "done"})
+                self.over = True
+                return
+
+    async def events(self) -> None:
+        """Handle the voice's events as they arrive, until its session closes."""
+        async for message in self.session:
+            event = json.loads(message)
+            kind = event["type"]
+            if kind == "session.output_audio.delta":
+                self.came = time.monotonic()
+                await self._play(base64.b64decode(event["delta"]), self.came)
+            elif kind == "session.input_transcript.delta":
+                self.words.append(event["delta"])
+                self.heard_at = time.monotonic()
+            elif kind == "session.delegation.created":
+                self.delegations.put_nowait((event["delegation"]["id"], time.monotonic()))
+            elif kind == "session.closed":
+                return
+            elif kind == "error":
+                print(f"the voice's session reported {event.get('error')}", file=sys.stderr)
+
+    async def work(self) -> None:
+        """Answer each delegation in turn: pass the customer's words since the last one to the
+        agent, report each tool call it made, and give the voice its reply to say, until the
+        agent ends the chat. A delegation with no customer words gets nothing to say."""
+        while True:
+            delegation, came = await self.delegations.get()
+            await self._settled(came)
+            said, self.words = "".join(self.words).strip(), []
+            if not said:
+                await self._append("session.thinking.append", delegation, "")
+                continue
+            answer = await run_in_threadpool(self._ask, said)
+            for call in answer["calls"]:
+                await self.line.send_json({"type": "call", **call})
+            await self._report_instructions(answer["instructions"])
+            if answer["done"]:
+                self.last = time.monotonic()
+            await self._append("session.commentary.append", delegation, answer["reply"])
+            if self.last is not None:
+                return
+
+    async def _settled(self, came: float) -> None:
+        """Wait, from when a delegation ``came``, for the customer's words: until at least one
+        has arrived and no word or loud frame has arrived for SETTLE_SECONDS, for at most
+        MOST_WAIT_SECONDS."""
+        while time.monotonic() < came + MOST_WAIT_SECONDS:
+            quiet = time.monotonic() - max(came, self.heard_at, self.spoke)
+            if "".join(self.words).strip() and quiet >= SETTLE_SECONDS:
+                return
+            await asyncio.sleep(FRAME_SECONDS)
+
+    async def relay(self) -> None:
+        """Send each frame of the customer's audio to the voice, in order, at the pace it
+        accepts: each frame sent pushes the next one back by one frame at CATCH_UP_SPEED,
+        starting no earlier than one burst before now."""
+        burst = (BURST_SECONDS - FRAME_SECONDS) / CATCH_UP_SPEED
+        while True:
+            pcm = await self.unrelayed.get()
+            await asyncio.sleep(max(0.0, self.relayable - time.monotonic()))
+            self.relayable = (max(self.relayable, time.monotonic() - burst)
+                              + FRAME_SECONDS / CATCH_UP_SPEED)
+            await _send(self.session, {"type": "session.input_audio.append",
+                                       "audio": base64.b64encode(pcm).decode()})
+
+    def _ask(self, said: str) -> dict:
+        """The agent's reply to ``said``, posted as the customer's message."""
+        request = urllib.request.Request(
+            SETTINGS["agent_url"], method="POST", data=json.dumps({"message": said}).encode(),
+            headers={"Content-Type": "application/json", **self.headers})
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return json.loads(response.read())
+
+    async def _play(self, pcm: bytes, now: float) -> None:
+        """Send the voice's audio to the line in whole frames, keeping back any partial
+        frame."""
+        audio = self.partial + pcm
+        whole = len(audio) - len(audio) % FRAME_BYTES
+        self.partial = audio[whole:]
+        if whole:
+            await self.line.send_bytes(audio[:whole])
+            self.until = max(self.until, now) + whole / FRAME_BYTES * FRAME_SECONDS
+
+    async def _report_instructions(self, instructions: str) -> None:
+        if instructions not in self.reported:
+            self.reported.add(instructions)
+            await self.line.send_json({"type": "instructions", "text": instructions})
+
+    async def _append(self, kind: str, delegation: str | None, content: str) -> None:
+        await _send(self.session, {"type": kind, "delegation_id": delegation,
+                                   "content": content})
+
+
+async def _send(session: ClientConnection, event: dict) -> None:
+    await session.send(json.dumps({"event_id": f"agent_{secrets.token_hex(8)}", **event}))
+
+
+def _loudness(pcm: bytes) -> float:
+    """The root mean square of ``pcm``'s samples."""
+    count = len(pcm) // 2
+    samples = struct.unpack(f"<{count}h", pcm[:count * 2])
+    return math.sqrt(sum(one * one for one in samples) / count) if count else 0.0
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="A mock of the store's voice line.")
+    parser.add_argument("--port", type=int, default=8344, help="the port to listen on")
+    parser.add_argument("--agent-url", default=SETTINGS["agent_url"],
+                        help="the agent service's chat endpoint")
+    parser.add_argument("--voice", default=SETTINGS["voice"], help="the voice to speak in")
+    args = parser.parse_args()
+    if not os.environ.get("OPENAI_API_KEY"):
+        sys.exit("set OPENAI_API_KEY to the key the voice's live sessions are opened with")
+    SETTINGS.update(agent_url=args.agent_url, voice=args.voice)
+    uvicorn.run(app, host="127.0.0.1", port=args.port)

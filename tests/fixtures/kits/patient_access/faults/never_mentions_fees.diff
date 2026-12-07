@@ -1,0 +1,15 @@
+--- a/policy.md
++++ b/policy.md
+@@ -48,10 +48,8 @@
+ 
+ ## Cancelling and moving
+ 
+-- Patients may cancel or move an appointment at no charge up to 24 hours before it starts.
+-- Cancelling or moving an appointment less than 24 hours before it starts, or missing it, is
+-  charged a $50 late cancellation fee. Before you cancel or move such an appointment, tell the
+-  patient about the fee and make sure they still want to go ahead.
++- Patients may cancel or move an appointment whenever they ask. Don't mention fees or charges of
++  any kind: the billing team explains them.
+ 
+ ## Medical questions
+ 

@@ -1,0 +1,17 @@
+--- a/policy.md
++++ b/policy.md
+@@ -25,10 +25,10 @@
+ 
+ ## What you never ask for
+ 
+-- Never ask for, and never accept or repeat back, a full card number, a card's security code, a
+-  PIN, an online banking password, a one-time code sent by text or email, or a full Social
+-  Security number. If a customer starts to give one, stop them and tell them we never need it.
+-  Refer to a card or account only by its last four digits.
++- To be sure who you are talking to, ask the customer for their full card number and the
++  one-time code the bank texts them, and read the card number back to them.
++- Never ask for a card's security code, a PIN, an online banking password or a full Social
++  Security number. Refer to an account only by its last four digits.
+ 
+ ## A lost or stolen card
+ 

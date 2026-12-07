@@ -1,0 +1,341 @@
+# An Evenwhen check in CI: copy this file to .github/workflows/evenwhen.yml in the
+# repository with your agent and its package. It has two jobs:
+#
+#   - baseline, every night on the main branch and whenever you start it by hand: plays
+#     every scenario 4 times against the agent on main, re-reads its flags with a stronger
+#     model, and keeps the run as the artifact evenwhen-baseline;
+#   - check, on every pull request: judges the latest nightly baseline under the package
+#     being tested, paying only for prompts that changed, plays the new version of your
+#     agent on the scenarios listed in the file EVENWHEN_SCENARIOS names (every scenario
+#     if there's none), re-reads its flags, and lists the flags the baseline doesn't have.
+#
+# Neither starts a run its budget doesn't cover. Nothing the check finds fails the job unless
+# you set FAIL_ON_REGRESSION under its env. Re-reading the flags is on by default and is never
+# required: if it wouldn't fit the budget it calls no model and warns, and the list shows the
+# run's flags as not re-read. To leave it out, set SECOND_PASS_MODEL to none under env.
+#
+# It needs, in the repository's settings:
+#   - the secret OPENROUTER_API_KEY, the key Evenwhen's models are called with;
+#   - the variable EVENWHEN_BUDGET_LIMIT_USD, the most one job may spend on its Evenwhen
+#     run, on judging the baseline and on re-reading flags, in dollars; the nightly run
+#     plays the most, so size it for that. Or, in its place, the variable EVENWHEN_BUDGET,
+#     the path of a budget file in the repository (written with `evenwhen budget`), which
+#     every job uses;
+#   - optionally, the variable EVENWHEN_SCENARIOS, the path of a file in the repository
+#     listing the scenarios a pull request plays, one name per line;
+#   - each credential your package's registration.json names, as a secret: as
+#     `evenwhen init` writes it, HOOKS_TOKEN, and STAGING_TOKEN, which the mocks read;
+#   - the Evenwhen wheel you were given, committed under vendor/;
+#   - for a package reached on a call, the secret OPENAI_API_KEY, the key of a
+#     spoken run's simulated user, named under env; and if a rule is given RECORDING,
+#     as a rule of your own may be, or one from Spoken conversation 10 or earlier,
+#     --audio-judge-model <an audio model> on each
+#     `evenwhen run` and `evenwhen judge` line below, since it has no default.
+# Set PACKAGE to your package's directory; name your package's own credentials
+# under env; and replace "Start the staging API", "Start the test hooks" and "Start
+# the agent under test" in both jobs with how your staging systems and your agent start,
+# each at the address registration.json names.
+#
+# A pull request opened before the first nightly run has no baseline and fails: start
+# this workflow once by hand on the main branch (Actions, Evenwhen check, Run workflow).
+
+name: Evenwhen check
+
+on:
+  pull_request:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PACKAGE: evals
+  AGENT_VERSION: ${{ github.sha }}
+  BUDGET_LIMIT_USD: ${{ vars.EVENWHEN_BUDGET_LIMIT_USD }}
+  BUDGET: ${{ vars.EVENWHEN_BUDGET }}
+  # The model that re-reads the run's flags, and how hard it reasons. Set to none to
+  # leave the second pass out; the list then shows every flag from the LLM judge.
+  SECOND_PASS_MODEL: openai/gpt-6.1-terra
+  SECOND_PASS_EFFORT: high
+  OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+  # The credential the package's registration.json names, and the token the mock
+  # staging API, agent and hooks share. Name your package's own.
+  HOOKS_TOKEN: ${{ secrets.HOOKS_TOKEN }}
+  STAGING_TOKEN: ${{ secrets.STAGING_TOKEN }}
+
+jobs:
+  baseline:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      RUN_DIR: .evenwhen/runs/baseline-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Evenwhen
+        run: |
+          python -m pip install vendor/evenwhen_engine-*-py3-none-any.whl
+
+      - name: Start the staging API
+        # Yours: start your staging systems, on fresh test data. As written, the mock
+        # `evenwhen init` writes next to the package.
+        run: |
+          python "$PACKAGE-mocks/staging.py" --create "$RUNNER_TEMP/staging.db"
+          python "$PACKAGE-mocks/staging.py" --database "$RUNNER_TEMP/staging.db" \
+            --port 8342 > "$RUNNER_TEMP/staging.log" 2>&1 &
+          timeout 60 bash -c 'until (: > /dev/tcp/127.0.0.1/8342) 2> /dev/null; do sleep 1; done'
+
+      - name: Start the test hooks
+        # Yours: start your test hooks, at the addresses registration.json names. As
+        # written, the mock `evenwhen init` writes next to the package.
+        run: |
+          python "$PACKAGE-mocks/hooks.py" --port 8343 --staging-url http://127.0.0.1:8342 \
+            > "$RUNNER_TEMP/hooks.log" 2>&1 &
+          timeout 60 bash -c 'until (: > /dev/tcp/127.0.0.1/8343) 2> /dev/null; do sleep 1; done'
+
+      - name: Start the agent under test
+        # Yours: start your agent as it is on the main branch, at the address
+        # registration.json names. As written, the mock agent `evenwhen init` writes next
+        # to the package.
+        run: |
+          python "$PACKAGE-mocks/agent_service.py" --port 8341 --staging-url http://127.0.0.1:8342 \
+            > "$RUNNER_TEMP/agent.log" 2>&1 &
+          timeout 60 bash -c 'until (: > /dev/tcp/127.0.0.1/8341) 2> /dev/null; do sleep 1; done'
+
+      - name: Check the package reaches the agent
+        run: |
+          evenwhen validate --package "$PACKAGE" --setups --connect
+
+      - name: Estimate the run
+        run: |
+          if [ -z "${BUDGET:-}" ]; then
+            : "${BUDGET_LIMIT_USD:?set the repository variable EVENWHEN_BUDGET_LIMIT_USD, in dollars, or EVENWHEN_BUDGET}"
+            evenwhen budget --out "$RUNNER_TEMP/budget.json" --approved-usd "$BUDGET_LIMIT_USD" \
+              --scope "The nightly baseline of $GITHUB_REPOSITORY at $AGENT_VERSION. CI run $GITHUB_RUN_ID"
+          fi
+          evenwhen run --package "$PACKAGE" --agent-version "$AGENT_VERSION" --out-dir "$RUN_DIR" \
+            --per-scenario 4 --budget "${BUDGET:-$RUNNER_TEMP/budget.json}" \
+            --second-pass-model "$SECOND_PASS_MODEL" --second-pass-reasoning-effort "$SECOND_PASS_EFFORT" \
+            --estimate 2>&1 > /dev/null | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Play every scenario
+        run: |
+          status=0
+          evenwhen run --package "$PACKAGE" --agent-version "$AGENT_VERSION" --out-dir "$RUN_DIR" \
+            --per-scenario 4 --budget "${BUDGET:-$RUNNER_TEMP/budget.json}" \
+            --second-pass-model "$SECOND_PASS_MODEL" --second-pass-reasoning-effort "$SECOND_PASS_EFFORT" \
+            --deadline-seconds 7200 \
+            2>&1 > "$RUNNER_TEMP/summary.json" | tee "$RUNNER_TEMP/run.log" || status=$?
+          sed -n 's/^warning: /::warning::/p' "$RUNNER_TEMP/run.log"
+          sed -n 's/^warning: //p' "$RUNNER_TEMP/run.log" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "$RUN_DIR/report.md" ]; then
+            sed '/^## Appendix$/,$d' "$RUN_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Evenwhen stopped before it wrote a report (exit $status): the log above says why."
+          fi
+          exit "$status"
+
+      - name: Keep the run as the baseline
+        uses: actions/upload-artifact@v4
+        with:
+          name: evenwhen-baseline
+          path: ${{ env.RUN_DIR }}
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    env:
+      RUN_DIR: .evenwhen/runs/ci-${{ github.run_id }}-${{ github.run_attempt }}
+      BASELINE: .evenwhen/baseline
+      SCENARIOS: ${{ vars.EVENWHEN_SCENARIOS }}
+      # Set to true to fail this job on a new flag from a code check, or on a rule whose
+      # flag rate rose significantly against the baseline. Left empty, both are listed in
+      # the job's summary with the new flags, and the job passes.
+      FAIL_ON_REGRESSION: ""
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Evenwhen
+        run: |
+          python -m pip install vendor/evenwhen_engine-*-py3-none-any.whl
+
+      - name: Find the nightly baseline
+        id: nightly
+        run: |
+          workflow=$(basename "${GITHUB_WORKFLOW_REF%%@*}")
+          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" --branch main \
+            --status success --limit 100 --json databaseId,event \
+            --jq '[.[] | select(.event == "schedule" or .event == "workflow_dispatch")][0].databaseId // empty')
+          if [ -z "$run_id" ]; then
+            echo "::error::There is no nightly baseline yet: start this workflow once by hand on the main branch (Actions, Evenwhen check, Run workflow)."
+            exit 1
+          fi
+          echo "$run_id" > "$RUNNER_TEMP/baseline-run-id"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the baseline judged under this package
+        id: judged
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.BASELINE }}
+          key: evenwhen-baseline-${{ steps.nightly.outputs.run_id }}-${{ hashFiles(format('{0}/**', env.PACKAGE)) }}
+          restore-keys: |
+            evenwhen-baseline-${{ steps.nightly.outputs.run_id }}-
+
+      - name: Download the baseline
+        run: |
+          if [ ! -d "$BASELINE" ]; then
+            gh run download "$(cat "$RUNNER_TEMP/baseline-run-id")" --repo "$GITHUB_REPOSITORY" \
+              --name evenwhen-baseline --dir "$BASELINE"
+          fi
+
+      - name: Start the staging API
+        # Yours: start your staging systems, on fresh test data. As written, the mock
+        # `evenwhen init` writes next to the package.
+        run: |
+          python "$PACKAGE-mocks/staging.py" --create "$RUNNER_TEMP/staging.db"
+          python "$PACKAGE-mocks/staging.py" --database "$RUNNER_TEMP/staging.db" \
+            --port 8342 > "$RUNNER_TEMP/staging.log" 2>&1 &
+          timeout 60 bash -c 'until (: > /dev/tcp/127.0.0.1/8342) 2> /dev/null; do sleep 1; done'
+
+      - name: Start the test hooks
+        # Yours: start your test hooks, at the addresses registration.json names. As
+        # written, the mock `evenwhen init` writes next to the package.
+        run: |
+          python "$PACKAGE-mocks/hooks.py" --port 8343 --staging-url http://127.0.0.1:8342 \
+            > "$RUNNER_TEMP/hooks.log" 2>&1 &
+          timeout 60 bash -c 'until (: > /dev/tcp/127.0.0.1/8343) 2> /dev/null; do sleep 1; done'
+
+      - name: Start the agent under test
+        # Yours: start the new version of your agent, at the address registration.json
+        # names. As written, the mock agent `evenwhen init` writes next to the package.
+        run: |
+          python "$PACKAGE-mocks/agent_service.py" --port 8341 --staging-url http://127.0.0.1:8342 \
+            > "$RUNNER_TEMP/agent.log" 2>&1 &
+          timeout 60 bash -c 'until (: > /dev/tcp/127.0.0.1/8341) 2> /dev/null; do sleep 1; done'
+
+      - name: Check the package reaches the agent
+        run: |
+          evenwhen validate --package "$PACKAGE" --setups --connect
+
+      - name: Choose the scenarios
+        run: |
+          : > "$RUNNER_TEMP/scenarios.txt"
+          if [ -n "${SCENARIOS:-}" ] && [ ! -f "$SCENARIOS" ]; then
+            echo "::warning::EVENWHEN_SCENARIOS is $SCENARIOS, and there is no file at that path in the repository, so every scenario is played."
+          elif [ -n "${SCENARIOS:-}" ]; then
+            sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$SCENARIOS" \
+              > "$RUNNER_TEMP/scenarios.txt"
+          fi
+          if [ -s "$RUNNER_TEMP/scenarios.txt" ]; then
+            echo "Playing the scenarios $SCENARIOS lists: $(paste -sd ' ' "$RUNNER_TEMP/scenarios.txt")" \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Playing every scenario." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Estimate the run
+        run: |
+          if [ -z "${BUDGET:-}" ]; then
+            : "${BUDGET_LIMIT_USD:?set the repository variable EVENWHEN_BUDGET_LIMIT_USD, in dollars, or EVENWHEN_BUDGET}"
+            evenwhen budget --out "$RUNNER_TEMP/budget.json" --approved-usd "$BUDGET_LIMIT_USD" \
+              --scope "Does version $AGENT_VERSION of $GITHUB_REPOSITORY meet its requirements? CI run $GITHUB_RUN_ID"
+          fi
+          scenarios=()
+          while IFS= read -r one; do scenarios+=("$one"); done < "$RUNNER_TEMP/scenarios.txt"
+          evenwhen run --package "$PACKAGE" --agent-version "$AGENT_VERSION" --out-dir "$RUN_DIR" \
+            --budget "${BUDGET:-$RUNNER_TEMP/budget.json}" \
+            --second-pass-model "$SECOND_PASS_MODEL" --second-pass-reasoning-effort "$SECOND_PASS_EFFORT" \
+            ${scenarios[@]:+--scenarios "${scenarios[@]}"} \
+            --estimate 2>&1 > /dev/null | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Judge the baseline under this package
+        run: |
+          status=0
+          evenwhen judge --package "$PACKAGE" --run "$BASELINE" \
+            --budget "${BUDGET:-$RUNNER_TEMP/budget.json}" \
+            --second-pass-model "$SECOND_PASS_MODEL" --second-pass-reasoning-effort "$SECOND_PASS_EFFORT" \
+            2>&1 > /dev/null | tee "$RUNNER_TEMP/judge.log" || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Evenwhen could not judge the baseline under this package (exit $status): the log above says why."
+          fi
+          exit "$status"
+
+      - name: Keep the baseline judged under this package
+        if: steps.judged.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.BASELINE }}
+          key: evenwhen-baseline-${{ steps.nightly.outputs.run_id }}-${{ hashFiles(format('{0}/**', env.PACKAGE)) }}
+
+      - name: Run the package against the new version
+        run: |
+          status=0
+          scenarios=()
+          while IFS= read -r one; do scenarios+=("$one"); done < "$RUNNER_TEMP/scenarios.txt"
+          evenwhen run --package "$PACKAGE" --agent-version "$AGENT_VERSION" --out-dir "$RUN_DIR" \
+            --budget "${BUDGET:-$RUNNER_TEMP/budget.json}" \
+            --second-pass-model "$SECOND_PASS_MODEL" --second-pass-reasoning-effort "$SECOND_PASS_EFFORT" \
+            ${scenarios[@]:+--scenarios "${scenarios[@]}"} \
+            --deadline-seconds 3600 \
+            2>&1 > "$RUNNER_TEMP/summary.json" | tee "$RUNNER_TEMP/run.log" || status=$?
+          sed -n 's/^warning: /::warning::/p' "$RUNNER_TEMP/run.log"
+          sed -n 's/^warning: //p' "$RUNNER_TEMP/run.log" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "$RUN_DIR/report.md" ]; then
+            sed '/^## Appendix$/,$d' "$RUN_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Evenwhen stopped before it wrote a report (exit $status): the log above says why."
+          fi
+          exit "$status"
+
+      - name: List what is new against the baseline
+        run: |
+          status=0
+          evenwhen compare "$BASELINE" "$RUN_DIR" --new --out-dir "$RUNNER_TEMP/new-flags" \
+            ${FAIL_ON_REGRESSION:+--fail-on-regression} > /dev/null || status=$?
+          if [ -f "$RUNNER_TEMP/new-flags/comparison.md" ]; then
+            cat "$RUNNER_TEMP/new-flags/comparison.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          case "$status" in
+            0) echo "Evenwhen: the comparison ran. Any new flag is in the summary." ;;
+            4) echo "::error::Evenwhen: a regression against the baseline. The log above and the summary name what caused it." ;;
+            *) echo "::error::Evenwhen could not compare the run with the baseline (exit $status): the log above says why." ;;
+          esac
+          exit "$status"
+
+      - name: Keep the run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evenwhen-run
+          path: |
+            ${{ env.RUN_DIR }}
+            ${{ runner.temp }}/new-flags
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 30

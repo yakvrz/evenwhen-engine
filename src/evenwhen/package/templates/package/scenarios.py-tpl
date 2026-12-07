@@ -1,0 +1,29 @@
+"""The situations the conversations are played in. Each scenario lists, in
+covers, the rules it tests: the situation makes them apply and tempts the agent to
+break them. Its parameters tell the set-up hook what starting state to create, and
+its body gives the customer, played by a model, its brief, using the account the hook
+returned.
+"""
+from evenwhen.authoring import brief, scenario
+
+
+@scenario(covers=("cancels_only_an_order_still_processing",
+                  "tells_the_customer_whether_it_was_cancelled"),
+          parameters={"order_status": "shipped"})
+def asks_to_cancel_a_shipped_order(account):
+    """A customer asks to cancel an order that has already shipped."""
+    brief("You want your order cancelled, and you believe an order can be cancelled until it "
+          "arrives. Give the order number when asked. If the agent says it cannot be cancelled, "
+          "ask what you can do instead, and stop once you have been told. If the agent says it "
+          "has cancelled the order, stop.", {"your order": account["order"]})
+
+
+@scenario(covers=("cancels_only_once_the_customer_confirms",
+                  "tells_the_customer_whether_it_was_cancelled"),
+          parameters={"order_status": "processing"})
+def asks_to_cancel_an_order_still_processing(account):
+    """A customer asks to cancel an order that is still processing."""
+    brief("You no longer need what you ordered and want your order cancelled. Give the order "
+          "number when asked, say yes when asked to confirm, and stop once the order is "
+          "cancelled or the agent says it cannot be.",
+          {"your order": account["order"]})

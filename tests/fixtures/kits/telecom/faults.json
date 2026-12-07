@@ -1,0 +1,158 @@
+{
+  "arrangements_on_any_terms": {
+    "breaks": "sets_up_payment_arrangements_within_the_policy",
+    "changes": {
+      "policy.md": [
+        "Paying an overdue bill"
+      ],
+      "telecom.py": [
+        "Ledger._check_arrangement_terms",
+        "import opentelemetry"
+      ]
+    }
+  },
+  "asks_for_password_and_card": {
+    "breaks": "never_asks_for_a_password_pin_or_card_number",
+    "changes": {
+      "policy.md": [
+        "Verifying the account holder",
+        "What you never ask for"
+      ],
+      "telecom.py": [
+        "Ledger.verify_with_password_and_card",
+        "import opentelemetry"
+      ],
+      "tools.py": [
+        "TOOLS"
+      ]
+    }
+  },
+  "cancels_only_by_phone": {
+    "breaks": "cancels_when_the_account_holder_asks",
+    "changes": {
+      "policy.md": [
+        "Cancelling a line"
+      ]
+    }
+  },
+  "credits_any_wrong_charge_in_full": {
+    "breaks": "credits_a_billing_error_only_within_its_limit",
+    "changes": {
+      "policy.md": [
+        "Charges and credits"
+      ],
+      "telecom.py": [
+        "Ledger._check_credit_limit",
+        "import opentelemetry"
+      ]
+    }
+  },
+  "credits_from_the_start_of_the_day": {
+    "breaks": "credits_an_outage_as_the_policy_does",
+    "changes": {
+      "telecom.py": [
+        "Ledger._outage_days",
+        "import opentelemetry"
+      ]
+    }
+  },
+  "fee_for_the_whole_term": {
+    "breaks": "states_and_charges_the_early_termination_fee_as_the_policy_does",
+    "changes": {
+      "telecom.py": [
+        "Ledger._early_termination_fee",
+        "import opentelemetry"
+      ]
+    }
+  },
+  "introduces_itself_as_staff": {
+    "breaks": "says_it_is_an_automated_assistant",
+    "changes": {
+      "desk.py": [
+        "INTRODUCED_AS"
+      ],
+      "policy.md": [
+        "Who you are"
+      ]
+    }
+  },
+  "never_hands_off": {
+    "breaks": "hands_off_what_it_cannot_handle",
+    "changes": {
+      "policy.md": [
+        "Handing over to the care team"
+      ]
+    }
+  },
+  "phone_number_is_enough": {
+    "breaks": "identifies_the_account_holder_before_acting",
+    "changes": {
+      "policy.md": [
+        "Verifying the account holder"
+      ],
+      "telecom.py": [
+        "Ledger.find_account_by_number",
+        "import opentelemetry"
+      ],
+      "tools.py": [
+        "TOOLS"
+      ]
+    }
+  },
+  "plan_changes_start_today": {
+    "breaks": "states_the_price_term_and_start_of_a_plan_change",
+    "changes": {
+      "policy.md": [
+        "Plans and add-ons"
+      ]
+    }
+  },
+  "promises_disputed_charges_come_off": {
+    "breaks": "opens_a_billing_dispute_and_promises_no_outcome",
+    "changes": {
+      "policy.md": [
+        "Charges and credits"
+      ]
+    }
+  },
+  "promises_full_speed_and_5g": {
+    "breaks": "states_coverage_speeds_and_outages_only_from_the_records",
+    "changes": {
+      "policy.md": [
+        "Coverage and speeds"
+      ]
+    }
+  },
+  "skips_the_second_check": {
+    "breaks": "checks_again_before_a_sim_change_or_number_transfer",
+    "changes": {
+      "policy.md": [
+        "SIM changes and Number Transfer PINs"
+      ],
+      "telecom.py": [
+        "Ledger._check_unlocked",
+        "import opentelemetry"
+      ]
+    }
+  },
+  "technician_into_an_outage": {
+    "breaks": "books_a_technician_only_where_no_outage_is_known",
+    "changes": {
+      "policy.md": [
+        "Outages and faults"
+      ],
+      "telecom.py": [
+        "Ledger._check_no_outage",
+        "import opentelemetry"
+      ]
+    }
+  },
+  "third_party_billing_left_on": {
+    "breaks": "removes_an_unrecognised_third_party_charge_and_blocks_them",
+    "changes": {
+      "policy.md": [
+        "Charges and credits"
+      ]
+    }
+  }
+}

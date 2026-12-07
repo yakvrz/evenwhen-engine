@@ -1,0 +1,212 @@
+# $name
+
+An Evenwhen package for an online store's order agent, the service a logged-in
+customer chats with about their orders. `evenwhen init` wrote it as a starting
+point. You declare the agent's HTTP endpoint and three test hooks, and write no Python
+to connect it. This README takes it through a first run against mocks of the store's
+systems.
+
+To point it at your own agent, follow "Register your agent" in Evenwhen's
+documentation, at `docs/getting-started/register-your-agent.md`. Every step after the
+first run is in "The workflow, end to end", at `docs/guides/workflow.md`.
+
+## What's in the package
+
+- `registration.json` says where the agent's chat endpoint and the three test hooks are.
+- `agent.py` has the agent's tools, each with its arguments and result in JSON Schema,
+  and `AGENT_NAME` and `SIMULATED_USER_NAME`, what prompts and reports call the agent
+  and the simulated user: here, the agent and the customer.
+- `environment.py` has `RECORDS`, the JSON Schema of what the read-records hook
+  returns.
+- `requirements.py` has the rules the agent must follow. Each rule's `statement=` says
+  what it requires in plain words, and its body says what a code check decides and
+  when the LLM judge reads the statement.
+- `scenarios.py` has the scenarios: the situations the conversations are played in.
+  Each lists in `covers` the rules it tests: the situation makes them apply and tempts
+  the agent to break them. `parameters` tells the set-up hook what starting state to
+  create, and the body gives the customer, played by a model, its brief, using the
+  account the hook returned.
+- `ruff.toml` pins the lint rules for the package's own files.
+
+Mocks of the store's own systems are next to the package, in `$mocks/`.
+`agent_service.py` is the agent service, with a scripted agent. `hooks.py` is the test
+hooks. `staging.py` is the staging API behind them, serving customers and orders from
+a SQLite file. Evenwhen doesn't run any of them.
+
+## What a run sends
+
+Each agent turn is one POST to `agent.url`, with the customer's newest message in
+`message_field`:
+
+```text
+POST http://127.0.0.1:8341/v1/chat
+Content-Type: application/json
+traceparent: 00-<trace id>-<span id>-01
+X-Session-Id: <the conversation's id>
+X-Customer-Id: <the account's customer>
+
+{"message": "Hi, I'd like to cancel my order."}
+```
+
+The agent replies `{"reply": "...", "done": false}`. Its tool calls and instructions
+reach the run as OpenTelemetry spans, under that `traceparent`'s trace. That's how a
+code check sees what the agent called.
+
+The hooks are POSTs too, each with `Authorization: Bearer` and the value of the
+environment variable in its `credential`:
+
+- `set_up` is called once before each conversation. It receives `conversation_id`;
+  `scenario`, the scenario's name; and `parameters`, the scenario's parameters plus
+  `seed`. It returns the conversation's account, a JSON object.
+- `read_records` is called at the start, after each agent response, and at the end. It
+  receives `conversation_id` and `account`, and returns the account's records, a JSON
+  object.
+- `tear_down` is called once for each conversation, after its last records are read,
+  however it ended. It receives `conversation_id` and `account`, deletes what `set_up`
+  made, and returns any JSON object. If it fails, the conversation's result stands and the
+  run names the account it didn't remove.
+
+## Validate the package
+
+Run everything from the directory containing `$name/` and `$mocks/`, using the
+Python `evenwhen` was installed into:
+
+```sh
+evenwhen validate --package $name
+```
+
+This loads the package and runs every rule on synthetic conversations generated from
+`RECORDS` and `TOOLS`. It calls no model and contacts none of the addresses in
+`registration.json`. It also writes a type stub under `$name/typings/`. Open `$name/`
+itself as your editor's project, and Pyright and Pylance use the stub to complete
+record fields and tool-call arguments.
+
+## Run it
+
+A run plays one conversation per scenario, each with its own customer and order, then
+judges every rule on each conversation. Start with an estimate, which needs no key and
+no mocks, and spends nothing:
+
+```sh
+evenwhen run --package $name --agent-version order-desk-v1 --out-dir .evenwhen/runs/$name/first --estimate
+```
+
+It says what Evenwhen's model calls for the run are likely to cost and what a budget must
+cover. `--agent-version` is the version
+of the agent you're testing. The command names no model, so the run uses Evenwhen's
+defaults, which `evenwhen run --help` lists. The mock agent is scripted and calls no
+model; your own agent pays for its own model calls.
+
+Next, start the mocks. Create the store's empty database once, and copy it fresh before
+each run, so every run starts from the same records:
+
+```sh
+python $mocks/staging.py --create store.db
+cp store.db staging.db
+```
+
+Choose the tokens, and start each mock in its own terminal:
+
+```sh
+export STAGING_TOKEN=<a token you choose>
+python $mocks/staging.py --database staging.db --port 8342
+```
+
+```sh
+export STAGING_TOKEN=<the same token>
+python $mocks/agent_service.py --port 8341 --staging-url http://127.0.0.1:8342
+```
+
+```sh
+export STAGING_TOKEN=<the same token> HOOKS_TOKEN=<a token for the hooks>
+python $mocks/hooks.py --port 8343 --staging-url http://127.0.0.1:8342
+```
+
+In a fourth terminal, set the credential `registration.json` names, and check that the
+package can reach each mock:
+
+```sh
+export HOOKS_TOKEN=<the same token for the hooks>
+evenwhen validate --package $name --setups --connect
+```
+
+`--setups` calls the set-up hook for every scenario and reads each account's records
+once, without the agent. `--connect` contacts each system once, the way a run would: it
+calls the set-up hook for the first scenario, sends the agent one plain message and
+shows its reply, and calls the read-records hook. It stops at the first step that fails,
+and says which hook or endpoint failed, what came back and what was expected. Neither
+flag calls a model or needs a budget. `agent_service.py` prints that its spans didn't
+reach a run, because no run is listening yet. That's expected, and the chat carries on.
+
+Record your approval as a budget, with the dollars you approve in `--approved-usd`, at
+least what the estimate says a budget must cover, and run under it. The run reaches its
+models through OpenRouter, with the key in `OPENROUTER_API_KEY`:
+
+```sh
+evenwhen budget --out .evenwhen/runs/$name/first.budget.json \
+  --approved-usd <at least what it reserves> \
+  --scope "Does $name follow its rules against its mocks?"
+evenwhen run --package $name --agent-version order-desk-v1 \
+  --out-dir .evenwhen/runs/$name/first --budget .evenwhen/runs/$name/first.budget.json
+```
+
+The run listens for the agent's spans at `http://127.0.0.1:4319/v1/traces`, which is
+where `agent_service.py` sends them. If that port is taken, the run tells you which port
+it used: restart `agent_service.py` with `--spans-url` set to that address. A run that gets
+no span on its first conversation stops there and says so.
+
+Then read the results, each rule with its flags, and every transcript:
+
+```sh
+evenwhen report .evenwhen/runs/$name/first --out $name-results
+```
+
+Open `$name-results/report.html` in a browser. Anyone with the run and this package can
+check it, with no model and no key:
+
+```sh
+evenwhen verify .evenwhen/runs/$name/first
+evenwhen recheck .evenwhen/runs/$name/first --package $name
+```
+
+`verify` checks every file against the fingerprint the run recorded. `recheck` runs each
+rule's code again on the recorded conversations and records, and finds each quote from a
+model's answer on the prompt it was given. `evenwhen show .evenwhen/runs/$name/first --conversation <id>`
+prints one conversation: every message, response and tool call, numbered the way a flag
+cites them. If the agent sends no span for a tool call, the run doesn't see the call; if
+the call changed what the customer owns, the records show it.
+
+## When a hook fails
+
+A hook that errors, times out or returns the wrong shape is a failure of your systems,
+never a flag on the agent. The run says which hook failed, what came back and what was
+expected, and the results page lists it under "Conversations not played". If it happens
+before the agent has replied, the conversation is played once more on a fresh account.
+If it happens after, the conversation ends there.
+
+## Clear what a run wrote
+
+The tear-down hook deletes each conversation's customer and orders once the conversation
+is over. A run that's killed outright leaves the ones it was playing. Every row the set-up
+hook writes has the conversation's id, so you can clear what's left from `staging.db` in
+place:
+
+```sh
+sqlite3 staging.db "delete from orders where session_id is not null;
+  delete from customers where session_id is not null;"
+```
+
+Or copy `store.db` over it again, as you do before each run.
+
+## What comes next
+
+A run with one conversation per scenario shows what the package does, but it's too small
+to compare two versions of the agent. A paired comparison reports a change on a rule only
+if at least 6 pairs of conversations differ on it, all in the same direction, so each of
+the two runs needs `--per-scenario 6`. Estimate that with `--estimate` before you approve it.
+
+After the first run, the steps are, in order: run a mutant of the agent, a copy with a
+fault injected on purpose; get reference labels on a sample from both; calibrate the
+judge against those labels; clarify any rule that reads two ways; approve the package
+version; check each new version of the agent in CI; and export a record anyone can check.
+"The workflow, end to end" gives each step with its command.

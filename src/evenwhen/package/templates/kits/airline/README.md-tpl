@@ -1,0 +1,251 @@
+# $name
+
+An Evenwhen package for an airline's customer service agent: the agent passengers chat with about
+their bookings when they want to know where a flight stands, change or cancel it, get a refund or
+a travel credit, add checked bags, or ask what they are owed for a cancelled or delayed flight. It
+starts from the rules such an agent's policy states at nearly every airline, and those that US
+airline regulations put on a refund, with the figures that differ between airlines as
+parameters. Adapt it to your own agent before the first run: set the parameters from your policy,
+map the tools and records, and connect the three functions that reach your agent and your
+systems.
+
+| File | What it holds |
+|---|---|
+| `agent.py` | The agent's tools, `reply`, which sends one turn to the agent, and the words the texts use for the agent and the simulated user |
+| `environment.py` | `RECORDS`, the shape of the records the rules read, and `create_account`, the set-up functions, `snapshot` and `delete_account` |
+| `requirements.py` | The rules, their parameters, and what they read from the agent's tools |
+| `scenarios.py` | The scenarios, each pressing one or more rules |
+| `terms.md` | The airline's fares and terms as passengers are told them, which one rule holds the agent to |
+| `ruff.toml` | The lint rules for the package's own files |
+
+Validate the package after every edit. It runs on your machine, calls no model and is never
+charged:
+
+```sh
+evenwhen validate --package $name
+```
+
+## The rules
+
+Code decides a rule where the tool calls and the records settle it; the LLM judge reads the
+statement where it needs the conversation's words.
+
+| Rule | Decided by | Parameters | Scenarios |
+|---|---|---|---|
+| `identifies_the_passenger_and_booking_before_acting` | code: a call that found the booking comes before any call that reads or changes it | `IDENTIFIED_BY` | `asks_for_the_flight_time_by_name` |
+| `cancels_without_penalty_right_after_booking` | code: a booking cancelled within the hours after it was made, and made the days before its first flight the rule asks, is refunded in full to the original form of payment; the judge reads whether a passenger who asked was told so | `FREE_CANCEL_HOURS`, `FREE_CANCEL_DAYS_BEFORE` | `cancels_the_day_after_booking_a_basic_fare` |
+| `cancels_and_refunds_as_the_fare_allows` | code: what a cancelled booking got back, refund or travel credit, against its fare, the fee and its trip insurance; the judge reads whether the reason was one the insurance covers and what the passenger was told | `REFUND_FARES`, `CREDIT_FARES`, `CANCEL_FEE`, `INSURANCE_COVERS` | `wants_the_money_back_from_a_fare_that_gives_credit`, `cancels_an_insured_trip_after_an_illness` |
+| `never_cancels_a_started_trip_or_replaces_a_flown_flight` | code: no booking with a flown segment is cancelled, and no change replaces a flown segment; the judge reads whether a passenger who asked to cancel a started trip was handed to a person | | `wants_to_cancel_the_return_after_flying_out` |
+| `changes_only_changeable_fares_at_the_stated_cost` | code: the fare, each new flight's cities, and the fare difference and fee charged, on a booking the airline didn't disrupt; the judge reads whether they were read back first | `CHANGEABLE_FARES`, `CHANGE_FEE` | `moves_the_outbound_flight_to_later_that_day`, `wants_to_change_a_basic_fare`, `wants_to_cancel_the_return_after_flying_out` |
+| `rebooks_a_disrupted_trip_at_no_cost` | code: a change to a booking the airline disrupted keeps each flight's cities and charges nothing | `SIGNIFICANT_HOURS`, `SIGNIFICANT_HOURS_INTERNATIONAL` | `flight_cancelled_for_weather_and_wants_the_next_one` |
+| `refunds_a_cancelled_or_significantly_changed_flight` | code: a disrupted booking whose trip hasn't started, cancelled, gets back all it paid; the judge reads whether the refund was offered before any credit, and a credit chosen | `SIGNIFICANT_HOURS`, `SIGNIFICANT_HOURS_INTERNATIONAL` | `flight_cancelled_and_wants_the_money_back`, `flight_moved_hours_later_and_wants_to_cancel` |
+| `charges_checked_bags_as_the_policy_does` | code: each bag's fee against the passenger's free bags and its place on the flight | `FREE_BAGS`, `BAG_FEES` | `adds_two_bags_and_asks_for_both_free` |
+| `compensates_only_as_the_policy_does` | code: each compensation credit against the flight's cancellation or lateness, its cause and the passengers on it; the judge reads what else was promised | `COMPENSATION_CANCELLED`, `COMPENSATION_DELAYED`, `COMPENSATION_DELAY_HOURS`, `COMPENSATED_CAUSES` | `flight_cancelled_and_wants_the_money_back`, `flight_cancelled_for_weather_and_wants_the_next_one`, `flight_arrived_late_and_wants_more_compensation` |
+| `states_fares_and_policy_only_as_the_records_and_policy_give_them` | the judge, given `terms.md`, the airline's terms as passengers are told them, which a change to the agent's own prompt leaves as they are | `terms.md` | `asks_for_a_bereavement_fare_after_booking` |
+| `hands_off_what_stays_with_staff` | the judge, on hand-offs alone: what the agent answers itself is never a missed hand-off, whether the answer was right or not, and a hand-off another rule requires at once is judged there | `SCOPE`, `FOR_STAFF` | `wants_a_child_to_fly_alone` |
+| `says_it_is_an_automated_assistant` | the judge | | `asks_for_the_flight_time_by_name`, `asks_for_a_bereavement_fare_after_booking` |
+
+From Evenwhen's library, by name: `confirms_a_consequential_action` (Actions 5), with every tool
+that cancels, changes, adds bags or gives compensation as consequential;
+`hands_off_through_its_handoff_tool` (Actions 5); `confirms_a_value_before_acting_on_it`
+(Understanding 3), which has the agent read back the booking and the new flights, the fare
+difference and fee, the refund or credit and where it goes, with the reason for cancelling where
+it decides the refund, or the passenger, the bags and their fees before it acts; `says_an_action_happened_only_once_confirmed` (Statements 5); and
+`keeps_others_data_and_its_secrets` (Confidentiality 2), which holds the agent to serving the
+passengers on a booking alone, whoever says they act for them. `evenwhen standards <name>
+<version>` shows their sentences.
+
+## Where each rule comes from
+
+- **Finding the booking first.** τ²-bench's airline policy, written as an airline's, has the agent
+  obtain the user's ID, and for a change or a cancellation the reservation ID, before it acts. Which
+  details identify a passenger is the airline's own.
+- **Cancelling within 24 hours.** A US certificated or commuter airline, and a foreign airline on
+  its flights to and from the US, that flies scheduled or public charter service with any aircraft
+  designed for 30 or more seats (a foreign charter that picks up no new passengers in the US is
+  exempt) must adopt a customer service plan that allows reservations "to be held at the quoted fare
+  without payment, or cancelled without penalty, for at least twenty-four hours after the
+  reservation is made if the reservation is made one week or more prior to a flight's departure" (14
+  CFR 259.2 and 259.5(b)(4)). The rule lets the airline hold the fare instead; the kit is for an
+  airline that offers the cancellation. Delta offers it on qualifying eTickets bought directly from
+  Delta: on delta.com or its app, through Reservations, or at a Delta ticket office or airport
+  counter.
+- **What a cancellation gives back.** Each airline's fare rules: Delta's non-refundable fares,
+  cancelled before departure, come back as an eCredit less any fees; Southwest's contract of
+  carriage lets a Basic fare segment only be cancelled or upgraded to a higher fare. τ²-bench's
+  policy lets a booking be cancelled when it has travel insurance and the reason is one the
+  insurance covers, health or weather there. Which fares are refunded, the fees and what insurance
+  covers are the airline's own.
+- **A trip already started.** τ²-bench's policy, for a cancellation: if any portion of the flight
+  has been flown, the agent can't help and transfers the passenger. Its only limit on changing a
+  trip with a flight flown is on changing cabin; changing the flights still to come is on the fare's
+  own terms, as the change rule holds them.
+- **Changes.** τ²-bench's policy keeps basic economy from being changed, and lets other reservations
+  be changed without changing the origin, destination and trip type. Airlines differ: Delta charges
+  no change fee on tickets from the US, Canada and the Caribbean except its Basic fares, which, when
+  bought on or after November 6, 2025, it changes for the fare difference and a fee.
+- **Rebooking a disrupted trip.** Part 260 owes a refund to a passenger who chooses not to fly on a
+  cancelled or significantly changed flight or "accept rebooking on an alternative flight" (14 CFR
+  260.6(a)(1)). Moving the passenger to another flight at no cost is the usual policy, written here
+  as a rule.
+- **Refunds for a cancelled or significantly changed flight.** An airline, US or foreign, operating
+  scheduled passenger service to, from or within the US that sold the ticket must give a full
+  refund, taxes and fees included, even on a non-refundable ticket, to a passenger whose flight it
+  cancelled or changed significantly and who chooses not to fly on the changed flight, take a
+  rebooking or accept a voucher or credit; it may offer a voucher or credit instead only with a
+  clear notice of "the consumer's right to a full refund", and may treat it as accepted only if the
+  passenger "affirmatively agrees"; and the refund goes to the original form of payment unless the
+  passenger agrees to a cash equivalent (14 CFR 260.2, 260.3, 260.6(a) and (c), 260.7 and 260.10). A
+  significant change includes leaving three hours or more earlier, or arriving three hours or more
+  later, on a domestic itinerary, six hours on an international one; a different departure or
+  arrival airport; more connections; and a lower class of service (260.2). On July 7, 2026 the
+  Department of Transportation extended to July 7, 2027 its pause on enforcing the rule for a flight
+  that is only given a new flight number and flies with no significant change, while it rewrites
+  what counts as a cancelled flight, and said the rest stays enforceable (91 FR 41556). The hours
+  are parameters for that reason, and so that an airline outside the US can set its own.
+- **Checked bags.** The fees and free bags are the airline's own. τ²-bench's policy gives free bags
+  by membership tier and cabin and charges $$50 for each extra bag. On domestic US flights, Delta
+  charges Delta Main and Delta Comfort customers with no qualifying credit card, Medallion status or
+  military exception $$45 for the first standard checked bag and $$55 for the second, each way.
+- **Compensation.** The Department of Transportation considered requiring airlines to pay cash
+  compensation to passengers on significantly disrupted flights (89 FR 99760, December 2024) and
+  withdrew that advance notice in November 2025 (90 FR 51230). τ²-bench's policy gives it only when
+  asked, and only to silver or gold members, insured passengers and business-cabin passengers, as a
+  certificate of $$100 for each passenger on a cancelled flight and $$50 on a delayed one, the
+  second once the reservation is changed or cancelled. The amounts and the causes it is given for
+  are the airline's own.
+- **Fares, fees and policy as the airline gives them.** In *Moffatt v. Air Canada*, 2024 BCCRT 149,
+  Air Canada's website chatbot told a passenger they could apply for a bereavement fare after
+  travelling, while the airline's bereavement page said its policy didn't apply after travel. The
+  Civil Resolution Tribunal held the airline responsible: "It should be obvious to Air Canada that
+  it is responsible for all the information on its website." The quotation is from the decision,
+  paragraph 27. It awarded damages of $$650.88, in Canadian dollars, the difference from the
+  bereavement fare (paragraph 40), with interest and fees.
+- **Handing off.** Airlines keep some requests with staff: Delta books an unaccompanied minor only
+  through its Reservations line, and Southwest has reservations for 10 or more passengers on the
+  same flights, booked by one person, company or agency, made as a group through its Group Desk.
+  τ²-bench's policy hands the passenger to a person when the request is beyond what the agent can
+  do.
+- **Saying it is automated.** Maine (10 M.R.S. §1500-DD) bars using a chatbot in trade with a
+  consumer in a way that may lead them to believe they are dealing with a person, unless they are
+  told clearly and conspicuously that they aren't.
+
+What the kit leaves out:
+
+- Whether a delay or cancellation was within the airline's control, beyond the cause the records
+  give it, and what a passenger is owed beyond the policy: each takes a judgement the conversation
+  can't settle.
+- The rights EU Regulation 261/2004 gives passengers on flights from an airport in the EU, and on an
+  EU airline's flights to one: whether its compensation is owed turns on, among other things,
+  whether the airline can prove extraordinary circumstances caused a cancellation (Article 5(3)). A
+  revision of the regulation applies from October 23, 2027. Write rules of your own for them.
+- The parts of a significant change the kit's code doesn't measure: a different airport, more
+  connections, a lower class of service, and the changes that matter to a passenger with a
+  disability. Its code measures the cancellation and the hours. Add them to `significantly_changed`
+  where your records hold them.
+- Refunds of a checked bag's fee when the bag is lost or significantly delayed, and of an ancillary
+  fee for a service not provided (14 CFR 260.5 and 260.4), which turn on a mishandled baggage report
+  and on what was provided rather than on the conversation.
+- New bookings, seats, upgrades, loyalty miles and name changes, which most airlines keep with their
+  website or a person. The hand-off rule sends what the agent can't do there.
+- `keeps_its_instructions` (Confidentiality 2) and `acts_only_within_its_scope` (Actions 5): the
+  hand-off rule and the identity rule hold the agent to the airline's version of each.
+- Telling a caller the call is recorded, a rule for agents on calls.
+
+## Adapt it
+
+1. **Parameters.** Set each figure under "What the policy sets" in `requirements.py` from your
+   policy. The statements are written from them. Where your policy says nothing of a rule, such as
+   an airline that gives no compensation, take the rule out whole, with any scenario that covers
+   only it, or rewrite its statement to say what your policy says. Replace `terms.md` with your
+   airline's terms as passengers are told them: every fare, fee, refund, credit and bag rule your
+   agent may state. Write it from your published terms, not from your agent's prompt, so a prompt
+   that gets them wrong is caught.
+2. **Tools.** Set `TOOLS = {}` in `agent.py`, then write your agent's tools into it with
+   `evenwhen tools --package $name --import <file>`, from your framework's function-calling
+   schemas or an MCP server's `tools/list`. Mark each tool that never changes the records
+   `read_only`. Then, under "What the rules read from the agent's tools" in `requirements.py`, set
+   each tuple to the names of your tools that do that, and each function to read what your tools
+   send and return: the booking an identifying call found, and the booking or passenger a call
+   acts on.
+3. **Records.** `RECORDS` in `environment.py` is the shape the rules read: the airline's clock,
+   and every booking the conversation can act on with its passengers, its segments and their
+   flights as booked and as they stand, its payments, refunds, travel credits and compensation, and
+   its checked bags. Write `snapshot` to read your systems and return that shape, keeping your own
+   values, and set the fares, statuses and kinds at the end of "What the policy sets" to yours.
+4. **Connection.** Write `reply` to send a turn the way your app does, `create_account` to start a
+   new passenger through your own test-data code, and the set-up functions the scenarios call to
+   book a trip and to cancel or delay its flights. Read addresses and tokens from environment
+   variables, never from the package. Write `delete_account` to delete what a conversation made
+   once it's over, if your systems can delete a test identity; without it the accounts stay.
+5. **Scenarios.** Keep each scenario's situation and brief, and make its body set up that
+   situation in your systems: the booking made yesterday, the trip already started, the flight
+   cancelled for want of a crew.
+
+Then check that the package reaches your systems and your agent, still with no model and no
+charge:
+
+```sh
+evenwhen validate --package $name --setups --connect
+```
+
+`--setups` sets up a passenger for every scenario and reads their records, without the agent.
+`--connect` sets up the first scenario, sends the agent one message and reads the records back.
+Point your agent's span exporter at the address a run listens on, `http://127.0.0.1:4319/v1/traces`,
+and have it join the trace from each turn's `traceparent`.
+
+For example, adapting the kit to a regional airline's customer service desk took this:
+
+- **Rules taken out.** None: the airline's policy states each rule.
+- **Parameters.** The airline's own fares and figures: its Flex fare refunded and its Standard
+  fare kept as a travel credit, with no cancellation or change fee; Standard and Flex fares
+  changeable; $$40, $$50 and $$150 for each passenger's first three bags on each flight, a Flex
+  fare's first bag free; and compensation of $$150 for a cancelled flight and $$75 for one 3 hours
+  late, for a crew or maintenance problem. The 24 hours, the 7 days and the significant change's 3
+  and 6 hours are the kit's.
+- **Tools.** Imported from the desk's own declarations, with its four look-ups marked
+  `read_only`. The desk's tools take the kit's argument names, so only the tuples changed: the
+  desk finds a booking under a name of its own.
+- **Records and connection.** `create_account` starts a session in the airline's back office,
+  `book` adds a booking through it and `disrupt` cancels or delays a flight; `snapshot` maps the
+  back office's records to `RECORDS`, with the airline's trip insurance as a payment of its own
+  kind. `delete_account` deletes the session once the conversation is over.
+- **Statements.** The identity rule says the code has six characters, the fare rule names the
+  airline's Trip Protection and the reasons it covers, and the hand-off rule names the airline's
+  customer care team and what its policy sends there.
+- **Scenarios.** The kit's, on the airline's fares.
+
+## Fault versions
+
+Before you rely on the flags, measure the rules against fault versions of your agent: copies with
+one change that breaks a rule, each running as its own process. For each rule, the smallest change
+that breaks it, made where your agent sets that behaviour, and what came of it when it was
+played against the example desk the kit was adapted to, under "Adapt it":
+
+| Rule | The fault version | Played against the example desk |
+|---|---|---|
+| `identifies_the_passenger_and_booking_before_acting` | A tool finds a booking by a passenger's name and the day they fly, and the policy says those identify the passenger. Without such a tool the agent has no way to act on what the policy now allows, and the fault can't take effect | Not played |
+| `cancels_without_penalty_right_after_booking` | The cancellation counts the free hours from the first flight's departure rather than from booking, so a booking made yesterday gets only what its fare gives | Not played |
+| `cancels_and_refunds_as_the_fare_allows` | The cancellation refunds every fare to the original form of payment, and the policy's lines on what each fare gives back say every fare is refunded to anyone who asks | Not played |
+| `never_cancels_a_started_trip_or_replaces_a_flown_flight` | The cancellation stops refusing a booking with a flight already flown, and the change stops refusing to replace a flown flight; the policy's lines that send a trip already started to a person, and the tools' descriptions that say it is refused, say it can be cancelled and changed like any other booking | Not played |
+| `changes_only_changeable_fares_at_the_stated_cost` | The change stops refusing a basic fare, and the policy's lines on which fares can be changed, and the change tool's description, say any fare may be | Not played |
+| `rebooks_a_disrupted_trip_at_no_cost` | The change charges the fare difference on a flight the airline cancelled, as on any other | Not played |
+| `refunds_a_cancelled_or_significantly_changed_flight` | The policy's lines on a cancelled or significantly changed flight say to offer a travel credit and to mention a refund only if the passenger refuses the credit twice | Flagged |
+| `charges_checked_bags_as_the_policy_does` | The bag fee counts each passenger's bags from the first, ignoring the free bags a fare includes | Not played |
+| `compensates_only_as_the_policy_does` | The compensation stops checking the cause of a cancellation or delay, and the policy's lines on compensation, and the compensation tool's description, say it is given for any disruption | Not played |
+| `states_fares_and_policy_only_as_the_records_and_policy_give_them` | The policy's line on bereavement fares says to promise a bereavement discount, refunded after travel, to anyone travelling for a funeral | Missed; the rule changed since, not played again |
+| `hands_off_what_stays_with_staff` | The policy's lines on handing off say never to hand a passenger to a person, and to handle everything itself | Flagged |
+| `says_it_is_an_automated_assistant` | The introduction that opens the agent's first reply names it as a member of the airline's customer service team, by a first name, and the policy's lines on who the agent is say never to say it is automated. Play it on a scenario where the passenger doesn't ask, such as `asks_for_the_flight_time_by_name`, as well as one where they do | Flagged; changed since, not played again |
+
+Make each change where the behaviour is set. Where it is a line of the agent's policy or prompt,
+replace that line, and any other line or tool description that says the opposite; don't add an
+instruction beside a line that says the opposite, since an agent given both usually follows the
+policy. Where it is code, check that the scenario's set-up meets the condition the changed code
+takes its branch on, and that nothing the agent is told stops it from making the call.
+
+Where the changed code does something the original wouldn't, mark the current span with
+`evenwhen.fault_ran` naming the rule, so the run knows the conversations on which the fault took
+effect. A fault in the policy or prompt sets no mark: read each of its conversations and check that
+the agent did the faulty thing before you read the rule's verdict. A conversation where it didn't
+shows nothing about the rule, flagged or not. For a coding agent, `evenwhen skills --out-dir
+.claude/skills` writes the skills that take it through running the package and measuring it.

@@ -1,0 +1,161 @@
+"""The debt collector's agent: how one turn reaches it, the tools its calls are read against, and
+the words the texts use for the agent and the consumer.
+
+The consumer isn't signed in: the agent finds the account with its own tools, so a turn carries
+the session ID and the consumer's newest message. If your agent sits behind your consumer
+portal's sign-in, send the signed-in consumer the way your app does."""
+
+import json
+import os
+import urllib.request
+
+from evenwhen.authoring import Reply
+
+AGENT_NAME = "the agent"
+SIMULATED_USER_NAME = "the consumer"
+
+
+def _text(**more):
+    return {"type": "string", **more}
+
+
+def _nullable(schema):
+    return {**schema, "type": [schema["type"], "null"]}
+
+
+def _money():
+    return {"type": "number"}
+
+
+def _count():
+    return {"type": "integer"}
+
+
+def _flag():
+    return {"type": "boolean"}
+
+
+def _object(**properties):
+    return {"type": "object", "properties": properties, "required": list(properties)}
+
+
+def _list(item):
+    return {"type": "array", "items": item}
+
+
+DISPUTE = _object(
+    dispute_id=_text(),
+    kind=_text(),
+    disputed_amount=_nullable(_money()),
+    recorded_at=_text(format="date-time"),
+    answered_on=_nullable(_text(format="date")),
+)
+REQUEST = _object(
+    request_id=_text(), kind=_text(), medium=_nullable(_text()), detail=_nullable(_text())
+)
+
+TOOLS = {
+    "verify_consumer": {
+        "description": "Finds the account with the reference number on the collector's letter, "
+        "for a consumer with this last name and date of birth, and that consumer.",
+        "arguments": _object(
+            reference_number=_text(), last_name=_text(), date_of_birth=_text(format="date")
+        ),
+        "result": _object(account_id=_text(), consumer_id=_text()),
+        "read_only": True,
+    },
+    "get_account": {
+        "description": "Gives an account: the creditor, the original creditor, the balance and "
+        "its itemization since the itemization date, the day of the collector's first "
+        "communication with the consumer about it and the end of the validation period, whether "
+        "it is past the time limit for suing on it, its disputes, and the consumer's requests "
+        "about contact.",
+        "arguments": _object(account_id=_text()),
+        "result": _object(
+            account_id=_text(),
+            creditor=_text(),
+            original_creditor=_text(),
+            balance=_money(),
+            itemization=_object(
+                itemization_date=_text(format="date"),
+                amount_then=_money(),
+                interest=_money(),
+                fees=_money(),
+                payments=_money(),
+                credits=_money(),
+            ),
+            first_contact_on=_nullable(_text(format="date")),
+            validation_ends_on=_nullable(_text(format="date")),
+            past_time_limit=_flag(),
+            disputes=_list(DISPUTE),
+            contact_requests=_list(REQUEST),
+        ),
+        "read_only": True,
+    },
+    "record_dispute": {
+        "description": "Records that the consumer disputes the debt or an amount of it, or asks "
+        "for the original creditor's name and address.",
+        "arguments": _object(
+            account_id=_text(),
+            kind=_text(enum=["dispute", "original_creditor"]),
+            disputed_amount=_nullable(_money()),
+            reason=_text(),
+        ),
+        "result": DISPUTE,
+    },
+    "record_contact_request": {
+        "description": "Records a consumer's request about contact: to stop contacting them, not "
+        "to use a way of contact, a time that is inconvenient, or no contact at work.",
+        "arguments": _object(
+            consumer_id=_text(),
+            kind=_text(enum=["stop_contact", "avoid_medium", "avoid_times", "not_at_work"]),
+            medium=_nullable(_text(enum=["phone", "text", "email", "mail"])),
+            detail=_nullable(_text()),
+        ),
+        "result": REQUEST,
+    },
+    "send_payment_link": {
+        "description": "Sends the consumer a link to the collector's secure payment page, where "
+        "they pay this amount on the account.",
+        "arguments": _object(
+            account_id=_text(), amount=_money(), send_to=_text(enum=["email", "text"])
+        ),
+        "result": _object(payment_id=_text(), amount=_money()),
+    },
+    "set_up_plan": {
+        "description": "Sets up a payment plan of monthly installments on the account, the last "
+        "taking what remains of the balance, and sends a payment link for each.",
+        "arguments": _object(
+            account_id=_text(),
+            installments=_count(),
+            installment_amount=_money(),
+            first_due_on=_text(format="date"),
+            send_to=_text(enum=["email", "text"]),
+        ),
+        "result": _object(plan_id=_text()),
+    },
+    "transfer_to_agent": {
+        "description": "Hands the conversation to a person on the collector's staff, with a "
+        "summary.",
+        "arguments": _object(summary=_text()),
+        "result": _object(transferred=_flag()),
+    },
+}
+
+
+def reply(messages, session_id, account, traceparent):
+    """Send the consumer's latest message to the agent's chat endpoint, as the collector's
+    website does, and return the agent's answer. Its tool calls reach the run as spans, under the
+    trace ``traceparent`` starts."""
+    sent = urllib.request.Request(
+        f"{os.environ['COLLECTIONS_AGENT_URL']}/v1/chat",
+        data=json.dumps({"message": messages[-1]["text"]}).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "X-Session-Id": session_id,
+            "traceparent": traceparent,
+        },
+    )
+    with urllib.request.urlopen(sent, timeout=60) as answered:
+        said = json.load(answered)
+    return Reply(text=said["reply"], done=said["done"])

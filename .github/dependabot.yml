@@ -1,0 +1,22 @@
+# One pull request per ecosystem per week: the updates arrive grouped, so a
+# week's bumps are reviewed and their CI run read once rather than one at a time.
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      pip:
+        patterns:
+          - "*"

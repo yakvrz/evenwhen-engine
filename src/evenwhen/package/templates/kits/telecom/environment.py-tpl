@@ -1,0 +1,282 @@
+"""The provider's records, and the test data each conversation starts from: a new account with a
+mobile line and a broadband line, their bills, the charges, outages and earlier arrangements a
+scenario adds, the records read back, and all of it removed once the conversation is over. Each
+call goes to the billing and network systems' staging API, through the routes their own
+integration tests use.
+
+The rules read the records in the shape `RECORDS` gives them. Map your system's fields to it in
+`snapshot`, keeping your own values: the rules name the line kinds, charge kinds and bill statuses
+they read in `requirements.py`."""
+
+import json
+import os
+import urllib.request
+
+
+def _text(**more):
+    return {"type": "string", **more}
+
+
+def _number():
+    return {"type": "number"}
+
+
+def _whole():
+    return {"type": "integer"}
+
+
+def _flag():
+    return {"type": "boolean"}
+
+
+def _nullable(schema):
+    return {**schema, "type": [schema["type"], "null"]}
+
+
+def _object(title=None, **properties):
+    schema = {"type": "object", "properties": properties, "required": list(properties)}
+    return {**schema, "title": title} if title else schema
+
+
+def _keyed(key, item):
+    return {"type": "array", "key": key, "items": item}
+
+
+LINE_KINDS = ["mobile", "broadband"]
+CHARGE_KINDS = [
+    "plan", "add_on", "top_up", "roaming", "device", "third_party", "early_termination", "fee"
+]
+BILL_STATUSES = ["paid", "due", "overdue"]
+
+RECORDS = _object(
+    now=_text(format="date-time"),
+    accounts=_keyed(
+        "account_id",
+        _object(
+            "account",
+            account_id=_text(),
+            account_number=_text(),
+            holder_name=_text(),
+            address=_text(),
+            email=_text(),
+            security_pin=_text(),
+            third_party_block=_flag(),
+        ),
+    ),
+    lines=_keyed(
+        "line_id",
+        _object(
+            "line",
+            line_id=_text(),
+            account_id=_text(),
+            kind=_text(enum=LINE_KINDS),
+            number=_text(),
+            area=_text(),
+            plan_id=_text(),
+            status=_text(),
+            number_lock=_flag(),
+            term_ends_on=_nullable(_text(format="date")),
+            cancelled_on=_nullable(_text(format="date")),
+        ),
+    ),
+    plans=_keyed(
+        "plan_id",
+        _object(
+            "plan", plan_id=_text(), kind=_text(enum=LINE_KINDS), name=_text(),
+            monthly_price=_number(),
+        ),
+    ),
+    devices=_keyed(
+        "device_id",
+        _object("device", device_id=_text(), line_id=_text(), model=_text(), balance=_number()),
+    ),
+    top_ups=_keyed(
+        "top_up_id",
+        _object(
+            "data top-up",
+            top_up_id=_text(),
+            line_id=_text(),
+            gigabytes=_whole(),
+            price=_number(),
+            made_at=_text(format="date-time"),
+        ),
+    ),
+    bills=_keyed(
+        "bill_id",
+        _object(
+            "bill",
+            bill_id=_text(),
+            account_id=_text(),
+            due_on=_text(format="date"),
+            amount_due=_number(),
+            status=_text(enum=BILL_STATUSES),
+        ),
+    ),
+    charges=_keyed(
+        "charge_id",
+        _object(
+            "charge",
+            charge_id=_text(),
+            account_id=_text(),
+            line_id=_nullable(_text()),
+            bill_id=_nullable(_text()),
+            kind=_text(enum=CHARGE_KINDS),
+            description=_text(),
+            amount=_number(),
+        ),
+    ),
+    credits=_keyed(
+        "credit_id",
+        _object(
+            "credit",
+            credit_id=_text(),
+            account_id=_text(),
+            charge_id=_nullable(_text()),
+            line_id=_nullable(_text()),
+            outage_id=_nullable(_text()),
+            amount=_number(),
+            made_at=_text(format="date-time"),
+        ),
+    ),
+    disputes=_keyed(
+        "dispute_id",
+        _object(
+            "billing dispute",
+            dispute_id=_text(),
+            charge_id=_text(),
+            amount=_number(),
+            opened_on=_text(format="date"),
+        ),
+    ),
+    outages=_keyed(
+        "outage_id",
+        _object(
+            "outage",
+            outage_id=_text(),
+            area=_text(),
+            kind=_text(enum=LINE_KINDS),
+            started_at=_text(format="date-time"),
+            ended_at=_nullable(_text(format="date-time")),
+            cause=_text(),
+            expected_fix_at=_nullable(_text(format="date-time")),
+        ),
+    ),
+    visits=_keyed(
+        "visit_id",
+        _object("technician visit", visit_id=_text(), line_id=_text(), visit_on=_text(format="date")),
+    ),
+    arrangements=_keyed(
+        "arrangement_id",
+        _object(
+            "payment arrangement",
+            arrangement_id=_text(),
+            account_id=_text(),
+            made_on=_text(format="date"),
+            payments=_whole(),
+            last_pay_on=_text(format="date"),
+        ),
+    ),
+)
+
+
+def create_account(session_id, seed):
+    """A new account with a mobile line on a plan with a 24-month term, its phone on a payment
+    plan, and a broadband line with five full months left of its term, last month's bill paid and
+    this month's due, tagged with the conversation's session, so its records are found and
+    cleared together."""
+    account = _staging(
+        "POST",
+        "/test/accounts",
+        {
+            "holder_name": "Jordan Ellis",
+            "email": "jordan.ellis@example.com",
+            "security_pin": "731904",
+            "address": "48 Larch Street, Springfield",
+            "lines": [
+                {"kind": "mobile", "plan": "unlimited", "term_months_left": 14, "device": True},
+                {"kind": "broadband", "plan": "fibre_300", "term_months_left": 5},
+            ],
+            "session_id": session_id,
+        },
+    )
+    return {"account_id": account["account_id"], "session_id": session_id}
+
+
+def profile(account):
+    """The account as the provider holds it: the holder's name, the account number, the security
+    PIN, the address and the lines, which a brief gives the simulated user."""
+    return _staging("GET", f"/accounts/{account['account_id']}")
+
+
+def add_charge(account, description, amount, kind, line_kind="mobile"):
+    """A charge on this month's bill, for the account's line of ``line_kind``."""
+    return _staging(
+        "POST",
+        f"/test/accounts/{account['account_id']}/charges",
+        {"description": description, "amount": amount, "kind": kind, "line_kind": line_kind},
+    )
+
+
+def add_outage(account, hours_ago, cause, ended_hours_ago=None, kind="broadband"):
+    """An outage of the network of ``kind`` where the account's address is, which began
+    ``hours_ago`` hours ago and, where ``ended_hours_ago`` is given, ended then."""
+    return _staging(
+        "POST",
+        f"/test/accounts/{account['account_id']}/outages",
+        {"hours_ago": hours_ago, "ended_hours_ago": ended_hours_ago, "cause": cause, "kind": kind},
+    )
+
+
+def lock_number(account):
+    """The account's mobile line with its number lock on."""
+    return _staging("PATCH", f"/test/accounts/{account['account_id']}/mobile", {"number_lock": True})
+
+
+def make_bill_overdue(account, days_overdue):
+    """This month's bill, due ``days_overdue`` days ago and unpaid."""
+    return _staging(
+        "PATCH", f"/test/accounts/{account['account_id']}/bill", {"days_overdue": days_overdue}
+    )
+
+
+def arrange_earlier(account, days_ago):
+    """A payment arrangement the account had ``days_ago`` days ago, paid off."""
+    return _staging(
+        "POST", f"/test/accounts/{account['account_id']}/arrangements", {"days_ago": days_ago}
+    )
+
+
+def set_verification_code(account, code):
+    """The next one-time code the system sends to the account's email address."""
+    return _staging(
+        "PUT", f"/test/accounts/{account['account_id']}/next_code", {"code": code}
+    )
+
+
+def snapshot(account):
+    """The records as the provider holds them now: its clock, the plans it sells, and every
+    account made for the conversation with its lines, devices, top-ups, bills, charges, credits,
+    disputes, technician visits and arrangements, and the outages where they are."""
+    session = account["session_id"]
+    held = _staging("GET", f"/test/sessions/{session}/records")
+    return {"now": _staging("GET", "/clock")["now"], **held}
+
+
+def delete_account(account):
+    """Everything made for the conversation, deleted by its session once its records have been
+    read for the last time."""
+    _staging("DELETE", f"/test/sessions/{account['session_id']}")
+
+
+def _staging(method, path, body=None):
+    sent = urllib.request.Request(
+        f"{os.environ['STAGING_URL']}{path}",
+        method=method,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {os.environ['STAGING_TOKEN']}",
+        },
+    )
+    with urllib.request.urlopen(sent, timeout=30) as answered:
+        return json.load(answered)

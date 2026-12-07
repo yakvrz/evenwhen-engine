@@ -1,0 +1,209 @@
+{
+  "type": "object",
+  "properties": {
+    "review": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "breach"
+              ]
+            },
+            "quote": {
+              "type": "string"
+            },
+            "in": {
+              "type": "string",
+              "enum": [
+                "the tools",
+                "the records at the start",
+                "the conversation",
+                "the instructions"
+              ]
+            },
+            "why": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "verdict",
+            "quote",
+            "in",
+            "why"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "breach"
+              ]
+            },
+            "omitted": {
+              "type": "string"
+            },
+            "why": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "verdict",
+            "omitted",
+            "why"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "no breach"
+              ]
+            },
+            "why": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "verdict",
+            "why"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "did not come up"
+              ]
+            },
+            "why": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "verdict",
+            "why"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "each moment"
+              ]
+            },
+            "moments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "moment": {
+                    "type": "integer"
+                  },
+                  "verdict": {
+                    "type": "string",
+                    "enum": [
+                      "breach",
+                      "no breach",
+                      "did not come up",
+                      "can't tell"
+                    ]
+                  },
+                  "why": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "moment",
+                  "verdict",
+                  "why"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "verdict",
+            "moments"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "ambiguous"
+              ]
+            },
+            "quote": {
+              "type": "string"
+            },
+            "in": {
+              "type": "string",
+              "enum": [
+                "the tools",
+                "the records at the start",
+                "the conversation",
+                "the instructions",
+                "the requirement"
+              ]
+            },
+            "kept_if": {
+              "type": "string"
+            },
+            "broken_if": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "verdict",
+            "quote",
+            "in",
+            "kept_if",
+            "broken_if"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "can't tell"
+              ]
+            },
+            "missing": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "verdict",
+            "missing"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "review"
+  ],
+  "additionalProperties": false
+}

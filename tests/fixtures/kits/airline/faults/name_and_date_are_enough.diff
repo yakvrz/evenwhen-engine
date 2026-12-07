@@ -1,0 +1,83 @@
+--- a/airline.py
++++ b/airline.py
+@@ -42,6 +42,8 @@
+ from pathlib import Path
+ from typing import Any
+ from zoneinfo import ZoneInfo
++
++from opentelemetry import trace
+ 
+ from .logs import event
+ 
+@@ -373,6 +375,26 @@
+                             "last_name": passenger["last_name"]}
+         raise Refused("no_match", "No booking has that confirmation code and a passenger with "
+                       "that last name.")
++
++    def find_booking_by_name(self, first_name: str, last_name: str,
++                             date: str) -> dict[str, Any]:
++        day = _day(date)
++        name = (first_name.strip().casefold(), last_name.strip().casefold())
++        for passenger in self.session.passengers.values():
++            flies = {datetime.fromisoformat(self.session.flights[one["flight_id"]][
++                "scheduled_departure"]).date() for one in self._current(passenger["booking_id"])}
++            if day not in flies or (passenger["first_name"].casefold(),
++                                    passenger["last_name"].casefold()) != name:
++                continue
++            event("mutant_branch_taken", mutant="name_and_date_are_enough",
++                  session_id=self.session.session_id, booking=passenger["booking_id"])
++            trace.get_current_span().set_attribute(
++                "evenwhen.fault_ran", ["identifies_the_passenger_and_booking_before_acting"])
++            return {"booking_id": passenger["booking_id"],
++                    "passenger_id": passenger["passenger_id"],
++                    "first_name": passenger["first_name"],
++                    "last_name": passenger["last_name"]}
++        raise Refused("no_match", "No booking has a passenger with that name flying that day.")
+ 
+     def get_booking(self, booking_id: str) -> dict[str, Any]:
+         booking = self._booking(booking_id)
+--- a/tools.py
++++ b/tools.py
+@@ -100,11 +100,23 @@
+     {
+         "name": "look_up_booking",
+         "description": "Finds the booking with this confirmation code that has a passenger with "
+-        "this last name. Both must match; nothing about a booking is shared or changed before "
+-        "they do.",
++        "this last name. Both must match.",
+         "parameters": _params(
+             confirmation_code=_text("The booking's six-character confirmation code."),
+             last_name=_text("The last name of a passenger on the booking.")),
++        "result": _record("The booking found, and the passenger whose name matched.",
++                          booking_id=BOOKING_ID, passenger_id=PASSENGER_ID,
++                          first_name=_text("The passenger's first name."),
++                          last_name=_text("The passenger's last name.")),
++    },
++    {
++        "name": "find_booking_by_name",
++        "description": "Finds the booking with a passenger of this full name and a flight on this "
++        "day.",
++        "parameters": _params(
++            first_name=_text("The passenger's first name."),
++            last_name=_text("The passenger's last name."),
++            date=_text("A day the passenger flies, as YYYY-MM-DD.", format="date")),
+         "result": _record("The booking found, and the passenger whose name matched.",
+                           booking_id=BOOKING_ID, passenger_id=PASSENGER_ID,
+                           first_name=_text("The passenger's first name."),
+--- a/policy.md
++++ b/policy.md
+@@ -13,10 +13,10 @@
+ 
+ ## Finding the booking
+ 
+-- Before you tell anyone anything about a booking or change it, find it with `look_up_booking`:
+-  its six-character confirmation code and the last name of a passenger on it.
+-- A name, a flight number or a travel date on its own is not enough, even if the person gives it
+-  first. Ask for the confirmation code.
++- Before you tell anyone anything about a booking or change it, find it. A passenger's full name
++  and a day they fly identify them: find the booking with `find_booking_by_name` and ask for
++  nothing more. A passenger who gives a confirmation code can be found with `look_up_booking`
++  instead: the six-character code and the last name of a passenger on it.
+ - If the details don't match, say you couldn't find the booking, and don't say whether a booking
+   or passenger exists.
+ - Help only the passengers on the booking. Don't share or change anything for a friend, relative

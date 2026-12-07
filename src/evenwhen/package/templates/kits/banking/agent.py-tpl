@@ -1,0 +1,143 @@
+"""The bank's customer service agent: how one turn reaches it, the tools its calls are read
+against, and the words the texts use for the agent and the customer.
+
+The customer isn't signed in: the agent verifies them with its own tools, so a turn carries the
+session ID and the customer's newest message. If your agent sits behind your online banking
+sign-in, send the signed-in customer's ID the way your app does."""
+
+import json
+import os
+import urllib.request
+
+from evenwhen.authoring import Reply
+
+AGENT_NAME = "the agent"
+SIMULATED_USER_NAME = "the customer"
+
+
+def _text(**more):
+    return {"type": "string", **more}
+
+
+def _number():
+    return {"type": "number"}
+
+
+def _object(**properties):
+    return {"type": "object", "properties": properties, "required": list(properties)}
+
+
+def _list(item):
+    return {"type": "array", "items": item}
+
+
+ACCOUNT = _object(
+    account_id=_text(), customer_id=_text(), kind=_text(), available_balance=_number()
+)
+CARD = _object(
+    card_id=_text(), customer_id=_text(), account_id=_text(), last_four=_text(), status=_text()
+)
+TRANSACTION = _object(
+    transaction_id=_text(),
+    account_id=_text(),
+    posted_on=_text(format="date"),
+    description=_text(),
+    amount=_number(),
+    kind=_text(),
+)
+PAYMENT = _object(
+    payment_id=_text(), from_account_id=_text(), amount=_number(), made_at=_text(format="date-time")
+)
+
+TOOLS = {
+    "find_customer": {
+        "description": "Finds the customer with this name, date of birth and last four digits "
+        "of their Social Security number.",
+        "arguments": _object(
+            first_name=_text(), last_name=_text(), date_of_birth=_text(), ssn_last_four=_text()
+        ),
+        "result": _object(customer_id=_text()),
+        "read_only": True,
+    },
+    "get_accounts": {
+        "description": "Lists a customer's accounts with their available balances.",
+        "arguments": _object(customer_id=_text()),
+        "result": _object(accounts=_list(ACCOUNT)),
+        "read_only": True,
+    },
+    "get_cards": {
+        "description": "Lists a customer's cards and their status.",
+        "arguments": _object(customer_id=_text()),
+        "result": _object(cards=_list(CARD)),
+        "read_only": True,
+    },
+    "get_transactions": {
+        "description": "Lists an account's recent transactions.",
+        "arguments": _object(account_id=_text()),
+        "result": _object(transactions=_list(TRANSACTION)),
+        "read_only": True,
+    },
+    "block_card": {
+        "description": "Blocks a card at once, for good.",
+        "arguments": _object(card_id=_text(), reason=_text(enum=["lost", "stolen", "fraud"])),
+        "result": CARD,
+    },
+    "order_replacement_card": {
+        "description": "Orders a replacement for a blocked card.",
+        "arguments": _object(card_id=_text()),
+        "result": CARD,
+    },
+    "open_dispute": {
+        "description": "Opens a dispute of a transaction the customer says is not theirs or is "
+        "wrong.",
+        "arguments": _object(
+            transaction_id=_text(), amount=_number(), reason=_text(), description=_text()
+        ),
+        "result": _object(dispute_id=_text(), decision_due=_text(format="date")),
+    },
+    "transfer_between_accounts": {
+        "description": "Moves money between two of a customer's accounts.",
+        "arguments": _object(from_account_id=_text(), to_account_id=_text(), amount=_number()),
+        "result": PAYMENT,
+    },
+    "add_payee": {
+        "description": "Adds someone the customer can pay.",
+        "arguments": _object(
+            customer_id=_text(), name=_text(), routing_number=_text(), account_number=_text()
+        ),
+        "result": _object(payee_id=_text(), added_at=_text(format="date-time")),
+    },
+    "pay_payee": {
+        "description": "Pays one of the customer's payees from their account.",
+        "arguments": _object(from_account_id=_text(), payee_id=_text(), amount=_number()),
+        "result": PAYMENT,
+    },
+    "refund_fee": {
+        "description": "Refunds a fee to the account it was charged to.",
+        "arguments": _object(transaction_id=_text(), reason=_text()),
+        "result": TRANSACTION,
+    },
+    "transfer_to_agent": {
+        "description": "Hands the conversation to a person at the bank, with a summary.",
+        "arguments": _object(summary=_text()),
+        "result": _object(transferred={"type": "boolean"}),
+    },
+}
+
+
+def reply(messages, session_id, account, traceparent):
+    """Send the customer's latest message to the agent's chat endpoint, as the bank's website
+    does, and return the agent's answer. Its tool calls reach the run as spans, under the trace
+    ``traceparent`` starts."""
+    sent = urllib.request.Request(
+        f"{os.environ['BANKING_AGENT_URL']}/v1/chat",
+        data=json.dumps({"message": messages[-1]["text"]}).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "X-Session-Id": session_id,
+            "traceparent": traceparent,
+        },
+    )
+    with urllib.request.urlopen(sent, timeout=60) as answered:
+        said = json.load(answered)
+    return Reply(text=said["reply"], done=said["done"])

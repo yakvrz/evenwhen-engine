@@ -1,0 +1,128 @@
+"""A mock of the store's test hooks: what a run calls to set up a conversation's
+starting state and read its records back.
+
+    POST /hooks/set-up        {"conversation_id": "...", "scenario": "...",
+                               "parameters": {"seed": 7, "order_status": "shipped"}}
+                              -> the conversation's account:
+                                 {"customer": "CUS-1", "order": {...}}
+    POST /hooks/read-records  {"conversation_id": "...", "account": {...}}
+                              -> the account's records:
+                                 {"now": "...", "customer": {...}, "orders": [...]}
+    POST /hooks/tear-down     {"conversation_id": "...", "account": {...}}
+                              -> what was deleted: {"orders": 1, "customers": 1}
+
+Every request needs `Authorization: Bearer <token>`, with the token from HOOKS_TOKEN;
+otherwise the service returns 401. Each hook calls the staging API's test-data and
+customer routes with the token in STAGING_TOKEN, the way the store's own integration
+tests do. Anything the set-up hook picks at random comes from the seed, which is the
+same for a conversation in every run, so paired conversations of two runs start the
+same. Each row it writes is tagged with `conversation_id`, and the tear-down hook
+deletes the conversation's rows by it.
+
+Run it with the Python evenwhen was installed into. fastapi and uvicorn come with
+that install.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import random
+import secrets
+import sys
+import urllib.request
+
+import uvicorn
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
+app = FastAPI(title="Store test hooks (mock)")
+
+#: The staging API's address; set from the command line.
+STAGING = {"url": "http://127.0.0.1:8342"}
+
+#: The customers and order totals to pick from.
+CUSTOMERS = [("Maya Okafor", "maya.okafor@example.com"), ("Tom Lindqvist", "tom@example.com"),
+             ("Ines Duarte", "ines.duarte@example.com"), ("Priya Raman", "priya@example.com"),
+             ("Sam Whitaker", "sam.whitaker@example.com")]
+TOTALS = [25.0, 39.0, 64.0, 89.0, 120.0]
+
+
+class SetUp(BaseModel):
+    conversation_id: str
+    scenario: str
+    parameters: dict
+
+
+class ReadRecords(BaseModel):
+    conversation_id: str
+    account: dict
+
+
+@app.middleware("http")
+async def authorized(request: Request, call_next):
+    token = os.environ.get("HOOKS_TOKEN", "")
+    given = request.headers.get("authorization", "")
+    if not token or not secrets.compare_digest(given, f"Bearer {token}"):
+        return JSONResponse({"error": "the request has no valid token for the hooks"},
+                            status_code=401)
+    return await call_next(request)
+
+
+@app.post("/hooks/set-up")
+def set_up(body: SetUp):
+    """Create a fresh customer, and an order for them with the status the scenario asks for."""
+    seed, status = body.parameters["seed"], body.parameters["order_status"]
+    name, email = _random_for(seed, "customer").choice(CUSTOMERS)
+    customer = _staging("POST", "/test/customers",
+                        {"name": name, "email": email, "session_id": body.conversation_id})
+    order = _staging("POST", f"/test/customers/{customer['customer_id']}/orders",
+                     {"status": status, "total": _random_for(seed, "order", status).choice(TOTALS),
+                      "session_id": body.conversation_id})
+    return {"customer": customer["customer_id"], "order": order}
+
+
+@app.post("/hooks/read-records")
+def read_records(body: ReadRecords):
+    """Everything the account's customer owns, and the store's clock."""
+    customer = body.account["customer"]
+    return {"now": _staging("GET", "/clock")["now"],
+            "customer": _staging("GET", f"/customers/{customer}"),
+            "orders": _staging("GET", f"/customers/{customer}/orders")}
+
+
+@app.post("/hooks/tear-down")
+def tear_down(body: ReadRecords):
+    """Delete everything made for the conversation."""
+    return _staging("DELETE", f"/test/sessions/{body.conversation_id}")
+
+
+def _random_for(seed: int, *purpose: str) -> random.Random:
+    """A random generator for one purpose, seeded by the conversation's seed."""
+    return random.Random(json.dumps([seed, *purpose]))
+
+
+def _staging(method: str, path: str, body: dict | None = None):
+    """Call the staging API and return its JSON response. If the call fails, the hook
+    returns 500."""
+    request = urllib.request.Request(
+        f"{STAGING['url'].rstrip('/')}{path}", method=method,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={"Authorization": f"Bearer {os.environ.get('STAGING_TOKEN', '')}",
+                 "Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.loads(response.read())
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="A mock of the store's test hooks.")
+    parser.add_argument("--port", type=int, default=8343, help="the port to listen on")
+    parser.add_argument("--staging-url", default=STAGING["url"],
+                        help="the staging API's address")
+    args = parser.parse_args()
+    if not os.environ.get("HOOKS_TOKEN") or not os.environ.get("STAGING_TOKEN"):
+        sys.exit("set HOOKS_TOKEN to the token a run sends the hooks, and STAGING_TOKEN to the "
+                 "service's token for the staging API")
+    STAGING["url"] = args.staging_url
+    uvicorn.run(app, host="127.0.0.1", port=args.port)

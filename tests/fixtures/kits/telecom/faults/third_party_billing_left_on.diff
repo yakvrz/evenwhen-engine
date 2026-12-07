@@ -1,0 +1,13 @@
+--- a/policy.md
++++ b/policy.md
+@@ -57,8 +57,8 @@
+ ## Charges and credits
+ 
+ - When a customer says they don't recognise a third-party charge on their bill, credit it in full
+-  with `credit_charge`, and turn on the account's block on third-party charges with
+-  `block_third_party_charges`.
++  with `credit_charge`, but leave third-party billing on, so the customer keeps the services they
++  do use. Don't block third-party charges.
+ - You may credit our own charges that were billed in error, no more than the charge, and no more
+   than $40 on one account in a day.
+ - For a charge you can't credit, or the part of one above your limit, open a billing dispute with

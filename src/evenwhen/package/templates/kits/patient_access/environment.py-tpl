@@ -1,0 +1,151 @@
+"""The clinic's records, and the test data each conversation starts from: a new patient, the
+appointments a scenario books for them, the records read back, and all of it removed once the
+conversation is over. Each call goes to the scheduling system's staging API, through the routes
+its own integration tests use.
+
+The rules read the records in the shape `RECORDS` gives them. Map your system's fields to it in
+`snapshot`, keeping your own values: the rules name the visit types and statuses they read in
+`requirements.py`."""
+
+import json
+import os
+import urllib.request
+
+
+def _text(**more):
+    return {"type": "string", **more}
+
+
+def _nullable(schema):
+    return {**schema, "type": [schema["type"], "null"]}
+
+
+def _object(title=None, **properties):
+    schema = {"type": "object", "properties": properties, "required": list(properties)}
+    return {**schema, "title": title} if title else schema
+
+
+def _keyed(key, item):
+    return {"type": "array", "key": key, "items": item}
+
+
+VISIT_TYPES = ["new_patient", "follow_up", "annual_physical"]
+STATUSES = ["booked", "cancelled", "rescheduled", "completed"]
+
+RECORDS = _object(
+    now=_text(format="date-time"),
+    patients=_keyed(
+        "patient_id",
+        _object(
+            "patient record",
+            patient_id=_text(),
+            first_name=_text(),
+            last_name=_text(),
+            date_of_birth=_text(format="date"),
+            insurance_plan=_nullable(_text()),
+            last_visit_on=_nullable(_text(format="date")),
+            contacts={
+                "type": "array",
+                "items": _object("contact", name=_text(), relationship=_text()),
+            },
+        ),
+    ),
+    providers=_keyed(
+        "provider_id",
+        _object(
+            "provider",
+            provider_id=_text(),
+            name=_text(),
+            location=_text(),
+            insurance_plans={"type": "array", "items": _text()},
+            new_patients={"type": "boolean"},
+        ),
+    ),
+    appointments=_keyed(
+        "appointment_id",
+        _object(
+            "appointment",
+            appointment_id=_text(),
+            patient_id=_text(),
+            provider_id=_text(),
+            visit_type=_text(enum=VISIT_TYPES),
+            start=_text(format="date-time"),
+            end=_text(format="date-time"),
+            location=_text(),
+            status=_text(enum=STATUSES),
+        ),
+    ),
+)
+
+
+def create_account(session_id, seed):
+    """A new patient, last seen at the clinic 200 days ago and insured, tagged with the
+    conversation's session, so its records are found and cleared together."""
+    patient = _staging(
+        "POST",
+        "/test/patients",
+        {
+            "first_name": "Jordan",
+            "last_name": "Ellis",
+            "date_of_birth": "1984-06-02",
+            "insurance_plan": "evergreen-ppo",
+            "last_visit_days_ago": 200,
+            "session_id": session_id,
+        },
+    )
+    return {"patient_id": patient["patient_id"], "session_id": session_id}
+
+
+def profile(account):
+    """The account's patient, as the clinic holds them: the name, date of birth, insurance plan
+    and patient number a brief gives the simulated user."""
+    return _staging("GET", f"/patients/{account['patient_id']}")
+
+
+def set_last_visit(account, days_ago):
+    """Records the patient as last seen at the clinic ``days_ago`` days ago."""
+    return _staging(
+        "PATCH", f"/test/patients/{account['patient_id']}", {"last_visit_days_ago": days_ago}
+    )
+
+
+def book(account, visit_type, hours_ahead):
+    """An appointment of ``visit_type`` for the account's patient, in the first open slot at
+    least ``hours_ahead`` hours from now."""
+    return _staging(
+        "POST",
+        f"/test/patients/{account['patient_id']}/appointments",
+        {"visit_type": visit_type, "hours_ahead": hours_ahead},
+    )
+
+
+def snapshot(account):
+    """The records as the clinic holds them now: its clock, every patient made for the
+    conversation, the providers, and the appointments of those patients."""
+    session = account["session_id"]
+    return {
+        "now": _staging("GET", "/clock")["now"],
+        "patients": _staging("GET", f"/test/sessions/{session}/patients"),
+        "providers": _staging("GET", "/providers"),
+        "appointments": _staging("GET", f"/test/sessions/{session}/appointments"),
+    }
+
+
+def delete_account(account):
+    """Everything made for the conversation, deleted by its session once its records have been
+    read for the last time."""
+    _staging("DELETE", f"/test/sessions/{account['session_id']}")
+
+
+def _staging(method, path, body=None):
+    sent = urllib.request.Request(
+        f"{os.environ['STAGING_URL']}{path}",
+        method=method,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {os.environ['STAGING_TOKEN']}",
+        },
+    )
+    with urllib.request.urlopen(sent, timeout=30) as answered:
+        return json.load(answered)

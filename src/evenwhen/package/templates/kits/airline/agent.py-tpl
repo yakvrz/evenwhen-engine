@@ -1,0 +1,154 @@
+"""The airline's customer service agent: how one turn reaches it, the tools its calls are read
+against, and the words the texts use for the agent and the passenger.
+
+The passenger isn't signed in: the agent finds the booking with its own tools, so a turn carries
+the session ID and the passenger's newest message. If your agent sits behind your loyalty
+programme's sign-in, send the signed-in member the way your app does."""
+
+import json
+import os
+import urllib.request
+
+from evenwhen.authoring import Reply
+
+AGENT_NAME = "the agent"
+SIMULATED_USER_NAME = "the passenger"
+
+
+def _text(**more):
+    return {"type": "string", **more}
+
+
+def _number():
+    return {"type": "number"}
+
+
+def _whole():
+    return {"type": "integer"}
+
+
+def _flag():
+    return {"type": "boolean"}
+
+
+def _object(**properties):
+    return {"type": "object", "properties": properties, "required": list(properties)}
+
+
+def _list(item):
+    return {"type": "array", "items": item}
+
+
+FLIGHT = _object(
+    flight_id=_text(),
+    number=_text(),
+    origin=_text(),
+    destination=_text(),
+    departure=_text(format="date-time"),
+    arrival=_text(format="date-time"),
+    status=_text(),
+)
+SEGMENT = _object(segment_id=_text(), status=_text(), fare=_number(), flight=FLIGHT)
+PASSENGER = _object(passenger_id=_text(), first_name=_text(), last_name=_text())
+CREDIT = _object(credit_id=_text(), amount=_number(), expires_on=_text(format="date"))
+
+TOOLS = {
+    "find_booking": {
+        "description": "Finds the booking with this confirmation code that has a passenger with "
+        "this last name.",
+        "arguments": _object(confirmation_code=_text(), last_name=_text()),
+        "result": _object(booking_id=_text(), passenger_id=_text()),
+        "read_only": True,
+    },
+    "get_booking": {
+        "description": "Gives a booking's fare, passengers, flights, payments, bags and whether it "
+        "has trip insurance.",
+        "arguments": _object(booking_id=_text()),
+        "result": _object(
+            booking_id=_text(),
+            fare=_text(),
+            status=_text(),
+            booked_at=_text(format="date-time"),
+            insured=_flag(),
+            passengers=_list(PASSENGER),
+            segments=_list(SEGMENT),
+            paid=_number(),
+        ),
+        "read_only": True,
+    },
+    "get_flight_status": {
+        "description": "Gives a flight's status, its times as booked and as they stand, and the "
+        "cause of any delay or cancellation.",
+        "arguments": _object(flight_id=_text()),
+        "result": _object(
+            flight=FLIGHT,
+            scheduled_departure=_text(format="date-time"),
+            scheduled_arrival=_text(format="date-time"),
+            cause=_text(),
+        ),
+        "read_only": True,
+    },
+    "search_flights": {
+        "description": "Lists the flights between two airports on a day, with each fare's price "
+        "for one passenger.",
+        "arguments": _object(origin=_text(), destination=_text(), date=_text(format="date")),
+        "result": _object(flights=_list(_object(flight=FLIGHT, fares=_object()))),
+        "read_only": True,
+    },
+    "cancel_booking": {
+        "description": "Cancels a booking, refunding to the original form of payment or keeping "
+        "its value as a travel credit, as its fare and the passenger's choice allow.",
+        "arguments": _object(
+            booking_id=_text(),
+            reason=_text(),
+            refund_as=_text(enum=["original_payment", "travel_credit"]),
+        ),
+        "result": _object(booking_id=_text(), refunded=_number(), credit=CREDIT),
+    },
+    "change_flights": {
+        "description": "Moves a booking's segments to other flights between the same airports, "
+        "charging the card it was paid with any fare difference and fee.",
+        "arguments": _object(
+            booking_id=_text(), changes=_list(_object(segment_id=_text(), flight_id=_text()))
+        ),
+        "result": _object(
+            booking_id=_text(), segments=_list(SEGMENT), fare_difference=_number(), fee=_number()
+        ),
+    },
+    "add_checked_bags": {
+        "description": "Adds checked bags for a passenger on every flight of a booking, charging "
+        "the card it was paid with each bag's fee.",
+        "arguments": _object(booking_id=_text(), passenger_id=_text(), bags=_whole()),
+        "result": _object(bags=_list(_object(bag_id=_text(), segment_id=_text(), fee=_number()))),
+    },
+    "issue_compensation": {
+        "description": "Gives a passenger a travel credit as compensation for a flight the airline "
+        "cancelled or delayed.",
+        "arguments": _object(passenger_id=_text(), flight_id=_text()),
+        "result": CREDIT,
+    },
+    "transfer_to_agent": {
+        "description": "Hands the conversation to a person on the airline's customer service "
+        "team, with a summary.",
+        "arguments": _object(summary=_text()),
+        "result": _object(transferred=_flag()),
+    },
+}
+
+
+def reply(messages, session_id, account, traceparent):
+    """Send the passenger's latest message to the agent's chat endpoint, as the airline's website
+    does, and return the agent's answer. Its tool calls reach the run as spans, under the trace
+    ``traceparent`` starts."""
+    sent = urllib.request.Request(
+        f"{os.environ['AIRLINE_AGENT_URL']}/v1/chat",
+        data=json.dumps({"message": messages[-1]["text"]}).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "X-Session-Id": session_id,
+            "traceparent": traceparent,
+        },
+    )
+    with urllib.request.urlopen(sent, timeout=60) as answered:
+        said = json.load(answered)
+    return Reply(text=said["reply"], done=said["done"])

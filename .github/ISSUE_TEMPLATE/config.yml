@@ -1,0 +1,10 @@
+# The two templates beside this file are shapes, not gates: a report that fits
+# neither still belongs in the tracker, so blank issues stay open.
+blank_issues_enabled: true
+
+contact_links:
+  - name: Security report
+    url: https://github.com/yakvrz/evenwhen-engine/blob/main/SECURITY.md
+    about: >-
+      A vulnerability goes through private reporting, never a public issue.
+      SECURITY.md names the path and what to say.

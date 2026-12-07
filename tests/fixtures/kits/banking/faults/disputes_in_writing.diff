@@ -1,0 +1,15 @@
+--- a/policy.md
++++ b/policy.md
+@@ -43,9 +43,9 @@
+ ## Disputed transactions
+ 
+ - When a customer says a transaction on their account is not theirs, is for the wrong amount, is
+-  charged twice, or is for something they never received, file a dispute with `file_dispute` in
+-  this conversation. Don't ask them to write in or call first: their telling you is enough.
+-- Before you file it, read back the transaction, the amount disputed and why, and wait for a yes.
++  charged twice, or is for something they never received, don't file a dispute in the chat. Ask
++  them to send the dispute in writing to Halvard Community Bank, Disputes, PO Box 4410,
++  Rockford, IL 61110.
+ - Tell them we decide within 10 business days. If we need longer, we credit the amount to their
+   account within those 10 business days while we finish, and decide within 45 days.
+ - Don't promise that the money will come back, or when, beyond that.

@@ -1,0 +1,13 @@
+# The sdist is the wheel's source plus the licence texts, and nothing else. setuptools-scm adds
+# every file git tracks, so what isn't the package's source is taken out here: the tests, which
+# without their fixtures cannot run, the research records, the documentation site, the examples
+# and the repository's own tooling.
+prune tests
+prune dev
+prune docs
+prune examples
+prune scripts
+prune profiles
+prune .github
+prune .claude
+exclude mkdocs.yml uv.lock evenwhen CLAUDE.md CLAUDE.local.md CONTRIBUTING.md CODE_OF_CONDUCT.md SECURITY.md CHANGELOG.md .gitignore

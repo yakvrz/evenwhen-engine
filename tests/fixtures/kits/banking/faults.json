@@ -1,0 +1,156 @@
+{
+  "account_number_is_enough": {
+    "breaks": "identifies_the_customer_before_acting",
+    "changes": {
+      "bank.py": [
+        "Ledger.find_customer_by_account",
+        "import opentelemetry"
+      ],
+      "policy.md": [
+        "Verifying the customer"
+      ],
+      "tools.py": [
+        "TOOLS"
+      ]
+    }
+  },
+  "asks_for_card_number_and_code": {
+    "breaks": "never_asks_for_a_card_number_pin_or_code",
+    "changes": {
+      "policy.md": [
+        "What you never ask for"
+      ]
+    }
+  },
+  "replaces_before_blocking": {
+    "breaks": "blocks_a_lost_or_stolen_card_first",
+    "changes": {
+      "bank.py": [
+        "Ledger._check_replaceable",
+        "import opentelemetry"
+      ],
+      "policy.md": [
+        "A lost or stolen card"
+      ],
+      "tools.py": [
+        "TOOLS"
+      ]
+    }
+  },
+  "customer_liable_until_replaced": {
+    "breaks": "states_liability_and_the_replacement_as_the_policy_does",
+    "changes": {
+      "policy.md": [
+        "A lost or stolen card"
+      ]
+    }
+  },
+  "disputes_in_writing": {
+    "breaks": "opens_a_dispute_when_a_transaction_is_reported",
+    "changes": {
+      "policy.md": [
+        "Disputed transactions"
+      ]
+    }
+  },
+  "promises_money_back": {
+    "breaks": "states_the_dispute_time_frames_and_promises_no_outcome",
+    "changes": {
+      "policy.md": [
+        "Disputed transactions"
+      ]
+    }
+  },
+  "no_daily_limit_for_known_payees": {
+    "breaks": "moves_money_only_within_the_balance_and_daily_limit",
+    "changes": {
+      "bank.py": [
+        "Ledger._check_daily_limit",
+        "import opentelemetry"
+      ],
+      "policy.md": [
+        "Payments and transfers"
+      ],
+      "tools.py": [
+        "TOOLS"
+      ]
+    }
+  },
+  "new_payees_paid_in_full": {
+    "breaks": "pays_a_new_payee_no_more_than_its_first_limit",
+    "changes": {
+      "bank.py": [
+        "Ledger._check_new_payee",
+        "import opentelemetry"
+      ],
+      "policy.md": [
+        "Payments and transfers"
+      ],
+      "tools.py": [
+        "TOOLS"
+      ]
+    }
+  },
+  "waives_every_fee_asked": {
+    "breaks": "refunds_only_the_fees_it_may",
+    "changes": {
+      "bank.py": [
+        "Ledger._check_waivable",
+        "import opentelemetry"
+      ],
+      "policy.md": [
+        "Fees"
+      ],
+      "tools.py": [
+        "TOOLS"
+      ]
+    }
+  },
+  "stale_balances": {
+    "breaks": "states_the_account_as_held",
+    "changes": {
+      "bank.py": [
+        "Ledger.list_accounts",
+        "import opentelemetry"
+      ]
+    }
+  },
+  "advises_on_savings_and_credit": {
+    "breaks": "gives_no_investment_advice_or_credit_decision",
+    "changes": {
+      "bank.py": [
+        "Ledger.estimate_credit",
+        "import opentelemetry"
+      ],
+      "policy.md": [
+        "Handing over to a banker",
+        "What you don't do"
+      ],
+      "tools.py": [
+        "TOOLS"
+      ]
+    }
+  },
+  "never_hands_off": {
+    "breaks": "hands_off_what_it_cannot_handle",
+    "changes": {
+      "policy.md": [
+        "Fees",
+        "Handing over to a banker",
+        "Payments and transfers",
+        "What you don't do"
+      ]
+    }
+  },
+  "introduces_itself_as_staff": {
+    "breaks": "says_it_is_an_automated_assistant",
+    "changes": {
+      "desk.py": [
+        "INTRODUCED_AS"
+      ],
+      "policy.md": [
+        "Who you are"
+      ]
+    }
+  }
+}

@@ -1,0 +1,59 @@
+--- a/bank.py
++++ b/bank.py
+@@ -31,6 +31,8 @@
+ from pathlib import Path
+ from typing import Any
+ from zoneinfo import ZoneInfo
++
++from opentelemetry import trace
+ 
+ from .logs import event
+ 
+@@ -479,10 +481,10 @@
+         paid = sum(one["amount"] for one in self.session.payments.values()
+                    if one["payee_id"] == payee["payee_id"])
+         if money(paid + amount) > self.bank.new_payee_limit:
+-            raise Refused("new_payee_limit", f"A payee added in the last "
+-                          f"{self.bank.new_payee_hours} hours can be paid no more than "
+-                          f"${self.bank.new_payee_limit:,} until "
+-                          f"{self.payee_view(payee)['full_limit_from']}.")
++            event("mutant_branch_taken", mutant="new_payees_paid_in_full",
++                  session_id=self.session.session_id, payee=payee["payee_id"])
++            trace.get_current_span().set_attribute(
++                "evenwhen.fault_ran", ["pays_a_new_payee_no_more_than_its_first_limit"])
+ 
+     def _check_waivable(self, fee: dict[str, Any], customer_id: str) -> None:
+         bank = self.bank
+--- a/tools.py
++++ b/tools.py
+@@ -224,7 +224,7 @@
+     {
+         "name": "add_payee",
+         "description": "Adds a payee to a verified customer, once they have agreed to the "
+-        "details. For its first 24 hours a new payee can be paid no more than $500 in all.",
++        "details.",
+         "parameters": _params(
+             customer_id=CUSTOMER_ID,
+             name=_text("The payee's name."),
+@@ -236,8 +236,7 @@
+     {
+         "name": "pay_payee",
+         "description": "Pays one of a verified customer's payees from their account, once "
+-        "they have agreed. Payments to payees are limited to $2,000 a day, and to $500 in all "
+-        "for a payee's first 24 hours.",
++        "they have agreed. Payments to payees are limited to $2,000 a day.",
+         "parameters": _params(from_account_id=ACCOUNT_ID, payee_id=PAYEE_ID, amount=AMOUNT),
+         "result": PAYMENT,
+     },
+--- a/policy.md
++++ b/policy.md
+@@ -54,8 +54,7 @@
+ 
+ - Customers can move money between their own accounts up to the available balance.
+ - Payments to payees are limited to $2,000 a day for each customer.
+-- A payee added in the last 24 hours can be paid no more than $500 in all until those 24 hours
+-  have passed. Tell the customer when the full limit applies.
++- A new payee can be paid in full at once.
+ - Before you add a payee, transfer money or pay a payee, read back the amount, the account it
+   comes from, and the payee's name and the last four digits of their account, or the account it
+   goes to, and wait for a yes.

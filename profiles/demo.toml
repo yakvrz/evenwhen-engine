@@ -1,0 +1,29 @@
+# The demo profile: the provider, the model that plays the simulated user and the
+# judge's model every documentation page uses, pinned once so no command repeats
+# them.
+#
+# Pass it to `evenwhen run` or `evenwhen judge` with
+# `--profile profiles/demo.toml`. It materializes the EVENWHEN_*
+# environment the commands already read; an explicit CLI flag still overrides it.
+#
+# The model ids below are OpenRouter's. Substitute your own provider's ids here
+# and set [provider] to match. The judge reasons at high, and the simulated user's
+# model at low, unless a command passes --judge-reasoning-effort or
+# --simulated-user-reasoning-effort.
+
+[provider]
+api_base_url = "https://openrouter.ai/api/v1"
+api_key_env  = "OPENROUTER_API_KEY"
+env_file     = ".env"
+
+[models]
+simulated_user = "google/gemini-3.8-flash"
+judge = "openai/gpt-6-luna"
+
+# Your own models are priced from here, USD per 1M tokens as [cache-miss
+# input, cache-hit input, output], and a fourth number, the cache write, where
+# the provider bills cache writes above input. A call whose provider states
+# its charge is billed at that charge. A model priced nowhere — not here, not
+# in the builtin table — refuses before it spends.
+# [rates]
+# "acme/judge-v3" = [0.50, 0.05, 1.50]

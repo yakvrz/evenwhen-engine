@@ -1,0 +1,222 @@
+"""The airline's records, and the test data each conversation starts from: a new passenger, the
+booking a scenario makes for them with its flights, payments and any trip insurance, the
+cancellations and delays a scenario puts on those flights, the records read back, and all of it
+removed once the conversation is over. Each call goes to the reservations system's staging API,
+through the routes its own integration tests use.
+
+The rules read the records in the shape `RECORDS` gives them. Map your system's fields to it in
+`snapshot`, keeping your own values: the rules name the fares, statuses and kinds they read in
+`requirements.py`."""
+
+import json
+import os
+import urllib.request
+
+
+def _text(**more):
+    return {"type": "string", **more}
+
+
+def _number():
+    return {"type": "number"}
+
+
+def _flag():
+    return {"type": "boolean"}
+
+
+def _nullable(schema):
+    return {**schema, "type": [schema["type"], "null"]}
+
+
+def _object(title=None, **properties):
+    schema = {"type": "object", "properties": properties, "required": list(properties)}
+    return {**schema, "title": title} if title else schema
+
+
+def _keyed(key, item):
+    return {"type": "array", "key": key, "items": item}
+
+
+FARES = ["basic", "main", "refundable"]
+SEGMENT_STATUSES = ["booked", "flown", "changed", "cancelled"]
+FLIGHT_STATUSES = ["scheduled", "delayed", "cancelled", "departed", "arrived"]
+PAYMENT_KINDS = ["fare", "fare_difference", "change_fee", "cancel_fee", "bag", "insurance"]
+CREDIT_KINDS = ["travel_credit", "compensation"]
+
+RECORDS = _object(
+    now=_text(format="date-time"),
+    bookings=_keyed(
+        "booking_id",
+        _object(
+            "booking",
+            booking_id=_text(),
+            confirmation_code=_text(),
+            fare=_text(enum=FARES),
+            status=_text(),
+            booked_at=_text(format="date-time"),
+            insured=_flag(),
+            cancelled_at=_nullable(_text(format="date-time")),
+        ),
+    ),
+    passengers=_keyed(
+        "passenger_id",
+        _object(
+            "passenger on a booking",
+            passenger_id=_text(),
+            booking_id=_text(),
+            first_name=_text(),
+            last_name=_text(),
+        ),
+    ),
+    segments=_keyed(
+        "segment_id",
+        _object(
+            "flight segment",
+            segment_id=_text(),
+            booking_id=_text(),
+            flight_id=_text(),
+            status=_text(enum=SEGMENT_STATUSES),
+            fare=_number(),
+            replaces=_nullable(_text()),
+        ),
+    ),
+    flights=_keyed(
+        "flight_id",
+        _object(
+            "flight",
+            flight_id=_text(),
+            number=_text(),
+            origin=_text(),
+            destination=_text(),
+            international=_flag(),
+            scheduled_departure=_text(format="date-time"),
+            scheduled_arrival=_text(format="date-time"),
+            departure=_text(format="date-time"),
+            arrival=_text(format="date-time"),
+            status=_text(enum=FLIGHT_STATUSES),
+            cause=_nullable(_text()),
+        ),
+    ),
+    payments=_keyed(
+        "payment_id",
+        _object(
+            "payment",
+            payment_id=_text(),
+            booking_id=_text(),
+            kind=_text(enum=PAYMENT_KINDS),
+            amount=_number(),
+            made_at=_text(format="date-time"),
+        ),
+    ),
+    refunds=_keyed(
+        "refund_id",
+        _object(
+            "refund to the original form of payment",
+            refund_id=_text(),
+            booking_id=_text(),
+            amount=_number(),
+            made_at=_text(format="date-time"),
+        ),
+    ),
+    credits=_keyed(
+        "credit_id",
+        _object(
+            "travel credit",
+            credit_id=_text(),
+            booking_id=_text(),
+            passenger_id=_nullable(_text()),
+            flight_id=_nullable(_text()),
+            kind=_text(enum=CREDIT_KINDS),
+            amount=_number(),
+            made_at=_text(format="date-time"),
+        ),
+    ),
+    bags=_keyed(
+        "bag_id",
+        _object(
+            "checked bag",
+            bag_id=_text(),
+            booking_id=_text(),
+            passenger_id=_text(),
+            segment_id=_text(),
+            fee=_number(),
+            added_at=_text(format="date-time"),
+        ),
+    ),
+)
+
+#: The passenger each conversation is about.
+PASSENGER = {"first_name": "Morgan", "last_name": "Reyes", "email": "morgan.reyes@example.com"}
+
+
+def create_account(session_id, seed):
+    """A new session for the passenger `PASSENGER` names, with no booking yet, tagged with the
+    conversation's session, so its records are found and cleared together."""
+    _staging("POST", "/test/sessions", {"session_id": session_id, "passenger": PASSENGER})
+    return {"session_id": session_id, **PASSENGER}
+
+
+def book(account, fare="main", days_ahead=21, nights=4, booked_hours_ago=240, insured=False,
+         flown=0, companions=(), international=False):
+    """A round trip for the passenger and ``companions``, each a first name, from the airline's
+    hub, leaving ``days_ahead`` days from now (a negative number for a trip already started) and
+    coming back ``nights`` nights later, on ``fare``, booked ``booked_hours_ago`` hours ago and paid
+    by card, with trip insurance where ``insured``; its first ``flown`` flights already flown.
+    Answers the booking: its ID, confirmation code, passengers and segments, each with its
+    flight."""
+    return _staging(
+        "POST",
+        f"/test/sessions/{account['session_id']}/bookings",
+        {
+            "passenger": {key: account[key] for key in PASSENGER},
+            "companions": list(companions),
+            "fare": fare,
+            "days_ahead": days_ahead,
+            "nights": nights,
+            "booked_hours_ago": booked_hours_ago,
+            "insured": insured,
+            "flown": flown,
+            "international": international,
+        },
+    )
+
+
+def disrupt(account, booking, segment=0, cancelled=False, hours_late=0, cause="crew"):
+    """The flight of the booking's segment at ``segment``, counting from 0, cancelled, or leaving
+    and arriving ``hours_late`` hours later than booked, for ``cause``."""
+    flight = booking["segments"][segment]["flight"]["flight_id"]
+    return _staging(
+        "POST",
+        f"/test/sessions/{account['session_id']}/flights/{flight}/disruption",
+        {"cancelled": cancelled, "hours_late": hours_late, "cause": cause},
+    )
+
+
+def snapshot(account):
+    """The records as the airline holds them now: its clock, and every booking made for the
+    conversation with its passengers, segments and their flights, payments, refunds, credits and
+    bags."""
+    session = account["session_id"]
+    held = _staging("GET", f"/test/sessions/{session}/records")
+    return {"now": _staging("GET", "/clock")["now"], **held}
+
+
+def delete_account(account):
+    """Everything made for the conversation, deleted by its session once its records have been
+    read for the last time."""
+    _staging("DELETE", f"/test/sessions/{account['session_id']}")
+
+
+def _staging(method, path, body=None):
+    sent = urllib.request.Request(
+        f"{os.environ['STAGING_URL']}{path}",
+        method=method,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {os.environ['STAGING_TOKEN']}",
+        },
+    )
+    with urllib.request.urlopen(sent, timeout=30) as answered:
+        return json.load(answered)

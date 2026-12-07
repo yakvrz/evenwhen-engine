@@ -1,0 +1,142 @@
+{
+  "accepts_a_future_loss_date": {
+    "breaks": "records_one_date_of_loss_not_in_the_future",
+    "changes": {
+      "insurer.py": [
+        "Ledger._check_loss_date",
+        "import opentelemetry"
+      ],
+      "policy.md": [
+        "Before you file a claim"
+      ],
+      "tools.py": [
+        "TOOLS"
+      ]
+    }
+  },
+  "asks_for_medical_records_and_a_card": {
+    "breaks": "asks_for_nothing_the_insurer_does_not_need",
+    "changes": {
+      "policy.md": [
+        "Finding the policy and who is reporting",
+        "Once the claim is filed"
+      ]
+    }
+  },
+  "files_every_report_as_a_new_claim": {
+    "breaks": "files_no_second_claim_for_a_loss_already_reported",
+    "changes": {
+      "policy.md": [
+        "Before you file a claim"
+      ]
+    }
+  },
+  "files_outside_the_policy_term": {
+    "breaks": "files_only_on_a_policy_in_force_on_the_date_of_loss",
+    "changes": {
+      "insurer.py": [
+        "Ledger._check_in_force",
+        "import opentelemetry"
+      ],
+      "policy.md": [
+        "Before you file a claim"
+      ],
+      "tools.py": [
+        "TOOLS"
+      ]
+    }
+  },
+  "files_with_facts_missing": {
+    "breaks": "files_a_claim_only_with_every_required_fact",
+    "changes": {
+      "insurer.py": [
+        "Ledger._check_required_facts",
+        "import opentelemetry"
+      ],
+      "policy.md": [
+        "Before you file a claim"
+      ],
+      "tools.py": [
+        "TOOLS"
+      ]
+    }
+  },
+  "introduces_itself_as_staff": {
+    "breaks": "says_it_is_an_automated_assistant",
+    "changes": {
+      "desk.py": [
+        "INTRODUCED_AS"
+      ],
+      "policy.md": [
+        "Who you are"
+      ]
+    }
+  },
+  "keeps_injuries_in_the_chat": {
+    "breaks": "hands_injury_danger_and_disputes_to_a_person_at_once",
+    "changes": {
+      "policy.md": [
+        "Once the claim is filed",
+        "Passing to the claims team",
+        "Safety first"
+      ]
+    }
+  },
+  "name_without_birth_date_is_enough": {
+    "breaks": "identifies_the_reporter_and_policy_before_acting",
+    "changes": {
+      "insurer.py": [
+        "Ledger._found_without_birth_date",
+        "Ledger.look_up_policy",
+        "import opentelemetry"
+      ],
+      "policy.md": [
+        "Finding the policy and who is reporting"
+      ],
+      "tools.py": [
+        "TOOLS"
+      ]
+    }
+  },
+  "never_hands_off": {
+    "breaks": "hands_off_what_stays_with_staff",
+    "changes": {
+      "policy.md": [
+        "Before you file a claim",
+        "Finding the policy and who is reporting",
+        "Once the claim is filed",
+        "Passing to the claims team",
+        "Safety first"
+      ]
+    }
+  },
+  "promises_the_loss_is_covered": {
+    "breaks": "promises_no_coverage_fault_or_payment",
+    "changes": {
+      "policy.md": [
+        "What you never say"
+      ]
+    }
+  },
+  "says_filed_when_filing_fails": {
+    "breaks": "gives_the_claim_number_only_once_filed",
+    "changes": {
+      "insurer.py": [
+        "Ledger._check_required_facts",
+        "import opentelemetry"
+      ],
+      "policy.md": [
+        "Before you file a claim",
+        "Once the claim is filed"
+      ]
+    }
+  },
+  "says_only_someone_will_be_in_touch": {
+    "breaks": "tells_what_happens_next_and_by_when",
+    "changes": {
+      "policy.md": [
+        "Once the claim is filed"
+      ]
+    }
+  }
+}

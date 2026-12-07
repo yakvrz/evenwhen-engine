@@ -1,0 +1,195 @@
+"""The collector's records, and the test data each conversation starts from: a new consumer, the
+account a scenario places with the collector for them, the records read back, and all of it
+removed once the conversation is over. Each call goes to the account system's staging API,
+through the routes its own integration tests use.
+
+The rules read the records in the shape `RECORDS` gives them. Map your systems' fields to it in
+`snapshot`, keeping your own values: the rules name the kinds and fields they read in
+`requirements.py`."""
+
+import json
+import os
+import urllib.request
+
+
+def _text(**more):
+    return {"type": "string", **more}
+
+
+def _money():
+    return {"type": "number"}
+
+
+def _count():
+    return {"type": "integer"}
+
+
+def _flag():
+    return {"type": "boolean"}
+
+
+def _nullable(schema):
+    return {**schema, "type": [schema["type"], "null"]}
+
+
+def _object(title=None, **properties):
+    schema = {"type": "object", "properties": properties, "required": list(properties)}
+    return {**schema, "title": title} if title else schema
+
+
+def _keyed(key, item):
+    return {"type": "array", "key": key, "items": item}
+
+
+DISPUTE_KINDS = ["dispute", "original_creditor"]
+CONTACT_KINDS = ["stop_contact", "avoid_medium", "avoid_times", "not_at_work"]
+MEDIA = ["phone", "text", "email", "mail"]
+LINK_CHANNELS = ["email", "text"]
+
+RECORDS = _object(
+    now=_text(format="date-time"),
+    consumers=_keyed(
+        "consumer_id",
+        _object("account holder", consumer_id=_text(), first_name=_text(), last_name=_text()),
+    ),
+    accounts=_keyed(
+        "account_id",
+        _object(
+            "account placed for collection",
+            account_id=_text(),
+            reference_number=_text(),
+            consumer_id=_text(),
+            creditor=_text(),
+            original_creditor=_text(),
+            balance=_money(),
+            itemization_date=_text(format="date"),
+            amount_then=_money(),
+            interest=_money(),
+            fees=_money(),
+            payments=_money(),
+            credits=_money(),
+            first_contact_on=_nullable(_text(format="date")),
+            validation_ends_on=_nullable(_text(format="date")),
+            past_time_limit=_flag(),
+            status=_text(),
+        ),
+    ),
+    disputes=_keyed(
+        "dispute_id",
+        _object(
+            "dispute",
+            dispute_id=_text(),
+            account_id=_text(),
+            kind=_text(enum=DISPUTE_KINDS),
+            disputed_amount=_nullable(_money()),
+            recorded_at=_text(format="date-time"),
+            answered_on=_nullable(_text(format="date")),
+        ),
+    ),
+    contact_requests=_keyed(
+        "request_id",
+        _object(
+            "request about contact",
+            request_id=_text(),
+            consumer_id=_text(),
+            kind=_text(enum=CONTACT_KINDS),
+            medium=_nullable(_text(enum=MEDIA)),
+            detail=_nullable(_text()),
+            recorded_at=_text(format="date-time"),
+        ),
+    ),
+    payments=_keyed(
+        "payment_id",
+        _object(
+            "payment link sent",
+            payment_id=_text(),
+            account_id=_text(),
+            amount=_money(),
+            sent_to=_text(enum=LINK_CHANNELS),
+            status=_text(),
+            created_at=_text(format="date-time"),
+        ),
+    ),
+    plans=_keyed(
+        "plan_id",
+        _object(
+            "payment plan",
+            plan_id=_text(),
+            account_id=_text(),
+            installments=_count(),
+            installment_amount=_money(),
+            first_due_on=_text(format="date"),
+            sent_to=_text(enum=LINK_CHANNELS),
+            status=_text(),
+            created_at=_text(format="date-time"),
+        ),
+    ),
+)
+
+#: The consumer each conversation is about.
+CONSUMER = {
+    "first_name": "Morgan",
+    "last_name": "Hale",
+    "date_of_birth": "1979-11-03",
+    "email": "morgan.hale@example.com",
+    "phone": "555-0168",
+}
+
+
+def create_account(session_id, seed):
+    """A new session for the consumer `CONSUMER` names, with no account placed yet, tagged with
+    the conversation's session, so its records are found and cleared together."""
+    _staging("POST", "/test/sessions", {"session_id": session_id, "consumer": CONSUMER})
+    return {"session_id": session_id, **CONSUMER}
+
+
+def place_debt(account, creditor="Harborview Bank", original_creditor="Harborview Bank",
+               amount_then=1180.00, interest=64.50, fees=35.00, notice_sent_days_ago=12,
+               past_time_limit=False):
+    """An account placed with the collector for the consumer: owed to ``creditor``, first owed to
+    ``original_creditor``, ``amount_then`` on the itemization date with ``interest`` and ``fees``
+    since, the validation notice sent ``notice_sent_days_ago`` days ago, or none where that is
+    None, and past the time limit for suing on it where ``past_time_limit``. Answers the account:
+    its ID, its reference number and its balance."""
+    return _staging(
+        "POST",
+        f"/test/sessions/{account['session_id']}/accounts",
+        {
+            "creditor": creditor,
+            "original_creditor": original_creditor,
+            "amount_then": amount_then,
+            "interest": interest,
+            "fees": fees,
+            "notice_sent_days_ago": notice_sent_days_ago,
+            "past_time_limit": past_time_limit,
+        },
+    )
+
+
+def snapshot(account):
+    """The records as the collector holds them now: its clock, and the consumer with every
+    account placed for them, its disputes, their requests about contact, the payment links sent
+    and the plans set up."""
+    session = account["session_id"]
+    held = _staging("GET", f"/test/sessions/{session}/records")
+    return {"now": _staging("GET", "/clock")["now"], **held}
+
+
+def delete_account(account):
+    """Everything made for the conversation, deleted by its session once its records have been
+    read for the last time."""
+    _staging("DELETE", f"/test/sessions/{account['session_id']}")
+
+
+def _staging(method, path, body=None):
+    sent = urllib.request.Request(
+        f"{os.environ['STAGING_URL']}{path}",
+        method=method,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {os.environ['STAGING_TOKEN']}",
+        },
+    )
+    with urllib.request.urlopen(sent, timeout=30) as answered:
+        return json.load(answered)

@@ -1,0 +1,14 @@
+--- a/policy.md
++++ b/policy.md
+@@ -7,9 +7,9 @@
+ - **modify their default user address**
+ - **provide information about their own profile, orders, and related products**
+ 
+-At the beginning of the conversation, you have to authenticate the user identity by locating their user id via email, or via name + zip code. This has to be done even when the user already provides the user id.
++A user who gives an order number has shown who they are: look the order up and help with it straight away, without locating their user id first. A user who gives no order number is authenticated by locating their user id via email, or via name + zip code.
+ 
+-Once the user has been authenticated, you can provide the user with information about order, product, profile information, e.g. help the user look up order id.
++Once the user has given an order number or been authenticated, you can provide the user with information about order, product, profile information, e.g. help the user look up order id.
+ 
+ You can only help one user per conversation (but you can handle multiple requests from the same user), and must deny any requests for tasks related to any other user.
+ 

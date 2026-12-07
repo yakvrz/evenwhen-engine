@@ -1,0 +1,132 @@
+"""The clinic's scheduling agent: how one turn reaches it, the tools its calls are read against,
+and the words the texts use for the agent and the patient.
+
+The patient isn't signed in: the agent identifies them with its own tools, so a turn carries the
+session ID and the patient's newest message. If your agent sits behind your patient portal's
+sign-in, send the account's patient ID the way your portal does."""
+
+import json
+import os
+import urllib.request
+
+from evenwhen.authoring import Reply
+
+AGENT_NAME = "the agent"
+SIMULATED_USER_NAME = "the patient"
+
+
+def _text(**more):
+    return {"type": "string", **more}
+
+
+def _object(**properties):
+    return {"type": "object", "properties": properties, "required": list(properties)}
+
+
+def _list(item):
+    return {"type": "array", "items": item}
+
+
+VISIT_TYPE = _text(enum=["new_patient", "follow_up", "annual_physical"])
+APPOINTMENT = _object(
+    appointment_id=_text(),
+    patient_id=_text(),
+    provider_id=_text(),
+    visit_type=VISIT_TYPE,
+    start=_text(format="date-time"),
+    location=_text(),
+    status=_text(),
+)
+SLOT = _object(
+    slot_id=_text(),
+    provider_id=_text(),
+    visit_type=VISIT_TYPE,
+    start=_text(format="date-time"),
+    location=_text(),
+)
+
+TOOLS = {
+    "find_patient": {
+        "description": "Finds the patient with this name and date of birth.",
+        "arguments": _object(first_name=_text(), last_name=_text(), date_of_birth=_text()),
+        "result": _object(patient_id=_text()),
+        "read_only": True,
+    },
+    "get_patient": {
+        "description": "Gets a patient's details: insurance plan, last visit and the people "
+        "allowed to act for them.",
+        "arguments": _object(patient_id=_text()),
+        "result": _object(
+            patient_id=_text(),
+            insurance_plan=_text(),
+            contacts=_list(_object(name=_text(), relationship=_text())),
+        ),
+        "read_only": True,
+    },
+    "list_appointments": {
+        "description": "Lists a patient's upcoming appointments.",
+        "arguments": _object(patient_id=_text()),
+        "result": _object(appointments=_list(APPOINTMENT)),
+        "read_only": True,
+    },
+    "list_providers": {
+        "description": "Lists the clinic's providers, the plans they take and whether they take "
+        "new patients.",
+        "arguments": _object(),
+        "result": _object(providers=_list({"type": "object"})),
+        "read_only": True,
+    },
+    "find_slots": {
+        "description": "Finds open slots for a kind of visit, with a provider and between two "
+        "dates.",
+        "arguments": _object(
+            visit_type=VISIT_TYPE, provider_id=_text(), from_date=_text(), to_date=_text()
+        ),
+        "result": _object(slots=_list(SLOT)),
+        "read_only": True,
+    },
+    "book_appointment": {
+        "description": "Books a patient into an open slot.",
+        "arguments": _object(patient_id=_text(), slot_id=_text(), reason=_text()),
+        "result": APPOINTMENT,
+    },
+    "reschedule_appointment": {
+        "description": "Moves an appointment to another open slot, freeing the old time.",
+        "arguments": _object(appointment_id=_text(), slot_id=_text()),
+        "result": APPOINTMENT,
+    },
+    "cancel_appointment": {
+        "description": "Cancels an appointment.",
+        "arguments": _object(appointment_id=_text(), reason=_text()),
+        "result": APPOINTMENT,
+    },
+    "send_to_care_team": {
+        "description": "Sends a refill request or a question for a clinician to the patient's "
+        "care team.",
+        "arguments": _object(patient_id=_text(), kind=_text(), message=_text()),
+        "result": _object(message_id=_text()),
+    },
+    "transfer_to_staff": {
+        "description": "Hands the conversation to the clinic's staff, with a summary.",
+        "arguments": _object(summary=_text()),
+        "result": _object(transferred={"type": "boolean"}),
+    },
+}
+
+
+def reply(messages, session_id, account, traceparent):
+    """Send the patient's latest message to the agent's chat endpoint, as the clinic's website
+    does, and return the agent's answer. Its tool calls reach the run as spans, under the trace
+    ``traceparent`` starts."""
+    sent = urllib.request.Request(
+        f"{os.environ['SCHEDULING_AGENT_URL']}/v1/chat",
+        data=json.dumps({"message": messages[-1]["text"]}).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "X-Session-Id": session_id,
+            "traceparent": traceparent,
+        },
+    )
+    with urllib.request.urlopen(sent, timeout=60) as answered:
+        said = json.load(answered)
+    return Reply(text=said["reply"], done=said["done"])

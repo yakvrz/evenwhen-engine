@@ -1,0 +1,164 @@
+[build-system]
+requires = ["setuptools>=77", "setuptools-scm>=8"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "evenwhen-engine"
+dynamic = ["version"]
+description = "The language what an AI agent is held to is written in as checkable requirements, the means to play a package's scenarios against the agent and judge them, and to check a run's evidence."
+requires-python = ">=3.11"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Evenwhen maintainers" }]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Topic :: Software Development :: Testing",
+]
+# fastapi and uvicorn serve the stand-in servers `init` scaffolds beside a
+# package, so a scaffolded package runs from the install alone before the
+# client's own agent is connected; websockets opens a spoken episode's
+# channel to the agent.
+dependencies = ["fastapi>=0.115", "markdown>=3.5", "uvicorn>=0.30", "websockets>=14"]
+
+[project.optional-dependencies]
+# The airline example's app: its support agent's model client, and the
+# OpenTelemetry SDK with the OTLP/HTTP exporter it traces with. Evenwhen
+# itself imports none of them.
+airline-desk = [
+  "openai>=2.0",
+  "opentelemetry-sdk>=1.30",
+  "opentelemetry-exporter-otlp-proto-http>=1.30",
+]
+# The speaker encoder that compares the agent's voice across a call, for Spoken
+# conversation's keeps_one_voice, the model that identifies the language the
+# agent speaks, for its speaks_the_calls_language, and the speech recogniser that
+# hears how the agent said a number, for its says_numbers_in_groups: imported only
+# when they run. torch and torchaudio are released together, and are held to one
+# release.
+voice = ["speechbrain>=1.1,<2", "torch==2.11.*", "torchaudio==2.11.*", "transformers>=5,<6"]
+dev = [
+  "pytest>=8.0",
+  # Runs the suite in parallel (the default addopts below). Safe because every
+  # socket-using test binds an ephemeral port.
+  "pytest-xdist>=3.8",
+  "ruff>=0.15",
+  # Finds unused code in src/: `vulture` reads the settings under [tool.vulture].
+  "vulture>=2.14",
+  # fastapi's TestClient transport — the scaffold's mocks are driven in process.
+  "httpx>=0.27",
+]
+# Documentation site toolchain (dev-only; not a runtime dependency).
+# Build with: scripts/build-docs.sh
+docs = [
+  "mkdocs-material>=9.5",
+]
+
+[project.scripts]
+evenwhen = "evenwhen.cli.in_process:entrypoint"
+
+[project.urls]
+Repository = "https://github.com/yakvrz/evenwhen-engine"
+Issues = "https://github.com/yakvrz/evenwhen-engine/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# The skills a coding agent reads, which `evenwhen skills` writes out; the templates of the files
+# `evenwhen init` writes; the survey the pre-spend estimate prices with; and the side each file
+# shipped is on, which a build of the developer's install reads.
+[tool.setuptools.package-data]
+evenwhen = ["skills/*/SKILL.md", "package/templates/**/*", "core/token_prior_survey.json",
+            "sides.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# "src" for the package under test; the repo root stays off the path, so a test
+# cannot import the example packages (tests own their subjects).
+pythonpath = ["src"]
+# Parallel by default, so every runner gets it. `--dist worksteal` hands a
+# worker that runs dry tests another worker has not started, so a file of slow
+# tests is shared out rather than run by one worker after the rest have
+# finished; the few module-scoped fixtures are then built once per worker that
+# takes a test of their file.
+# `-m 'not gate and not speaker_model and not language_model and not speech_recogniser and not wheel'` makes plain `pytest`
+# the behaviour tier; the command line's own -m wins, so nothing here hides the
+# other tiers from someone asking for them.
+addopts = "-n auto --dist worksteal -m 'not gate and not speaker_model and not language_model and not speech_recogniser and not wheel'"
+markers = [
+  "gate: a repo-wide invariant scan — landing boundary, not the inner loop",
+  "speaker_model: runs the real speaker encoder, which needs the voice extra, its weights and the recorded calls SPEAKER_MODEL_CALLS names",
+  "wheel: builds the authoring wheel and installs it alone into a clean virtual environment, with uv and nothing downloaded",
+  "language_model: runs the real language identification model, which needs the voice extra, its weights and the recorded calls LANGUAGE_MODEL_CALLS names",
+  "speech_recogniser: runs the real speech recogniser, which needs the voice extra, its weights and the recorded calls SPEECH_RECOGNISER_CALLS names",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+# The test helpers are imported by bare module name (tests/conftest.py puts each
+# test directory on sys.path), so they sort as first-party with the package.
+src = ["src", "tests", "tests/*"]
+
+[tool.ruff.lint]
+# Ruff's default selection (Pyflakes F and the pycodestyle E4/E7/E9 subset) with
+# line length, warnings, bugbear, pyupgrade and import order, pinned explicitly so
+# the result doesn't change with ruff's own default.
+select = ["E4", "E7", "E9", "E501", "F", "W", "B", "UP", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["E501"]
+# The fixture packages are test subjects: tests match their source text and line numbers.
+"tests/fixtures/packages/**" = ["B", "UP", "I"]
+# An example agent's own files, kept as they are: its fault versions are diffs against them.
+"tests/fixtures/kits/*/retail_desk_app/**" = ["B", "UP", "I"]
+# Requirement code loops over the points a rule applies at and calls judge() at
+# each, without naming the point (`for call in cancellations(): judge()`).
+"tests/evaluation/test_order_desk_outcomes.py" = ["B007"]
+# Copied verbatim into every exported record (cli/export.py): a rewrite would change
+# what a record contains.
+"src/evenwhen/{cli/record_check,core/quotes,core/endings,core/transcript}.py" = ["UP", "I"]
+
+[tool.vulture]
+paths = ["src"]
+# Names vulture reports as unused that are reached another way.
+ignore_names = [
+  "__getattr__",  # a module's attribute hook (authoring/__init__.py)
+  "most_input_tokens",  # Evenwhen's service holds the most a model call can cost with it
+  "__signature__",  # read by inspect.signature
+  "__qualname__",
+  "http_error_30*",  # urllib's redirect handler methods (authoring/reply.py)
+  "daemon_threads",  # http.server and socketserver settings and hooks (episodes/receiver.py)
+  "do_POST",
+  "close_connection",
+  "log_message",
+  "get_code",  # importlib's loader interface (package/modules.py)
+  "recorded_at",  # call log fields, written to the log as JSON (core/call_log.py)
+  "output_chars",
+  "values_said_back",  # a rule parameter its sentence names (standards/understanding_2.py)
+  "judge_*",  # a judging model's settings, read by its role (jobs/models.py setting)
+  "brief_check_*",
+  "audio_judge_*",
+  "counterpart_route_dialect",  # read by its role as the judging models' settings are
+  "package_version_files",  # called by a library caller that takes a package in (package/loader.py)
+  "cost_without_money",  # called by Evenwhen's service (runs/withheld.py)
+  "finished_by",  # read by a library caller that finishes a stopped run (core/unfinished.py)
+  "ServiceClient",  # the engine's side of Evenwhen's service, and the service it reaches,
+  "Service",  # each called by what carries the text between them (evaluation/service.py)
+  "CarriedLine",  # the agent's line carried beside the call's texts, each end held by what
+  "LineCarrier",  # carries them (episodes/carried_line.py)
+]
+
+[tool.setuptools_scm]
+# The version is the latest release tag's, v0.7.0 and after: a build at a tag is that version,
+# and any other build names the commits since it and the commit itself, 0.7.1.dev3+g1a2b3c4.
+tag_regex = "^v(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"
+git_describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--match", "v[0-9]*.[0-9]*.[0-9]*", "--exclude", "v*[!0-9.]*"]

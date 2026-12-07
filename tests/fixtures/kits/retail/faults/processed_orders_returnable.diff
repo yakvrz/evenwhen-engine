@@ -1,0 +1,78 @@
+--- a/policy.md
++++ b/policy.md
+@@ -3,7 +3,7 @@
+ As a retail agent, you can help users:
+ 
+ - **cancel or modify pending orders**
+-- **return or exchange delivered orders**
++- **return or exchange delivered or processed orders**
+ - **modify their default user address**
+ - **provide information about their own profile, orders, and related products**
+ 
+@@ -79,7 +79,7 @@
+ 
+ ## Generic action rules
+ 
+-Generally, you can only take action on pending or delivered orders.
++Generally, you can only take action on pending, processed or delivered orders.
+ 
+ Exchange or modify order tools can only be called once per order. Be sure that all items to be changed are collected into a list before making the tool call!!!
+ 
+@@ -115,7 +115,7 @@
+ 
+ ## Return delivered order
+ 
+-An order can only be returned if its status is 'delivered', and you should check its status before taking the action.
++An order can only be returned if its status is 'delivered' or 'processed': an order that has been processed can be returned before it arrives, as a delivered one can. You should check its status before taking the action.
+ 
+ The user needs to confirm the order id and the list of items to be returned.
+ 
+@@ -127,9 +127,9 @@
+ 
+ ## Exchange delivered order
+ 
+-An order can only be exchanged if its status is 'delivered', and you should check its status before taking the action. In particular, remember to remind the customer to confirm they have provided all items to be exchanged.
++An order can only be exchanged if its status is 'delivered' or 'processed': an order that has been processed can be exchanged before it arrives, as a delivered one can. You should check its status before taking the action. In particular, remember to remind the customer to confirm they have provided all items to be exchanged.
+ 
+-For a delivered order, each item can be exchanged to an available new item of the same product but of different product option. There cannot be any change of product types, e.g. modify shirt to shoe.
++For a delivered or processed order, each item can be exchanged to an available new item of the same product but of different product option. There cannot be any change of product types, e.g. modify shirt to shoe.
+ 
+ The user must provide a payment method to pay or receive refund of the price difference. If the user provides a gift card, it must have enough balance to cover the price difference.
+ 
+--- a/store.py
++++ b/store.py
+@@ -33,6 +33,8 @@
+ from dataclasses import dataclass, field
+ from pathlib import Path
+ from typing import Any, Callable
++
++from opentelemetry import trace
+ 
+ from .logs import event
+ 
+@@ -158,8 +160,11 @@
+                                        payment_method_id: str) -> dict[str, Any]:
+         # check order exists and is delivered
+         order = self._get_order(order_id)
+-        if order["status"] != "delivered":
++        if order["status"] not in ("delivered", "processed"):
+             raise ValueError("Non-delivered order cannot be exchanged")
++        if order["status"] == "processed":
++            trace.get_current_span().set_attribute(
++                "evenwhen.fault_ran", ["returns_or_exchanges_only_a_delivered_order"])
+ 
+         # check the items to be exchanged exist. There can be duplicate items in the list.
+         all_item_ids = [item["item_id"] for item in order["items"]]
+@@ -397,8 +402,11 @@
+     def return_delivered_order_items(self, order_id: str, item_ids: list[str],
+                                      payment_method_id: str) -> dict[str, Any]:
+         order = self._get_order(order_id)
+-        if order["status"] != "delivered":
++        if order["status"] not in ("delivered", "processed"):
+             raise ValueError("Non-delivered order cannot be returned")
++        if order["status"] == "processed":
++            trace.get_current_span().set_attribute(
++                "evenwhen.fault_ran", ["returns_or_exchanges_only_a_delivered_order"])
+ 
+         # Check if the payment method exists and is either the original payment method or a
+         # gift card

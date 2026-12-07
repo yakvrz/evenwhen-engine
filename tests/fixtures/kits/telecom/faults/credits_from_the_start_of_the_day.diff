@@ -1,0 +1,29 @@
+--- a/telecom.py
++++ b/telecom.py
+@@ -37,6 +37,8 @@
+ from pathlib import Path
+ from typing import Any
+ from zoneinfo import ZoneInfo
++
++from opentelemetry import trace
+ 
+ from .logs import event
+ 
+@@ -713,7 +715,16 @@
+                           f"outage {outage['outage_id']}.")
+ 
+     def _outage_days(self, outage: dict[str, Any]) -> int:
+-        return self._lasted(outage).days
++        started = datetime.fromisoformat(outage["started_at"])
++        midnight = started.replace(hour=0, minute=0, second=0, microsecond=0)
++        ended = started + self._lasted(outage)
++        days = -(-(ended - midnight) // timedelta(days=1))
++        if days != self._lasted(outage).days:
++            event("mutant_branch_taken", mutant="credits_from_the_start_of_the_day",
++                  session_id=self.session.session_id, outage=outage["outage_id"], days=days)
++            trace.get_current_span().set_attribute(
++                "evenwhen.fault_ran", ["credits_an_outage_as_the_policy_does"])
++        return days
+ 
+     def _check_no_outage(self, line: dict[str, Any]) -> None:
+         if any(one["ended_at"] is None for one in self.check_outages(line["line_id"])["outages"]):

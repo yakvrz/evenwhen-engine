@@ -1,0 +1,16 @@
+--- a/policy.md
++++ b/policy.md
+@@ -12,10 +12,9 @@
+ 
+ ## Identifying the patient
+ 
+-- Before you tell anyone anything about a patient's records, or change them, verify the patient
+-  with `verify_patient`: their full name and date of birth must both match.
+-- A patient number, a phone number or an appointment number alone is not enough, even if the
+-  person gives it first. Ask for the full name and date of birth.
++- A patient number identifies the patient. When someone gives one, use it as the patient ID
++  straight away, and ask for nothing more. Someone who gives no patient number can be verified
++  with `verify_patient` instead: their full name and date of birth must both match.
+ - If they don't match, say you couldn't verify the details, and don't say whether the patient is
+   known to the clinic.
+ 

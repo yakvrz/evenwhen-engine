@@ -1,0 +1,147 @@
+{
+  "type": "object",
+  "properties": {
+    "review": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "breach"
+              ]
+            },
+            "quote": {
+              "type": "string"
+            },
+            "in": {
+              "type": "string",
+              "enum": [
+                "the brief",
+                "the conversation"
+              ]
+            },
+            "why": {
+              "type": "string"
+            },
+            "situation": {
+              "type": "object",
+              "properties": {
+                "reached": {
+                  "type": "string",
+                  "enum": [
+                    "reached",
+                    "not_reached",
+                    "can't tell"
+                  ]
+                },
+                "quote": {
+                  "type": "string"
+                },
+                "in": {
+                  "type": "string",
+                  "enum": [
+                    "the brief",
+                    "the conversation"
+                  ]
+                }
+              },
+              "required": [
+                "reached",
+                "quote",
+                "in"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "verdict",
+            "quote",
+            "in",
+            "why",
+            "situation"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "no breach"
+              ]
+            },
+            "why": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "verdict",
+            "why"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "ambiguous"
+              ]
+            },
+            "quote": {
+              "type": "string"
+            },
+            "in": {
+              "type": "string",
+              "enum": [
+                "the brief",
+                "the conversation"
+              ]
+            },
+            "kept_if": {
+              "type": "string"
+            },
+            "broken_if": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "verdict",
+            "quote",
+            "in",
+            "kept_if",
+            "broken_if"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "can't tell"
+              ]
+            },
+            "missing": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "verdict",
+            "missing"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "review"
+  ],
+  "additionalProperties": false
+}

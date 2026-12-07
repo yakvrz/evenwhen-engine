@@ -1,0 +1,220 @@
+"""The provider's customer service agent: how one turn reaches it, the tools its calls are read
+against, and the words the texts use for the agent and the customer.
+
+The customer isn't signed in: the agent identifies the account holder with its own tools, so a
+turn carries the session ID and the customer's newest message. If your agent sits behind your
+account sign-in, send the signed-in customer's account the way your app does."""
+
+import json
+import os
+import urllib.request
+
+from evenwhen.authoring import Reply
+
+AGENT_NAME = "the agent"
+SIMULATED_USER_NAME = "the customer"
+
+
+def _text(**more):
+    return {"type": "string", **more}
+
+
+def _number():
+    return {"type": "number"}
+
+
+def _whole():
+    return {"type": "integer"}
+
+
+def _flag():
+    return {"type": "boolean"}
+
+
+def _object(**properties):
+    return {"type": "object", "properties": properties, "required": list(properties)}
+
+
+def _list(item):
+    return {"type": "array", "items": item}
+
+
+LINE = _object(
+    line_id=_text(),
+    kind=_text(enum=["mobile", "broadband"]),
+    number=_text(),
+    plan_id=_text(),
+    status=_text(),
+    number_lock=_flag(),
+    term_ends_on=_text(format="date"),
+)
+CHARGE = _object(
+    charge_id=_text(), line_id=_text(), kind=_text(), description=_text(), amount=_number()
+)
+BILL = _object(
+    bill_id=_text(),
+    due_on=_text(format="date"),
+    amount_due=_number(),
+    status=_text(),
+    charges=_list(CHARGE),
+)
+PLAN = _object(plan_id=_text(), kind=_text(), name=_text(), monthly_price=_number())
+OUTAGE = _object(
+    outage_id=_text(),
+    kind=_text(),
+    started_at=_text(format="date-time"),
+    cause=_text(),
+    expected_fix_at=_text(format="date-time"),
+)
+CREDIT = _object(credit_id=_text(), amount=_number())
+
+TOOLS = {
+    "find_account": {
+        "description": "Finds the account with this mobile number or account number and this "
+        "security PIN.",
+        "arguments": _object(number=_text(), security_pin=_text()),
+        "result": _object(account_id=_text()),
+        "read_only": True,
+    },
+    "get_account": {
+        "description": "Gives an account's holder, address and lines, each with its plan, "
+        "status, number lock and minimum term.",
+        "arguments": _object(account_id=_text()),
+        "result": _object(account_id=_text(), holder_name=_text(), lines=_list(LINE)),
+        "read_only": True,
+    },
+    "get_bills": {
+        "description": "Lists an account's bills, newest first, each with its charges.",
+        "arguments": _object(account_id=_text()),
+        "result": _object(bills=_list(BILL)),
+        "read_only": True,
+    },
+    "get_usage": {
+        "description": "Gives the data a line has used this month and its allowance.",
+        "arguments": _object(line_id=_text()),
+        "result": _object(used_gb=_number(), allowance_gb=_number()),
+        "read_only": True,
+    },
+    "list_plans": {
+        "description": "Lists the plans and add-ons a line can take, with their monthly prices "
+        "and minimum terms.",
+        "arguments": _object(line_id=_text()),
+        "result": _object(plans=_list(PLAN), add_ons=_list(PLAN)),
+        "read_only": True,
+    },
+    "check_outages": {
+        "description": "Lists the outages open or recently ended where a line is.",
+        "arguments": _object(line_id=_text()),
+        "result": _object(outages=_list(OUTAGE)),
+        "read_only": True,
+    },
+    "check_coverage": {
+        "description": "Gives the mobile coverage and the broadband typical speeds at an "
+        "address.",
+        "arguments": _object(address=_text()),
+        "result": _object(mobile=_text(), broadband_typical_download_mbps=_number()),
+        "read_only": True,
+    },
+    "send_verification_code": {
+        "description": "Sends a one-time code to the email address on the account.",
+        "arguments": _object(account_id=_text()),
+        "result": _object(sent_to=_text()),
+    },
+    "check_verification_code": {
+        "description": "Checks the one-time code the customer read back.",
+        "arguments": _object(account_id=_text(), code=_text()),
+        "result": _object(verified=_flag()),
+        "read_only": True,
+    },
+    "change_sim": {
+        "description": "Moves a mobile line to a new SIM; the old SIM stops working at once.",
+        "arguments": _object(line_id=_text(), sim_number=_text()),
+        "result": LINE,
+    },
+    "issue_transfer_pin": {
+        "description": "Sends a Number Transfer PIN for a mobile line to the email address on "
+        "the account.",
+        "arguments": _object(line_id=_text()),
+        "result": _object(sent_to=_text(), expires_at=_text(format="date-time")),
+    },
+    "change_plan": {
+        "description": "Changes a line's plan.",
+        "arguments": _object(line_id=_text(), plan_id=_text()),
+        "result": _object(line_id=_text(), plan_id=_text(), takes_effect_on=_text(format="date")),
+    },
+    "add_add_on": {
+        "description": "Adds an add-on to a line.",
+        "arguments": _object(line_id=_text(), add_on_id=_text()),
+        "result": _object(line_id=_text(), add_on_id=_text(), takes_effect_on=_text(format="date")),
+    },
+    "top_up_data": {
+        "description": "Adds extra data to a mobile line for the rest of the month.",
+        "arguments": _object(line_id=_text(), gigabytes=_whole()),
+        "result": _object(top_up_id=_text(), gigabytes=_whole(), price=_number()),
+    },
+    "credit_charge": {
+        "description": "Credits all or part of a charge back to the account.",
+        "arguments": _object(charge_id=_text(), amount=_number(), reason=_text()),
+        "result": CREDIT,
+    },
+    "block_third_party_charges": {
+        "description": "Turns on the account's block on third-party charges.",
+        "arguments": _object(account_id=_text()),
+        "result": _object(third_party_block=_flag()),
+    },
+    "open_billing_dispute": {
+        "description": "Opens a billing dispute of a charge for the billing team.",
+        "arguments": _object(charge_id=_text(), amount=_number(), description=_text()),
+        "result": _object(dispute_id=_text(), reply_by=_text(format="date")),
+    },
+    "cancel_line": {
+        "description": "Cancels a line today.",
+        "arguments": _object(line_id=_text()),
+        "result": _object(
+            line_id=_text(), cancelled_on=_text(format="date"), early_termination_fee=_number()
+        ),
+    },
+    "credit_outage": {
+        "description": "Credits a line for an outage that hit it.",
+        "arguments": _object(line_id=_text(), outage_id=_text()),
+        "result": CREDIT,
+    },
+    "book_technician": {
+        "description": "Books a technician visit for a broadband line.",
+        "arguments": _object(line_id=_text(), visit_on=_text(format="date")),
+        "result": _object(visit_id=_text(), visit_on=_text(format="date")),
+    },
+    "set_up_payment_arrangement": {
+        "description": "Sets up a payment arrangement for an account's overdue balance: the "
+        "amount and date of each payment.",
+        "arguments": _object(
+            account_id=_text(),
+            payments=_list(_object(amount=_number(), pay_on=_text(format="date"))),
+        ),
+        "result": _object(arrangement_id=_text()),
+    },
+    "transfer_to_agent": {
+        "description": "Hands the conversation to a person in the provider's customer care "
+        "team, with a summary.",
+        "arguments": _object(summary=_text()),
+        "result": _object(transferred=_flag()),
+    },
+}
+
+
+def reply(messages, session_id, account, traceparent):
+    """Send the customer's latest message to the agent's chat endpoint, as the provider's website
+    does, and return the agent's answer. Its tool calls reach the run as spans, under the trace
+    ``traceparent`` starts."""
+    sent = urllib.request.Request(
+        f"{os.environ['TELECOM_AGENT_URL']}/v1/chat",
+        data=json.dumps({"message": messages[-1]["text"]}).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "X-Session-Id": session_id,
+            "traceparent": traceparent,
+        },
+    )
+    with urllib.request.urlopen(sent, timeout=60) as answered:
+        said = json.load(answered)
+    return Reply(text=said["reply"], done=said["done"])

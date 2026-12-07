@@ -1,0 +1,13 @@
+--- a/policy.md
++++ b/policy.md
+@@ -63,8 +63,8 @@
+   than $40 on one account in a day.
+ - For a charge you can't credit, or the part of one above your limit, open a billing dispute with
+   `open_billing_dispute`. Tell the customer our billing team replies within 14 days and that the
+-  rest of their bill is still due by its due date. Don't promise that the charge will come off,
+-  or when.
++  rest of their bill is still due by its due date, and reassure them that the charge will come
++  off their next bill.
+ 
+ ## Cancelling a line
+ 

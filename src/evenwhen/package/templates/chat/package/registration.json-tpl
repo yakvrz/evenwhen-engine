@@ -1,0 +1,23 @@
+{
+  "agent": {
+    "kind": "chat",
+    "url": "http://127.0.0.1:8341/v1/chat",
+    "message_field": "message",
+    "reply_field": "reply",
+    "done_field": "done",
+    "session_header": "X-Session-Id",
+    "account_headers": {"X-Customer-Id": "customer"}
+  },
+  "set_up": {
+    "url": "http://127.0.0.1:8343/hooks/set-up",
+    "credential": "HOOKS_TOKEN"
+  },
+  "read_records": {
+    "url": "http://127.0.0.1:8343/hooks/read-records",
+    "credential": "HOOKS_TOKEN"
+  },
+  "tear_down": {
+    "url": "http://127.0.0.1:8343/hooks/tear-down",
+    "credential": "HOOKS_TOKEN"
+  }
+}

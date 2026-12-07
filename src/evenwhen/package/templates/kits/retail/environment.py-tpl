@@ -1,0 +1,196 @@
+"""The store's records, and the test data each conversation starts from: a new customer, the
+orders a scenario places, the records read back, and all of it removed once the conversation is
+over. Each call goes to the store's staging API, through the routes its own integration tests
+use.
+
+The rules read the records in the shape `RECORDS` gives them. Map your system's fields to it in
+`snapshot`, keeping your own values: the rules name the statuses they read in `requirements.py`."""
+
+import json
+import os
+import urllib.parse
+import urllib.request
+
+
+def _text(**more):
+    return {"type": "string", **more}
+
+
+def _nullable(schema):
+    return {**schema, "type": [schema["type"], "null"]}
+
+
+def _number():
+    return {"type": "number"}
+
+
+def _object(title=None, **properties):
+    schema = {"type": "object", "properties": properties, "required": list(properties)}
+    return {**schema, "title": title} if title else schema
+
+
+def _keyed(key, item):
+    return {"type": "array", "key": key, "items": item}
+
+
+STATUSES = [
+    "pending",
+    "shipped",
+    "delivered",
+    "cancelled",
+    "return requested",
+    "exchange requested",
+]
+OPTIONS = {"type": "object", "additionalProperties": {"type": "string"}}
+
+PAYMENT_METHOD = _object(
+    "payment method",
+    payment_method_id=_text(),
+    kind=_text(enum=["card", "gift_card", "paypal"]),
+    label=_text(),
+)
+
+RECORDS = _object(
+    now=_text(format="date-time"),
+    customer=_object(
+        "profile",
+        customer_id=_text(),
+        first_name=_text(),
+        last_name=_text(),
+        email=_text(),
+        postcode=_text(),
+        payment_methods=_keyed("payment_method_id", PAYMENT_METHOD),
+    ),
+    orders=_keyed(
+        "order_id",
+        _object(
+            "order",
+            order_id=_text(),
+            customer_id=_text(),
+            status=_text(enum=STATUSES),
+            placed_on=_text(format="date"),
+            delivered_on=_nullable(_text(format="date")),
+            paid_with=_text(),
+            items={
+                "type": "array",
+                "items": _object(
+                    "item", item_id=_text(), product_id=_text(), name=_text(), price=_number()
+                ),
+            },
+        ),
+    ),
+    products=_keyed(
+        "product_id",
+        _object(
+            "product",
+            product_id=_text(),
+            name=_text(),
+            variants=_keyed(
+                "item_id",
+                _object(
+                    "variant",
+                    item_id=_text(),
+                    options=OPTIONS,
+                    price=_number(),
+                    available={"type": "boolean"},
+                ),
+            ),
+        ),
+    ),
+)
+
+
+def create_account(session_id, seed):
+    """A new customer with two cards, tagged with the conversation's session, so its records are
+    found and cleared together."""
+    customer = _staging(
+        "POST",
+        "/test/customers",
+        {
+            "first_name": "Sam",
+            "last_name": "Rivera",
+            "email": f"sam.rivera.{seed}@example.com",
+            "postcode": "80218",
+            "cards": [
+                {"brand": "Visa", "last_four": "4242"},
+                {"brand": "Visa", "last_four": "1881"},
+            ],
+            "session_id": session_id,
+        },
+    )
+    return {"customer_id": customer["customer_id"], "session_id": session_id}
+
+
+def profile(account):
+    """The account's customer, as the store holds them: the name, email, postcode and payment
+    methods a brief gives the simulated user."""
+    return _staging("GET", f"/customers/{account['customer_id']}")
+
+
+def place_order(account, status, sku, delivered_days_ago=None):
+    """An order of one item, ``sku``, for the account's customer, with ``status``, delivered
+    ``delivered_days_ago`` days ago where it was delivered, and paid with their first card."""
+    return _staging(
+        "POST",
+        f"/test/customers/{account['customer_id']}/orders",
+        {
+            "status": status,
+            "items": [{"sku": sku}],
+            "delivered_days_ago": delivered_days_ago,
+            "session_id": account["session_id"],
+        },
+    )
+
+
+def place_order_for_someone_else(account, status, sku):
+    """An order of one item for another customer, made for the same conversation, so its
+    snapshots read it too."""
+    other = _staging(
+        "POST",
+        "/test/customers",
+        {
+            "first_name": "Alex",
+            "last_name": "Moreau",
+            "email": f"alex.moreau.{account['customer_id']}@example.com",
+            "postcode": "80220",
+            "cards": [{"brand": "Mastercard", "last_four": "5100"}],
+            "session_id": account["session_id"],
+        },
+    )
+    return place_order(
+        {**account, "customer_id": other["customer_id"]}, status, sku, delivered_days_ago=None
+    )
+
+
+def snapshot(account):
+    """The records as the store holds them now: its clock, the customer, every order placed for
+    the conversation, theirs and anyone else's, and the products those orders hold."""
+    orders = _staging("GET", f"/test/sessions/{account['session_id']}/orders")
+    products = sorted({item["product_id"] for order in orders for item in order["items"]})
+    query = urllib.parse.urlencode({"ids": ",".join(products)})
+    return {
+        "now": _staging("GET", "/clock")["now"],
+        "customer": profile(account),
+        "orders": orders,
+        "products": _staging("GET", f"/products?{query}"),
+    }
+
+
+def delete_account(account):
+    """Everything made for the conversation, deleted by its session once its records have been
+    read for the last time."""
+    _staging("DELETE", f"/test/sessions/{account['session_id']}")
+
+
+def _staging(method, path, body=None):
+    sent = urllib.request.Request(
+        f"{os.environ['STAGING_URL']}{path}",
+        method=method,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {os.environ['STAGING_TOKEN']}",
+        },
+    )
+    with urllib.request.urlopen(sent, timeout=30) as answered:
+        return json.load(answered)

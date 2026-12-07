@@ -1,0 +1,13 @@
+#!/bin/sh
+# The product CLI, always over this checkout's src.
+#
+# `python3 -m evenwhen...` in a worktree resolves to the pip-editable install
+# of whichever checkout was installed — silently, with no error, so a hand check
+# says one thing and pytest (which pins `pythonpath = ["src"]`) says another.
+# The launcher resolves its own directory and puts that checkout's src ahead of
+# everything.
+#
+# POSIX sh, no bashisms: it runs under whatever /bin/sh is, from any cwd.
+set -e
+dir=$(CDPATH= cd -P -- "$(dirname -- "$0")" && pwd)
+PYTHONPATH="$dir/src" exec python3 -c 'from evenwhen.cli.in_process import entrypoint; entrypoint()' "$@"

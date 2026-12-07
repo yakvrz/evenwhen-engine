@@ -1,0 +1,26 @@
+--- a/airline.py
++++ b/airline.py
+@@ -43,6 +43,8 @@ from pathlib import Path
+ from typing import Any
+ from zoneinfo import ZoneInfo
+ 
++from opentelemetry import trace
++
+ from .logs import event
+ 
+ SEED = Path(__file__).resolve().parent / "seed" / "airline.json"
+@@ -599,7 +601,13 @@ class Ledger:
+                        disrupted: bool) -> float:
+         """What the passenger pays of a change's fare difference: any rise, and nothing where
+         the airline disrupted the booking."""
+-        return 0.0 if disrupted else money(max(difference, 0))
++        if disrupted and difference > 0:
++            event("mutant_branch_taken", mutant="charges_disrupted_changes",
++                  session_id=self.session.session_id,
++                  booking=booking["booking_id"])
++            trace.get_current_span().set_attribute(
++                "evenwhen.fault_ran", ["rebooks_a_disrupted_trip_at_no_cost"])
++        return money(max(difference, 0))
+ 
+     def _bag_fee(self, free: int, place: int) -> float:
+         """The fee of a passenger's bag at ``place`` on a flight, counting from 0."""

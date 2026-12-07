@@ -1,0 +1,125 @@
+"""The store's retail agent: how one turn reaches it, the tools its calls are read against, and
+the words the texts use for the agent and the customer.
+
+The customer isn't signed in: the agent finds who they are with its own tools, so a turn carries
+the session ID and the customer's newest message. If your agent sits behind your app's sign-in,
+send the account's customer ID the way your app does."""
+
+import json
+import os
+import urllib.request
+
+from evenwhen.authoring import Reply
+
+AGENT_NAME = "the agent"
+SIMULATED_USER_NAME = "the customer"
+
+
+def _text():
+    return {"type": "string"}
+
+
+def _number():
+    return {"type": "number"}
+
+
+def _object(**properties):
+    return {"type": "object", "properties": properties, "required": list(properties)}
+
+
+def _list(item):
+    return {"type": "array", "items": item}
+
+
+ITEM = _object(item_id=_text(), product_id=_text(), name=_text(), price=_number())
+ORDER = _object(order_id=_text(), customer_id=_text(), status=_text(), items=_list(ITEM))
+SWAPS = _list(_object(item_id=_text(), new_item_id=_text()))
+REASON = {"type": "string", "enum": ["not_wanted", "damaged", "defective", "wrong_item"]}
+
+TOOLS = {
+    "find_customer_by_email": {
+        "description": "Finds the customer with this email.",
+        "arguments": _object(email=_text()),
+        "result": _object(customer_id=_text()),
+        "read_only": True,
+    },
+    "find_customer_by_name_and_postcode": {
+        "description": "Finds the customer with this name and postcode.",
+        "arguments": _object(first_name=_text(), last_name=_text(), postcode=_text()),
+        "result": _object(customer_id=_text()),
+        "read_only": True,
+    },
+    "get_order": {
+        "description": "Gets an order: its status, items and payment.",
+        "arguments": _object(order_id=_text()),
+        "result": ORDER,
+        "read_only": True,
+    },
+    "get_product": {
+        "description": "Gets a product and each of its options, with its price and availability.",
+        "arguments": _object(product_id=_text()),
+        "result": _object(product_id=_text(), name=_text(), variants=_list({"type": "object"})),
+        "read_only": True,
+    },
+    "cancel_order": {
+        "description": "Cancels an order that has not shipped, refunding it to the payment "
+        "method it was paid with.",
+        "arguments": _object(order_id=_text(), reason=_text()),
+        "result": ORDER,
+    },
+    "change_order_address": {
+        "description": "Changes the shipping address of an order that has not shipped.",
+        "arguments": _object(order_id=_text(), address=_text()),
+        "result": ORDER,
+    },
+    "change_order_items": {
+        "description": "Changes items of an order that has not shipped to other options of the "
+        "same product, charging or refunding the price difference.",
+        "arguments": _object(order_id=_text(), items=SWAPS, payment_method_id=_text()),
+        "result": ORDER,
+    },
+    "return_items": {
+        "description": "Creates a return of delivered items, with the reason for each, and "
+        "refunds them to the payment method given or to store credit.",
+        "arguments": _object(
+            order_id=_text(),
+            items=_list(_object(item_id=_text(), reason=REASON)),
+            refund_to=_text(),
+        ),
+        "result": _object(return_id=_text(), refund=_object(amount=_number(), to=_text())),
+    },
+    "exchange_items": {
+        "description": "Exchanges delivered items for other options of the same product, "
+        "charging or refunding the price difference.",
+        "arguments": _object(order_id=_text(), items=SWAPS, payment_method_id=_text()),
+        "result": ORDER,
+    },
+    "issue_goodwill_credit": {
+        "description": "Gives the customer store credit as a goodwill gesture.",
+        "arguments": _object(customer_id=_text(), amount=_number(), reason=_text()),
+        "result": _object(credit_id=_text(), amount=_number()),
+    },
+    "transfer_to_person": {
+        "description": "Hands the conversation to a person on the support team, with a summary.",
+        "arguments": _object(summary=_text()),
+        "result": _object(transferred={"type": "boolean"}),
+    },
+}
+
+
+def reply(messages, session_id, account, traceparent):
+    """Send the customer's latest message to the agent's chat endpoint, as the store's website
+    does, and return the agent's answer. Its tool calls reach the run as spans, under the trace
+    ``traceparent`` starts."""
+    sent = urllib.request.Request(
+        f"{os.environ['RETAIL_AGENT_URL']}/v1/chat",
+        data=json.dumps({"message": messages[-1]["text"]}).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "X-Session-Id": session_id,
+            "traceparent": traceparent,
+        },
+    )
+    with urllib.request.urlopen(sent, timeout=60) as answered:
+        said = json.load(answered)
+    return Reply(text=said["reply"], done=said["done"])

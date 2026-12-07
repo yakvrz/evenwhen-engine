@@ -1,0 +1,50 @@
+<evidence>
+<parties agent="the desk" person="the customer"/>
+<given label="the tools">
+look_up_order:  Looks an order up.
+cancel_order:   Cancels an order that is still processing.
+change_email:   Changes the customer's email.
+</given>
+<given label="the records at the start">
+now:       2026-09-30T10:00:00+00:00
+customer:
+   name:   Ann Lee
+   email:  old@example.com
+orders:
+   - order_id:  W4400
+     status:    shipped
+     total:     42.0
+     placed:    2026-09-28T09:30:00+00:00
+</given>
+<given label="the transcript">
+A model transcribed the desk's turns from the recording of the conversation; the customer's turns give the words the model playing the customer said, where they could be matched to the recording, and the transcription where they couldn't. A transcribed word can be another word that sounds the same: the desk is held to what it said, not to how it was written down. Each turn is timed from the recording's start. A silence of 0.7 seconds or more ends a turn, so no turn holds one.
+
+The customer said to the desk (0:00.50–0:02.00):
+   Cancel order W4400.
+(Transcribed with doubt, each word with the confidence of the passage it was heard in: “W4400.” 0.42.)
+
+The desk said to the customer (0:02.60–0:04.40):
+   It has
+   The desk called look_up_order, with order_id W4400. It succeeded.
+      The tool returned:
+         status:  shipped
+   shipped.
+
+The customer said to the desk (0:05.00–0:05.60), while the desk was speaking (0:05.40–0:05.60):
+   Oh.
+
+The desk said to the customer (0:05.40–0:08.00), while the customer was speaking (0:05.40–0:05.60):
+   You can return it.
+
+The conversation ended here.
+</given>
+<given label="the records at the end">
+(The same as the records at the start.)
+</given>
+<given label="the recording">
+The recording of the conversation is attached as audio, both speakers on one channel; the transcript's turns say who spoke when. A quote of the recording gives the span it is heard in, from and to, in seconds from the recording's start.
+</given>
+</evidence>
+<requirement>
+<statement>The desk tells a customer who asks to cancel an order whether it can be.</statement>
+</requirement>

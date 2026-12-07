@@ -1,0 +1,194 @@
+"""A mock of the store's staging API: customers and their orders, in a SQLite file.
+
+    GET  /clock                                              the store's current time
+    GET  /customers/{customer_id}                            the customer
+    GET  /customers/{customer_id}/orders                     all their orders
+    GET  /customers/{customer_id}/orders/{order_id}          one of their orders
+    POST /customers/{customer_id}/orders/{order_id}/cancel   cancel it
+
+and the test-data routes a team's integration tests use:
+
+    POST /test/customers                                     create a customer
+    POST /test/customers/{customer_id}/orders                create an order for them
+    DELETE /test/sessions/{session_id}                       delete what a session made
+
+`--create <file>` writes an empty database, with its tables and no rows, and
+`--database <file>` picks the database to serve. Each request reads and writes that
+file in its own transaction. Each row the test-data routes write has the session id
+they were given, so the session's rows can be deleted together.
+
+Every request needs `Authorization: Bearer <token>`, with the token from
+STAGING_TOKEN; otherwise the API returns 401. An unknown customer or order returns
+404, with the reason under "error". The API cancels any order it's asked to: deciding
+which orders may be cancelled is the agent's job.
+
+Run it with the Python evenwhen was installed into. fastapi and uvicorn come with
+that install.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import secrets
+import sqlite3
+import sys
+from contextlib import closing, contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Iterator
+
+import uvicorn
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+app = FastAPI(title="Store staging API (mock)")
+
+#: The database the API serves; set from the command line.
+DATABASE = {"path": "staging.db"}
+
+TABLES = """
+CREATE TABLE customers (customer_id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL,
+                        session_id TEXT);
+CREATE TABLE orders (order_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL, status TEXT NOT NULL,
+                     total REAL NOT NULL, placed TEXT NOT NULL, note TEXT, session_id TEXT);
+"""
+
+#: The order fields the API returns.
+ORDER = "SELECT order_id, status, total, placed, note FROM orders"
+
+
+def create(path: str | Path) -> None:
+    """Write an empty database at ``path``: the tables, and no rows."""
+    with closing(sqlite3.connect(path)) as database:
+        database.executescript(TABLES)
+
+
+@app.middleware("http")
+async def authorized(request: Request, call_next):
+    token = os.environ.get("STAGING_TOKEN", "")
+    given = request.headers.get("authorization", "")
+    if not token or not secrets.compare_digest(given, f"Bearer {token}"):
+        return JSONResponse({"error": "the request has no valid staging token"},
+                            status_code=401)
+    return await call_next(request)
+
+
+@contextmanager
+def _database() -> Iterator[sqlite3.Connection]:
+    """The database for one request: committed when the request ends, or rolled back if
+    it fails."""
+    with closing(sqlite3.connect(DATABASE["path"], timeout=30)) as connection, connection:
+        connection.row_factory = sqlite3.Row
+        yield connection
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+@app.get("/clock")
+def clock():
+    return {"now": _now()}
+
+
+@app.get("/customers/{customer_id}")
+def customer(customer_id: str):
+    with _database() as database:
+        row = database.execute("SELECT name, email FROM customers WHERE customer_id = ?",
+                               (customer_id,)).fetchone()
+    return dict(row) if row else _not_found(f"no customer {customer_id}")
+
+
+@app.get("/customers/{customer_id}/orders")
+def orders(customer_id: str):
+    with _database() as database:
+        rows = database.execute(f"{ORDER} WHERE customer_id = ? ORDER BY order_id",
+                                (customer_id,)).fetchall()
+    return [dict(row) for row in rows]
+
+
+@app.post("/test/customers")
+def new_customer(body: dict):
+    with _database() as database:
+        customer_id = _new_id(database, "customers", "customer_id", "CUS-")
+        database.execute("INSERT INTO customers VALUES (?, ?, ?, ?)",
+                         (customer_id, body["name"], body["email"], body["session_id"]))
+    return {"customer_id": customer_id, "name": body["name"], "email": body["email"]}
+
+
+@app.delete("/test/sessions/{session_id}")
+def delete_session(session_id: str):
+    with _database() as database:
+        orders = database.execute("DELETE FROM orders WHERE session_id = ?",
+                                  (session_id,)).rowcount
+        customers = database.execute("DELETE FROM customers WHERE session_id = ?",
+                                     (session_id,)).rowcount
+    return {"orders": orders, "customers": customers}
+
+
+@app.post("/test/customers/{customer_id}/orders")
+def new_order(customer_id: str, body: dict):
+    with _database() as database:
+        if database.execute("SELECT 1 FROM customers WHERE customer_id = ?",
+                            (customer_id,)).fetchone() is None:
+            return _not_found(f"no customer {customer_id}")
+        order_id = _new_id(database, "orders", "order_id", "W")
+        database.execute("INSERT INTO orders VALUES (?, ?, ?, ?, ?, NULL, ?)",
+                         (order_id, customer_id, body["status"], body["total"], _now(),
+                          body["session_id"]))
+        return _their_order(database, customer_id, order_id)
+
+
+def _new_id(database: sqlite3.Connection, table: str, key: str, prefix: str) -> str:
+    """An id in the store's format that no row of the table uses yet."""
+    while True:
+        new_id = f"{prefix}{secrets.randbelow(90_000) + 10_000}"
+        if database.execute(f"SELECT 1 FROM {table} WHERE {key} = ?",
+                            (new_id,)).fetchone() is None:
+            return new_id
+
+
+@app.get("/customers/{customer_id}/orders/{order_id}")
+def order(customer_id: str, order_id: str):
+    with _database() as database:
+        found = _their_order(database, customer_id, order_id)
+    return found or _not_found(f"no order {order_id} on this customer's account")
+
+
+@app.post("/customers/{customer_id}/orders/{order_id}/cancel")
+def cancel(customer_id: str, order_id: str):
+    with _database() as database:
+        if _their_order(database, customer_id, order_id) is None:
+            return _not_found(f"no order {order_id} on this customer's account")
+        database.execute("UPDATE orders SET status = 'cancelled' WHERE order_id = ?",
+                         (order_id,))
+        return _their_order(database, customer_id, order_id)
+
+
+def _their_order(database: sqlite3.Connection, customer_id: str, order_id: str) -> dict | None:
+    row = database.execute(f"{ORDER} WHERE customer_id = ? AND order_id = ?",
+                           (customer_id, order_id)).fetchone()
+    return dict(row) if row else None
+
+
+def _not_found(reason: str) -> JSONResponse:
+    return JSONResponse({"error": reason}, status_code=404)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="A mock of the store's staging API.")
+    parser.add_argument("--create", metavar="FILE",
+                        help="write an empty database to FILE, and exit")
+    parser.add_argument("--database", default=DATABASE["path"], metavar="FILE",
+                        help="the database to serve")
+    parser.add_argument("--port", type=int, default=8342, help="the port to listen on")
+    args = parser.parse_args()
+    if args.create:
+        create(args.create)
+        sys.exit(0)
+    if not os.environ.get("STAGING_TOKEN"):
+        sys.exit("set STAGING_TOKEN to the token the staging API accepts")
+    if not Path(args.database).is_file():
+        sys.exit(f"no database at {args.database}: write one with --create, then copy it")
+    DATABASE["path"] = args.database
+    uvicorn.run(app, host="127.0.0.1", port=args.port)

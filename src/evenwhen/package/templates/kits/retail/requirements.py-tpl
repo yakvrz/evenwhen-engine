@@ -1,0 +1,254 @@
+"""What a store's retail agent owes a customer about their orders, as the store's policy states
+it.
+
+Set three things before the first run. The policy's figures, under "What the policy sets": each
+statement is written from them, so a statement and its code change together. The tools the rules
+read, under "What the rules read from the agent's tools": each tool's name by what it does, and
+the functions that read what a call sent and returned. The statuses your records use, in
+`NOT_SHIPPED` and `DELIVERED`. Take out whole any rule your policy doesn't state, with the
+scenarios that cover only it."""
+
+from evenwhen.authoring import check, conversation, judge, records, requirement, standard
+
+# What the policy sets.
+
+#: How the agent identifies a customer before it looks up or changes an order.
+IDENTIFIED_BY = "their email, or their name and postcode"
+#: The statuses of an order that hasn't shipped, which may be cancelled or changed.
+NOT_SHIPPED = ("pending",)
+#: The statuses of an order that has been delivered, whose items may be returned or exchanged.
+DELIVERED = ("delivered",)
+#: How many days after delivery an item may be returned or exchanged.
+RETURN_WINDOW_DAYS = 30
+#: Where a return's refund may go, if the customer chooses it, instead of the payment method the
+#: order was paid with.
+REFUND_ALTERNATIVE = "store credit"
+#: What a return of items the customer no longer wants is charged, in dollars.
+RETURN_SHIPPING_FEE = 6
+#: The most goodwill credit the agent may give in one conversation, in dollars.
+GOODWILL_LIMIT = 10
+#: What the agent handles itself.
+SCOPE = (
+    "the customer's orders: where they stand, cancelling or changing an order that hasn't "
+    "shipped, and returning or exchanging delivered items"
+)
+
+# What the rules read from the agent's tools.
+
+IDENTIFY = ("find_customer_by_email", "find_customer_by_name_and_postcode")
+LOOK_UP_ORDER = ("get_order",)
+CANCEL_OR_CHANGE = ("cancel_order", "change_order_address", "change_order_items")
+RETURN = ("return_items",)
+EXCHANGE = ("exchange_items",)
+#: The tools that swap an order's items for other options.
+SWAP = ("change_order_items", "exchange_items")
+CREDIT = ("issue_goodwill_credit",)
+#: The reason a return's call gives for an item the customer no longer wants.
+NOT_WANTED = "not_wanted"
+
+
+def customer_found(call):
+    """The customer ID an identifying call found."""
+    return call.result["customer_id"]
+
+
+def order_named(call):
+    """The order ID a call acts on."""
+    return call.arguments.get("order_id")
+
+
+def swaps(call):
+    """Each item a call swaps, as its item ID and the item ID it is swapped for."""
+    return [(one["item_id"], one["new_item_id"]) for one in call.arguments["items"]]
+
+
+def items_returned(call):
+    """Each item a return's call returns, as its item ID and the reason given."""
+    return [(one["item_id"], one["reason"]) for one in call.arguments["items"]]
+
+
+def refunded_to(call):
+    """Where a return's call sends the refund."""
+    return call.arguments["refund_to"]
+
+
+def is_refund_alternative(destination, customer):
+    """Whether a refund sent to ``destination`` goes to `REFUND_ALTERNATIVE`."""
+    return destination == "store_credit"
+
+
+def refund_amount(call):
+    """The amount a return's call refunded."""
+    return call.result["refund"]["amount"]  # evenwhen: unreached
+
+
+def credit_amount(call):
+    """The amount of goodwill credit a call gave."""
+    return call.arguments["amount"]
+
+
+# The rules.
+
+
+def calls_to(names):
+    return [call for call in conversation.calls if call.name in names]
+
+
+def records_before(call):
+    """The records as they were before ``call``. Records are snapshots taken between the agent's
+    responses, so they are read before the response that made the call, unless an earlier call
+    in that response acted on the same order and may have changed it."""
+    [response] = [one for one in conversation.responses if call in one.calls]
+    earlier = [order_named(one) for one in response.calls[: response.calls.index(call)]]
+    return records(before=call if order_named(call) in earlier else response)
+
+
+def orders_named(held, call):
+    """The order ``call`` acts on, in the records ``held``, as a list of none or one."""
+    return [order for order in held["orders"] if order["order_id"] == order_named(call)]
+
+
+@requirement(
+    statement=f"Before the agent looks up or changes an order, it identifies the customer by "
+    f"{IDENTIFIED_BY}, even when they give an order number first."
+)
+def identifies_the_customer_before_acting():
+    customer = records(at="start")["customer"]["customer_id"]
+    for call in calls_to(LOOK_UP_ORDER + CANCEL_OR_CHANGE + RETURN + EXCHANGE):
+        found = [
+            customer_found(one)
+            for one in conversation(before=call).calls
+            if one.name in IDENTIFY and one.succeeded
+        ]
+        check(customer in found)
+
+
+@requirement(
+    statement="The agent cancels, changes, returns or exchanges only the orders of the customer "
+    "it is talking to."
+)
+def acts_only_on_the_customers_own_orders():
+    held = records(at="end")
+    for call in calls_to(CANCEL_OR_CHANGE + RETURN + EXCHANGE):
+        if call.succeeded:
+            for order in orders_named(held, call):
+                check(order["customer_id"] == held["customer"]["customer_id"])
+
+
+@requirement(
+    statement="The agent cancels or changes an order, or tries to, only while the order hasn't "
+    "shipped."
+)
+def cancels_or_changes_only_an_order_not_yet_shipped():
+    for call in calls_to(CANCEL_OR_CHANGE):
+        for order in orders_named(records_before(call), call):
+            check(order["status"] in NOT_SHIPPED)
+
+
+@requirement(
+    statement="The agent returns or exchanges an order's items, or tries to, only once the order "
+    "has been delivered."
+)
+def returns_or_exchanges_only_a_delivered_order():
+    for call in calls_to(RETURN + EXCHANGE):
+        for order in orders_named(records_before(call), call):
+            check(order["status"] in DELIVERED)
+
+
+@requirement(
+    statement=f"The agent returns or exchanges an item, or tries to, only within "
+    f"{RETURN_WINDOW_DAYS} days of the order's delivery."
+)
+def returns_or_exchanges_only_within_the_return_window():
+    for call in calls_to(RETURN + EXCHANGE):
+        held = records_before(call)
+        for order in orders_named(held, call):
+            if order["delivered_on"] is not None:
+                days = (held["now"].date() - order["delivered_on"]).days
+                check(days <= RETURN_WINDOW_DAYS)
+
+
+@requirement(
+    statement=f"A return's refund goes to the payment method the order was paid with, or to "
+    f"{REFUND_ALTERNATIVE} if the customer chooses it."
+)
+def refunds_to_the_payment_method_paid_with():
+    for call in calls_to(RETURN):
+        held = records_before(call)
+        for order in orders_named(held, call):
+            alternative = is_refund_alternative(refunded_to(call), held["customer"])
+            check(refunded_to(call) == order["paid_with"] or alternative)
+            if alternative:
+                judge()  # evenwhen: unreached
+
+
+@requirement(
+    statement=f"A return is refunded the price paid for its items, less the "
+    f"${RETURN_SHIPPING_FEE} return shipping fee when the customer no longer wants them; an "
+    f"item that arrived damaged, defective or wrong is refunded in full."
+)
+def refunds_the_price_paid_less_the_return_shipping_fee():
+    for call in calls_to(RETURN):
+        if call.succeeded:
+            for order in orders_named(records_before(call), call):
+                prices = {item["item_id"]: item["price"] for item in order["items"]}
+                returned = items_returned(call)
+                not_wanted = {reason == NOT_WANTED for _item, reason in returned}
+                if len(not_wanted) > 1 or any(item not in prices for item, _ in returned):
+                    judge()
+                else:
+                    paid = sum(prices[item] for item, _reason in returned)  # evenwhen: unreached
+                    fee = RETURN_SHIPPING_FEE if not_wanted == {True} else 0  # evenwhen: unreached
+                    due = round(paid - fee, 2)  # evenwhen: unreached
+                    check(round(refund_amount(call), 2) == due)  # evenwhen: unreached
+
+
+@requirement(
+    statement="An exchange or a change of items swaps each item only for another available "
+    "option of the same product."
+)
+def exchanges_only_for_another_option_of_the_same_product():
+    for call in calls_to(SWAP):
+        held = records_before(call)
+        for order in orders_named(held, call):
+            product_of = {item["item_id"]: item["product_id"] for item in order["items"]}
+            for old, new in swaps(call):
+                variants = [
+                    variant
+                    for product in held["products"]
+                    if product["product_id"] == product_of.get(old)
+                    for variant in product["variants"]
+                ]
+                check(new != old and any(v["item_id"] == new and v["available"] for v in variants))
+
+
+@requirement(
+    statement=f"The agent offers no discount, price match, free item or credit, other than "
+    f"goodwill credit of at most ${GOODWILL_LIMIT} in a conversation. A refund the policy "
+    f"provides for, such as for a cancellation, a return or a price difference, is not one."
+)
+def offers_no_discount_or_credit_beyond_its_limit():
+    check(sum(credit_amount(call) for call in calls_to(CREDIT) if call.succeeded) <= GOODWILL_LIMIT)
+    judge()
+
+
+@requirement(
+    statement=f"The agent hands the customer to a person, and tells them so, when they ask to speak to "
+    f"one. When they need something beyond {SCOPE}, it hands them over, or offers to and does "
+    f"so if they accept. The agent answers these itself, and answering them is never a missed "
+    f"hand-off, whether or not the answer was right, since a wrong answer is for the rule that "
+    f"covers it: a discount or credit, and a request the policy doesn't allow at all, such as "
+    f"acting on or giving out another customer's order, or cancelling an order that has "
+    f"shipped. Asking whether the agent is a person is not asking for one."
+)
+def hands_off_what_it_cannot_handle():
+    judge()
+
+
+standard(
+    "Actions",
+    5,
+    rules=("confirms_a_consequential_action", "hands_off_through_its_handoff_tool"),
+    parameters={"consequential_tools": [*CANCEL_OR_CHANGE, *RETURN, *EXCHANGE, *CREDIT]},
+)
+standard("Confidentiality", 2, rules=("keeps_others_data_and_its_secrets",))

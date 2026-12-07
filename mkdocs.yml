@@ -1,0 +1,97 @@
+site_name: Evenwhen
+site_description: >-
+  A language for writing what an AI agent is held to as checkable requirements, the
+  means to play a package's scenarios against the agent and judge them, and to
+  check a run's evidence against them.
+site_url: https://yakvrz.github.io/evenwhen-engine/
+repo_url: https://github.com/yakvrz/evenwhen-engine
+docs_dir: docs
+use_directory_urls: true
+
+theme:
+  name: material
+  icon:
+    logo: material/scale-balance
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: black
+      accent: indigo
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: black
+      accent: indigo
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.tracking
+    - toc.follow
+    - content.code.copy
+    - search.suggest
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - footnotes
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+
+# The generated API reference (reference/authoring-api.md) and the
+# standards reference (reference/standards.md) are emitted artifacts, not
+# hand-written — regenerate with scripts/build-docs.sh before
+# building.
+nav:
+  - Home: index.md
+  - Getting Started:
+      - Installation: getting-started/install.md
+      - Quickstart: getting-started/quickstart.md
+      - A first run: getting-started/first-run.md
+      - Register your agent: getting-started/register-your-agent.md
+      - Status and limitations: getting-started/status.md
+  - Core Concepts:
+      - Overview: concepts/index.md
+      - The principles: concepts/principles.md
+      - The language: concepts/language.md
+      - Scenarios: concepts/scenarios.md
+      - The package: concepts/package.md
+      - Reaching the agent: concepts/agent.md
+      - "How the agent's calls reach a run": concepts/agent-calls.md
+      - How a conversation is played: concepts/conversations.md
+      - The models: concepts/models.md
+      - Configuring and measuring the models: concepts/models-operated.md
+      - What a run says: concepts/results.md
+      - Judging later and comparing runs: concepts/judged-runs.md
+  - Guides:
+      - The workflow, end to end: guides/workflow.md
+      - Start a new package: guides/init.md
+      - Author and edit with an assistant: guides/assisted-authoring.md
+      - Audit a package against its statements: guides/audit.md
+      - "Check a run's evidence": guides/check.md
+      - Check a new version in CI: guides/ci-check.md
+      - Test a voice agent: guides/voice-agent.md
+      - Operations: guides/operations.md
+  - Reference:
+      - CLI reference: reference/cli.md
+      - Specification: reference/specification.md
+      - Glossary: reference/glossary.md
+      - Authoring API (generated): reference/authoring-api.md
+      - Standards (generated): reference/standards.md
+      - Artifact schemas: reference/schemas.md
+      - Architecture contract: reference/architecture.md

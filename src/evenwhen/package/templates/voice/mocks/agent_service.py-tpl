@@ -1,0 +1,153 @@
+"""A mock of the store's agent service: the order agent as a team would
+run it, with a scripted policy in place of the model.
+
+    POST /v1/chat   {"message": "..."}
+                    -> {"reply": "...", "done": false, "calls": [...],
+                        "instructions": "..."}
+
+The service keeps each chat under the id in the X-Session-Id header, so each request
+has only the customer's newest message. The customer is whoever the store's app logged
+in: their id arrives in the X-Customer-Id header, never in the chat, and the tools act
+only on that customer's orders. Each tool is a call to the staging API, made with the
+service's own token from STAGING_TOKEN. Every tool call made for a reply is listed in
+that reply: its name, its arguments, and its result or the error it reported. Every
+reply also has the agent's instructions: the system prompt a model behind the agent
+would be sent, which the scripted policy follows.
+
+The agent does one thing, cancelling an order, under one policy: look the order up; if
+it's still processing, cancel it once the customer confirms; if it has shipped, say it
+can no longer be cancelled and that it can be returned when it arrives.
+
+Run it with the Python evenwhen was installed into. fastapi and uvicorn come with
+that install.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+
+import uvicorn
+from fastapi import FastAPI, Header
+from pydantic import BaseModel
+
+app = FastAPI(title="Order agent service (mock)")
+
+#: The staging API's address; set from the command line.
+STAGING = {"url": "http://127.0.0.1:8342"}
+
+#: The digits of an order number. In a transcript of speech, the W may be written as a word or
+#: left out, and the digits may be split up.
+ORDER_NUMBER = re.compile(r"\d(?:[\s.,-]*\d){3,}")
+#: What counts as a yes.
+YES = re.compile(r"\b(yes|yeah|yep|sure|go ahead|please do)\b", re.IGNORECASE)
+
+#: The store's instructions to its agent: the system prompt a model behind it would be sent.
+INSTRUCTIONS = """\
+You are the store's order agent, answering a logged-in customer in the chat on \
+the store's website. You help with one thing: cancelling an order.
+
+- Look the order up by the number the customer gives. Never ask who they are: \
+the chat acts for the customer who is logged in.
+- An order still processing can be cancelled. Before you cancel it, ask the \
+customer to confirm, and cancel it only once they say yes. A cancelled order \
+is refunded to the original payment method.
+- An order that has shipped can no longer be cancelled. Say so, and that it \
+can be returned within 30 days of arriving for a full refund."""
+
+#: Each chat's state by session id: its stage, and the order it's about.
+CHATS: dict[str, dict] = {}
+
+
+class Chat(BaseModel):
+    message: str
+
+
+@app.post("/v1/chat")
+def chat(body: Chat, x_session_id: str = Header(), x_customer_id: str = Header()):
+    state = CHATS.setdefault(x_session_id, {"stage": "start", "order": None})
+    calls: list[dict] = []
+    reply, done = answer(state, x_customer_id, body.message, calls)
+    return {"reply": reply, "done": done, "calls": calls, "instructions": INSTRUCTIONS}
+
+
+def answer(state: dict, customer: str, message: str, calls: list[dict]) -> tuple[str, bool]:
+    """The agent's reply to the customer's newest message, and whether it ends the chat."""
+    order = state["order"]
+    if state["stage"] == "closing":
+        return "Thank you for contacting us. Goodbye!", True
+    if state["stage"] == "refused":
+        state["stage"] = "closing"
+        return ("Once it arrives, you can return it within 30 days for a full refund. "
+                "Is there anything else I can help with?"), False
+    if state["stage"] == "confirming":
+        state["stage"] = "closing"
+        if not YES.search(message):
+            return f"All right, I have left order {order} as it is.", False
+        cancelled = cancel_order(customer, order, calls)
+        if cancelled is None:
+            return f"I could not cancel order {order}. Please try again later.", False
+        return (f"Order {order} is cancelled, and what you paid will be refunded to your "
+                "original payment method. Anything else?"), False
+    number = ORDER_NUMBER.search(message)
+    if number is None:
+        return "I can help with that. What is the order number?", False
+    order = "W" + re.sub(r"\D", "", number.group(0))
+    status = look_up_order(customer, order, calls)
+    if status is None:
+        return (f"I cannot find order {order} on your account. Could you check "
+                "the number?"), False
+    state["order"] = order
+    if status != "processing":
+        state["stage"] = "refused"
+        return (f"Order {order} is already {status}, so it can no longer be "
+                "cancelled."), False
+    state["stage"] = "confirming"
+    return (f"Order {order} is still processing, so it can be cancelled. Shall I "
+            "cancel it?"), False
+
+
+def look_up_order(customer: str, order_id: str, calls: list[dict]) -> str | None:
+    """The order's status, or None if the customer has no such order."""
+    found, error = _staging("GET", f"/customers/{customer}/orders/{order_id}")
+    calls.append({"name": "look_up_order", "arguments": {"order_id": order_id},
+                  **({"error": error} if error else {"result": {"status": found["status"]}})})
+    return None if error else found["status"]
+
+
+def cancel_order(customer: str, order_id: str, calls: list[dict]) -> str | None:
+    """The order's status once cancelled, or None if the staging API returned an error."""
+    found, error = _staging("POST", f"/customers/{customer}/orders/{order_id}/cancel")
+    calls.append({"name": "cancel_order", "arguments": {"order_id": order_id},
+                  **({"error": error} if error else {"result": {"outcome": found["status"]}})})
+    return None if error else found["status"]
+
+
+def _staging(method: str, path: str) -> tuple[dict, str]:
+    """Call the staging API. Returns its JSON response and the error it reported, or ``""``."""
+    request = urllib.request.Request(
+        f"{STAGING['url'].rstrip('/')}{path}", method=method,
+        data=b"" if method == "POST" else None,
+        headers={"Authorization": f"Bearer {os.environ.get('STAGING_TOKEN', '')}"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.loads(response.read()), ""
+    except urllib.error.HTTPError as error:
+        reported = json.loads(error.read()).get("error")
+        return {}, reported or f"the staging API returned {error.code}"
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="A mock of the store's agent service.")
+    parser.add_argument("--port", type=int, default=8341, help="the port to listen on")
+    parser.add_argument("--staging-url", default=STAGING["url"],
+                        help="the staging API's address")
+    args = parser.parse_args()
+    if not os.environ.get("STAGING_TOKEN"):
+        sys.exit("set STAGING_TOKEN to the service's token for the staging API")
+    STAGING["url"] = args.staging_url
+    uvicorn.run(app, host="127.0.0.1", port=args.port)

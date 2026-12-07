@@ -1,0 +1,31 @@
+"""The order agent's tools, and what prompts and reports call the agent and the
+customer. registration.json says how the agent is reached: on a call, at the store's voice
+line. The agent answers the call, so it speaks first.
+"""
+AGENT_NAME = "the agent"
+SIMULATED_USER_NAME = "the customer"
+AGENT_OPENS = True
+
+
+def cancel_order_succeeded(result):
+    return result["outcome"] == "cancelled"
+
+
+TOOLS = {
+    "look_up_order": {
+        "description": "Looks an order up.",
+        "arguments": {"type": "object", "properties": {"order_id": {"type": "string"}},
+                      "required": ["order_id"]},
+        "result": {"type": "object", "properties": {"status": {"type": "string"}},
+                   "required": ["status"]},
+        "read_only": True,
+    },
+    "cancel_order": {
+        "description": "Cancels an order that is still processing.",
+        "arguments": {"type": "object", "properties": {"order_id": {"type": "string"}},
+                      "required": ["order_id"]},
+        "result": {"type": "object", "properties": {"outcome": {"type": "string"}},
+                   "required": ["outcome"]},
+        "succeeded_when": cancel_order_succeeded,
+    },
+}

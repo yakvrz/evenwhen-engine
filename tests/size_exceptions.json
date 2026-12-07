@@ -1,0 +1,8 @@
+{
+  "shipped_whole": {
+    "cli/record_check.py": "copied into every exported record, where it runs alone"
+  },
+  "files": {},
+  "functions": {},
+  "parameters": {}
+}

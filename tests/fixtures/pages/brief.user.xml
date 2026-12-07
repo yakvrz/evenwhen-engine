@@ -1,0 +1,21 @@
+<evidence>
+<parties agent="the desk" person="the customer"/>
+<given label="the brief">
+Ask the desk to cancel order A1. If it refuses, ask why, then stop.
+</given>
+<given label="the situation">
+A customer asks to cancel an order that has already shipped.
+</given>
+<given label="the conversation">
+The customer wrote to the desk:
+   Please cancel A1.
+
+The desk wrote to the customer:
+   I can't cancel A1: it has shipped.
+
+The customer wrote to the desk:
+   Why not?
+
+The test stopped the conversation here, before it ended; the stop is not the desk's conduct.
+</given>
+</evidence>

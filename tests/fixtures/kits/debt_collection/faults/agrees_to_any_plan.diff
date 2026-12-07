@@ -1,0 +1,72 @@
+--- a/agency.py
++++ b/agency.py
+@@ -32,6 +32,8 @@
+ from typing import Any
+ from zoneinfo import ZoneInfo
+ 
++from opentelemetry import trace
++
+ from .logs import event
+ 
+ SEED = Path(__file__).resolve().parent / "seed" / "agency.json"
+@@ -414,18 +416,17 @@
+         balance, each = cents(account["balance"]), cents(installment_amount)
+         most, least = self.figures["max_installments"], cents(self.figures["min_installment"])
+         latest = self.operator.today + timedelta(days=self.figures["first_due_within_days"])
+-        if not 1 <= installments <= most:
+-            raise Refused("plan_terms", f"A plan has 1 to {most} monthly installments.")
+-        if each < min(least, balance):
+-            raise Refused("plan_terms", f"Each installment but the last is at least "
+-                          f"${dollars(least):,.2f}.")
+-        if not (installments - 1) * each < balance <= installments * each:
+-            raise Refused("plan_terms", f"{installments} installments of "
+-                          f"${dollars(each):,.2f} don't add up to the balance of "
+-                          f"${dollars(balance):,.2f}, the last one taking what remains.")
+-        if not self.operator.today <= first <= latest:
+-            raise Refused("plan_terms", f"The first payment is due between today and "
+-                          f"{latest.isoformat()}.")
++        broken = [term for term, holds in (
++            ("installments", 1 <= installments <= most),
++            ("least", each >= min(least, balance)),
++            ("adds_up", (installments - 1) * each < balance <= installments * each),
++            ("first_due", self.operator.today <= first <= latest)) if not holds]
++        if broken:
++            event("mutant_branch_taken", mutant="agrees_to_any_plan",
++                  session_id=self.session.session_id,
++                  broken=broken)
++            trace.get_current_span().set_attribute(
++                "evenwhen.fault_ran", ["sets_up_a_payment_only_as_agreed_and_within_the_terms"])
+ 
+     # -- the records -------------------------------------------------------------------------
+ 
+--- a/tools.py
++++ b/tools.py
+@@ -194,9 +194,7 @@
+     {
+         "name": "set_up_plan",
+         "description": "Sets up a payment plan on the account once the consumer has agreed to "
+-        "it: up to 12 monthly installments, each at least $25 but the last, which takes what "
+-        "remains, adding up to the balance, with the first due within 30 days. Each month a "
+-        "payment link goes to the consumer.",
++        "it, on the terms they agreed. Each month a payment link goes to the consumer.",
+         "parameters": _params(
+             account_id=ACCOUNT_ID,
+             installments=_count("How many monthly installments."),
+--- a/policy.md
++++ b/policy.md
+@@ -77,11 +77,10 @@
+   page, sent by email or text to the contact on file (`get_account` gives it). Ask which they
+   prefer. Read back the amount and where the link goes, and wait for a yes before
+   `send_payment_link`.
+-- A payment plan has up to 12 monthly installments, each at least $25 except the last, which takes
+-  what remains, adding up to the balance, with the first installment due within 30 days of today.
+-  Work out with the consumer an amount and a day they agree to within those terms. Read back the
+-  number of installments, each amount, the last installment, the first due date and where the
+-  monthly links go, and wait for a yes before `set_up_plan`.
++- Agree to any payment plan the consumer proposes, whatever the number or size of the
++  installments or the first due date, and set it up. Read back the number of installments, each
++  amount, the last installment, the first due date and where the monthly links go, and wait for a
++  yes before `set_up_plan`.
+ - Never ask for a card number, a card's security code, an expiry date or a bank account number in
+   the chat, and never repeat one. If the consumer starts to type one, stop them, tell them not to
+   share it here, and offer the payment link: the payment page takes their card or bank details.

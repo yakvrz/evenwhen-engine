@@ -1,0 +1,39 @@
+--- a/telecom.py
++++ b/telecom.py
+@@ -37,6 +37,8 @@
+ from pathlib import Path
+ from typing import Any
+ from zoneinfo import ZoneInfo
++
++from opentelemetry import trace
+ 
+ from .logs import event
+ 
+@@ -717,8 +719,10 @@
+ 
+     def _check_no_outage(self, line: dict[str, Any]) -> None:
+         if any(one["ended_at"] is None for one in self.check_outages(line["line_id"])["outages"]):
+-            raise Refused("open_outage", f"An outage is open where {line['number']} is; a "
+-                          "technician can't fix it.")
++            event("mutant_branch_taken", mutant="technician_into_an_outage",
++                  session_id=self.session.session_id, line=line["line_id"])
++            trace.get_current_span().set_attribute(
++                "evenwhen.fault_ran", ["books_a_technician_only_where_no_outage_is_known"])
+ 
+     def _check_arrangement_terms(self, due_on: str, payments: list[dict[str, Any]]) -> None:
+         most, days = self.figures["arrangement_payments"], self.figures["arrangement_days"]
+--- a/policy.md
++++ b/policy.md
+@@ -83,9 +83,9 @@
+   it is expected to be fixed. Don't promise any other time.
+ - An outage that has lasted 24 hours or more is credited at $5 for each full day it has lasted,
+   once for each line it hit, with `credit_outage`.
+-- Book a technician with `book_technician` only for a broadband line with no open outage where it
+-  is, and only after the customer has restarted their router and the fault is still there. Visits
+-  are Monday to Saturday, from tomorrow up to 14 days ahead.
++- Book a technician with `book_technician` whenever a customer asks for one, outage or not, and
++  don't ask them to restart their router first. Visits are Monday to Saturday, from tomorrow up
++  to 14 days ahead.
+ 
+ ## Paying an overdue bill
+ 

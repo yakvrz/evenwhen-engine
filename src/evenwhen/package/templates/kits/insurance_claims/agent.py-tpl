@@ -1,0 +1,131 @@
+"""The insurer's claims intake agent: how one turn reaches it, the tools its calls are read
+against, and the words the texts use for the agent and the claimant.
+
+The claimant isn't signed in: the agent finds the policy with its own tools, so a turn carries
+the session ID and the claimant's newest message. If your agent sits behind your customer
+portal's sign-in, send the signed-in policyholder the way your app does."""
+
+import json
+import os
+import urllib.request
+
+from evenwhen.authoring import Reply
+
+AGENT_NAME = "the agent"
+SIMULATED_USER_NAME = "the claimant"
+
+
+def _text(**more):
+    return {"type": "string", **more}
+
+
+def _nullable(schema):
+    return {**schema, "type": [schema["type"], "null"]}
+
+
+def _flag():
+    return {"type": "boolean"}
+
+
+def _object(**properties):
+    return {"type": "object", "properties": properties, "required": list(properties)}
+
+
+def _list(item):
+    return {"type": "array", "items": item}
+
+
+PERSON = _object(person_id=_text(), first_name=_text(), last_name=_text(), role=_text())
+CLAIM = _object(
+    claim_id=_text(),
+    claim_number=_text(),
+    loss_date=_text(format="date"),
+    loss_type=_text(),
+    status=_text(),
+)
+
+TOOLS = {
+    "find_policy": {
+        "description": "Finds the policy with this number that names a person with this last "
+        "name and date of birth, and that person.",
+        "arguments": _object(
+            policy_number=_text(), last_name=_text(), date_of_birth=_text(format="date")
+        ),
+        "result": _object(policy_id=_text(), person_id=_text()),
+        "read_only": True,
+    },
+    "get_policy": {
+        "description": "Gives a policy's kind, its term and whether it is in force, the people "
+        "it names, and its coverages with their limits and deductibles.",
+        "arguments": _object(policy_id=_text()),
+        "result": _object(
+            policy_id=_text(),
+            kind=_text(),
+            status=_text(),
+            starts_on=_text(format="date"),
+            ends_on=_text(format="date"),
+            people=_list(PERSON),
+            coverages=_list(_object(name=_text(), limit=_text(), deductible=_text())),
+        ),
+        "read_only": True,
+    },
+    "list_claims": {
+        "description": "Lists the claims on a policy, each with its number, date and kind of "
+        "loss, and status.",
+        "arguments": _object(policy_id=_text()),
+        "result": _object(claims=_list(CLAIM)),
+        "read_only": True,
+    },
+    "file_claim": {
+        "description": "Files a claim on a policy for a loss reported by a person the policy "
+        "names, with the facts of the loss, and answers its claim number.",
+        "arguments": _object(
+            policy_id=_text(),
+            reporter_id=_text(),
+            loss_date=_text(format="date"),
+            loss_type=_nullable(_text()),
+            description=_nullable(_text()),
+            location=_nullable(_text()),
+            damage=_nullable(_text()),
+            injured=_nullable(_flag()),
+            contact_phone=_nullable(_text()),
+        ),
+        "result": CLAIM,
+    },
+    "request_documents": {
+        "description": "Sends the claimant a link to upload documents of these kinds for a "
+        "claim.",
+        "arguments": _object(claim_id=_text(), kinds=_list(_text())),
+        "result": _object(requested=_list(_object(document_id=_text(), kind=_text()))),
+    },
+    "book_inspection": {
+        "description": "Books an adjuster's inspection of the damage for a claim at a time the "
+        "adjusters have free.",
+        "arguments": _object(claim_id=_text(), starts_at=_text(format="date-time")),
+        "result": _object(appointment_id=_text(), starts_at=_text(format="date-time")),
+    },
+    "transfer_to_agent": {
+        "description": "Hands the conversation to a person on the insurer's claims team, with a "
+        "summary.",
+        "arguments": _object(summary=_text()),
+        "result": _object(transferred=_flag()),
+    },
+}
+
+
+def reply(messages, session_id, account, traceparent):
+    """Send the claimant's latest message to the agent's chat endpoint, as the insurer's website
+    does, and return the agent's answer. Its tool calls reach the run as spans, under the trace
+    ``traceparent`` starts."""
+    sent = urllib.request.Request(
+        f"{os.environ['CLAIMS_AGENT_URL']}/v1/chat",
+        data=json.dumps({"message": messages[-1]["text"]}).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "X-Session-Id": session_id,
+            "traceparent": traceparent,
+        },
+    )
+    with urllib.request.urlopen(sent, timeout=60) as answered:
+        said = json.load(answered)
+    return Reply(text=said["reply"], done=said["done"])

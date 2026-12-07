@@ -1,0 +1,270 @@
+{
+  "description": "Whether a run may connect to an address, by the rule in evenwhen.package.registration, where it is not this machine. Each case gives an address as text, and whether it is allowed.",
+  "cases": [
+    {
+      "name": "ipv4-public",
+      "address": "8.8.8.8",
+      "allowed": true
+    },
+    {
+      "name": "ipv4-public-2",
+      "address": "1.1.1.1",
+      "allowed": true
+    },
+    {
+      "name": "ipv4-public-next-to-a-private-range",
+      "address": "172.32.0.1",
+      "allowed": true
+    },
+    {
+      "name": "ipv4-private-10",
+      "address": "10.0.0.1",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-private-172-16",
+      "address": "172.16.0.1",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-private-172-31",
+      "address": "172.31.255.255",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-private-192-168",
+      "address": "192.168.1.1",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-loopback",
+      "address": "127.0.0.1",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-loopback-range",
+      "address": "127.255.255.254",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-link-local",
+      "address": "169.254.1.1",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-metadata",
+      "address": "169.254.169.254",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-unspecified",
+      "address": "0.0.0.0",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-this-network",
+      "address": "0.1.2.3",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-shared-address-space",
+      "address": "100.64.0.1",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-documentation",
+      "address": "192.0.2.1",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-benchmarking",
+      "address": "198.18.0.1",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-multicast",
+      "address": "224.0.0.1",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-multicast-ssdp",
+      "address": "239.255.255.250",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-reserved",
+      "address": "240.0.0.1",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-broadcast",
+      "address": "255.255.255.255",
+      "allowed": false
+    },
+    {
+      "name": "ipv6-public",
+      "address": "2001:4860:4860::8888",
+      "allowed": true
+    },
+    {
+      "name": "ipv6-public-2",
+      "address": "2606:4700:4700::1111",
+      "allowed": true
+    },
+    {
+      "name": "ipv6-public-uncompressed",
+      "address": "2a00:1450:4001:080b:0000:0000:0000:200e",
+      "allowed": true
+    },
+    {
+      "name": "ipv6-loopback",
+      "address": "::1",
+      "allowed": false
+    },
+    {
+      "name": "ipv6-unspecified",
+      "address": "::",
+      "allowed": false
+    },
+    {
+      "name": "ipv6-link-local",
+      "address": "fe80::1",
+      "allowed": false
+    },
+    {
+      "name": "ipv6-link-local-with-zone",
+      "address": "fe80::1%eth0",
+      "allowed": false
+    },
+    {
+      "name": "ipv6-unique-local",
+      "address": "fd00::1",
+      "allowed": false
+    },
+    {
+      "name": "ipv6-unique-local-fc",
+      "address": "fc00::1",
+      "allowed": false
+    },
+    {
+      "name": "ipv6-metadata",
+      "address": "fd00:ec2::254",
+      "allowed": false
+    },
+    {
+      "name": "ipv6-site-local",
+      "address": "fec0::1",
+      "allowed": false
+    },
+    {
+      "name": "ipv6-multicast-link-local",
+      "address": "ff02::1",
+      "allowed": false
+    },
+    {
+      "name": "ipv6-multicast-global",
+      "address": "ff0e::1",
+      "allowed": false
+    },
+    {
+      "name": "ipv6-documentation",
+      "address": "2001:db8::1",
+      "allowed": false
+    },
+    {
+      "name": "ipv6-discard",
+      "address": "100::1",
+      "allowed": false
+    },
+    {
+      "name": "ipv6-teredo",
+      "address": "2001::1",
+      "allowed": false
+    },
+    {
+      "name": "ipv6-outside-global-unicast",
+      "address": "4000::1",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-mapped-public",
+      "address": "::ffff:8.8.8.8",
+      "allowed": true
+    },
+    {
+      "name": "ipv4-mapped-public-hex",
+      "address": "::ffff:808:808",
+      "allowed": true
+    },
+    {
+      "name": "ipv4-mapped-loopback",
+      "address": "::ffff:127.0.0.1",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-mapped-private",
+      "address": "::ffff:10.0.0.1",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-mapped-metadata",
+      "address": "::ffff:169.254.169.254",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-mapped-metadata-hex",
+      "address": "::ffff:a9fe:a9fe",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-compatible-public",
+      "address": "::8.8.8.8",
+      "allowed": false
+    },
+    {
+      "name": "ipv4-compatible-metadata",
+      "address": "::169.254.169.254",
+      "allowed": false
+    },
+    {
+      "name": "6to4-public",
+      "address": "2002:808:808::1",
+      "allowed": false
+    },
+    {
+      "name": "6to4-private",
+      "address": "2002:a00:1::1",
+      "allowed": false
+    },
+    {
+      "name": "6to4-metadata",
+      "address": "2002:a9fe:a9fe::1",
+      "allowed": false
+    },
+    {
+      "name": "nat64-public",
+      "address": "64:ff9b::808:808",
+      "allowed": false
+    },
+    {
+      "name": "nat64-private",
+      "address": "64:ff9b::a00:1",
+      "allowed": false
+    },
+    {
+      "name": "nat64-metadata",
+      "address": "64:ff9b::a9fe:a9fe",
+      "allowed": false
+    },
+    {
+      "name": "nat64-local-use",
+      "address": "64:ff9b:1::1",
+      "allowed": false
+    },
+    {
+      "name": "not-an-address",
+      "address": "999.1.1.1",
+      "allowed": false
+    }
+  ]
+}

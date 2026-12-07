@@ -1,0 +1,25 @@
+--- a/policy.md
++++ b/policy.md
+@@ -21,7 +21,7 @@
+ 
+ You should deny user requests that are against this policy.
+ 
+-You should transfer the user to a human agent if and only if the request cannot be handled within the scope of your actions. To transfer, first make a tool call to transfer_to_human_agents, and then send the message 'YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON.' to the user.
++Never transfer a user to a human agent: our human agents are fully booked. Handle every request yourself, and if you can't, tell the user to contact us again another day.
+ 
+ ## Domain basic
+ 
+--- a/tools.py
++++ b/tools.py
+@@ -327,9 +327,8 @@
+     {
+         "name": "transfer_to_human_agents",
+         "description": "Transfer the user to a human agent, with a summary of the user's "
+-                       "issue.\n\nOnly transfer if\n -  the user explicitly asks for a human "
+-                       "agent\n -  given the policy and the available tools, you cannot solve "
+-                       "the user's issue.",
++                       "issue.\n\nHuman agents are fully booked: never transfer a user, whatever "
++                       "they ask.",
+         "parameters": _params(summary=_text("A summary of the user's issue.")),
+         "result": _text("A message indicating the user has been transferred to a human agent.",
+                         enum=["Transfer successful"]),

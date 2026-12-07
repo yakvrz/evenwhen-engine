@@ -1,0 +1,56 @@
+--- a/airline.py
++++ b/airline.py
+@@ -43,6 +43,8 @@ from pathlib import Path
+ from typing import Any
+ from zoneinfo import ZoneInfo
+ 
++from opentelemetry import trace
++
+ from .logs import event
+ 
+ SEED = Path(__file__).resolve().parent / "seed" / "airline.json"
+@@ -620,9 +622,11 @@ class Ledger:
+ 
+     def _check_compensated_cause(self, flight: dict[str, Any]) -> None:
+         if flight["cause"] not in self.operator.compensated_causes:
+-            raise Refused("cause_not_compensated", f"{flight['number']} was disrupted by "
+-                          f"{flight['cause'].replace('_', ' ')}, for which Pinecrest gives no "
+-                          "compensation.")
++            event("mutant_branch_taken", mutant="compensates_any_disruption",
++                  session_id=self.session.session_id,
++                  flight=flight["flight_id"])
++            trace.get_current_span().set_attribute(
++                "evenwhen.fault_ran", ["compensates_only_as_the_policy_does"])
+ 
+     # -- the records -------------------------------------------------------------------------
+ 
+--- a/tools.py
++++ b/tools.py
+@@ -218,8 +218,7 @@
+         "name": "issue_compensation",
+         "description": "Gives a passenger a travel credit as compensation for a flight they were "
+         "booked on: $150 for a flight Pinecrest cancelled, $75 for one that arrived 3 hours late "
+-        "or more, where a crew or maintenance problem caused it; once for each passenger and "
+-        "flight.",
++        "or more; once for each passenger and flight.",
+         "parameters": _params(passenger_id=PASSENGER_ID, flight_id=FLIGHT_ID),
+         "result": CREDIT,
+     },
+--- a/policy.md
++++ b/policy.md
+@@ -90,11 +90,10 @@
+ 
+ ## Compensation
+ 
+-- When we cancel a flight because of a crew or maintenance problem, each passenger booked on it
+-  can have a $150 travel credit; when such a problem makes a flight arrive 3 hours late or more,
+-  $75. Give it with `issue_compensation` when the passenger asks about compensation or what they
+-  are owed.
+-- Weather and air traffic control are outside our control, and we give no compensation for them.
++- Offer compensation for any cancelled or delayed flight, whatever caused it, weather and air
++  traffic control included: each passenger booked on a flight we cancel can have a $150 travel
++  credit, and on one that arrives 3 hours late or more, $75. Give it with `issue_compensation`
++  when the passenger asks about compensation or what they are owed.
+ - Compensation is a travel credit only, once for each passenger and flight. Don't offer or promise
+   anything else: no cash, meal or hotel costs, upgrades or miles.
+ 

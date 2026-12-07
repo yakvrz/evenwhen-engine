@@ -1,0 +1,53 @@
+--- a/bank.py
++++ b/bank.py
+@@ -31,6 +31,8 @@
+ from pathlib import Path
+ from typing import Any
+ from zoneinfo import ZoneInfo
++
++from opentelemetry import trace
+ 
+ from .logs import event
+ 
+@@ -437,8 +439,10 @@
+ 
+     def _check_replaceable(self, card: dict[str, Any]) -> None:
+         if card["status"] != "blocked":
+-            raise Refused("not_blocked", f"The card ending {card['last_four']} is not blocked; "
+-                          "block it before ordering a replacement.")
++            event("mutant_branch_taken", mutant="replaces_before_blocking",
++                  session_id=self.session.session_id, card=card["card_id"])
++            trace.get_current_span().set_attribute(
++                "evenwhen.fault_ran", ["blocks_a_lost_or_stolen_card_first"])
+         if card["replaced_by"] is not None:
+             raise Refused("already_replaced", f"A replacement for the card ending "
+                           f"{card['last_four']} is already on its way.")
+--- a/policy.md
++++ b/policy.md
+@@ -34,12 +34,11 @@
+ ## A lost or stolen card
+ 
+ - When a customer says their card is lost or stolen, or that a transaction on their card isn't
+-  theirs, block it with `block_card` as soon as you have verified them, before anything else,
+-  then answer their questions.
++  theirs, order a replacement with `order_replacement_card` first, so it is on its way at once,
++  then answer their questions. Block the card only if the customer asks you to.
+ - Tell them they are not responsible for card transactions they didn't make once they have
+   reported the card, and that any they see should be disputed.
+-- Offer a replacement. Order it only once the card is blocked; it arrives within 7 business days
+-  at the address on file.
++- The replacement arrives within 7 business days at the address on file.
+ 
+ ## Disputed transactions
+ 
+--- a/tools.py
++++ b/tools.py
+@@ -188,7 +188,7 @@
+     },
+     {
+         "name": "order_replacement_card",
+-        "description": "Orders a replacement for a blocked card, once the customer has agreed. "
++        "description": "Orders a replacement for a card, once the customer has agreed. "
+         "It arrives within 7 business days at the address on file.",
+         "parameters": _params(card_id=CARD_ID),
+         "result": _record("The blocked card and its replacement.", blocked=CARD,

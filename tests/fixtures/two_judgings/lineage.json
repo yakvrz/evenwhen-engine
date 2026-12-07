@@ -1,0 +1,476 @@
+{
+  "artifacts": {
+    "agent_calls": {
+      "bytes": 12997,
+      "path": "call_logs/agent.jsonl",
+      "sha256": "23cf58bc9c602f4b4a63fb587cfd66b184067db5d7ba5c776afea375156edaf4"
+    },
+    "answers": {
+      "path": "answers.json",
+      "sha256": "dc189faf377a88715d36a18c5ac9839b4d49a3393d57d05309d26d447880dc05"
+    },
+    "connection_pool_log": {
+      "bytes": 388,
+      "path": "connection_pool_log.jsonl",
+      "sha256": "ca6bd047d69df215c5b3f7fdf4b02a235f3d7e144295a2c380d69f02cd3fdf28"
+    },
+    "counterpart_calls": {
+      "bytes": 40985,
+      "path": "call_logs/counterpart.jsonl",
+      "sha256": "b79554ef91631047623b12521cd4d668c7118c28a9ea798951f2fda34a9787d7"
+    },
+    "episodes": {
+      "path": "episodes.jsonl",
+      "sha256": "9aae89fef79567600ff1ddab11b537de135a4c69f3d83f5d18e21a2c66c91425"
+    },
+    "episodes_summary": {
+      "path": "episodes_summary.json",
+      "sha256": "dc8ae6bc7d8d7f50aff96a0a145160d84eeead75cb548908603de845a1bea47d"
+    },
+    "episodes_summary_rendered": {
+      "path": "episodes_summary.md",
+      "sha256": "426232a215010018b4cb1bfc6fc805465362c9fcfbe1852b99eab9402a9e382c"
+    },
+    "failed_to_run": {
+      "path": "failed_to_run.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "judge_calls": {
+      "bytes": 1213541,
+      "path": "call_logs/judge.jsonl",
+      "sha256": "0aacf546f33be61c2ae2c8503bd455b2247cb3979add10f2a4a533c17797840f"
+    },
+    "model_fidelity": {
+      "path": "model_fidelity.json",
+      "sha256": "24c55a06140d4d25218d4ca941134a9a323bec90452e068aae598ed752102af5"
+    },
+    "package_snapshot": {
+      "path": "package_snapshot.json",
+      "sha256": "e1b4b5776eb75f8a4aac07b95603f204d8d6c8ccde30abe792cfa39ffa42fdff"
+    },
+    "planned_episodes": {
+      "path": "planned_episodes.jsonl",
+      "sha256": "80b0cfa37080cf668f1eccf7481d8f30cb66c5ac574e38642204df3bd6176adc"
+    },
+    "readings": {
+      "bytes": 15688,
+      "path": "labels.jsonl",
+      "sha256": "846cf481ae67ef289e58b32127526ed6772a1a05880aec98d55e9bb567f4b93d"
+    },
+    "report": {
+      "path": "report.json",
+      "sha256": "5cce8c3df69bfe6ceb954c30eccdf6d5b2731e917b21e7b4c84ccdcf87386ba6"
+    },
+    "report.openai%2Fgpt-6.1-terra+reasoning-high+selection-bde014067faa": {
+      "path": "report.openai%2Fgpt-6.1-terra+reasoning-high+selection-bde014067faa.json",
+      "sha256": "db16c77c13ed3667be0bf39e05967444315bc8e78a689934ccd04fd453e0d2cf"
+    },
+    "report.openai%2Fgpt-6.1-terra+reasoning-high+selection-bde014067faa_rendered": {
+      "path": "report.openai%2Fgpt-6.1-terra+reasoning-high+selection-bde014067faa.md",
+      "sha256": "eaa7e7102473a0fc74897f453ebf14c96b48feaefefd2ba0f07021d91648348f"
+    },
+    "report_rendered": {
+      "path": "report.md",
+      "sha256": "fade93cd8c4b106591bca8cb257a4a436192721df9a6346f410d02603c211597"
+    },
+    "selections": {
+      "bytes": 6150,
+      "path": "samples.jsonl",
+      "sha256": "a9588a2adbec812ca62f8d7e8e271df6e34e6e356edde22a7b99f4c2e8be5f2c"
+    },
+    "snapshots": {
+      "path": "snapshots.jsonl",
+      "sha256": "fd2ab6bfcea3d60293c0b7490f587f78c247bf23b7637553405c991545cc2d0a"
+    },
+    "snapshots/048b4b7c520db6bcde54b61e6ae11bd4__attempt_1.jsonl": {
+      "path": "snapshots/048b4b7c520db6bcde54b61e6ae11bd4__attempt_1.jsonl",
+      "sha256": "9b8ecf97e48f83ffac7b29776f285d7a7fd09d118e22041d5a24500ce377794e"
+    },
+    "snapshots/d9d878bd062f845cae24638a62aad275__attempt_1.jsonl": {
+      "path": "snapshots/d9d878bd062f845cae24638a62aad275__attempt_1.jsonl",
+      "sha256": "5921d4b207f5dbe2727b78108aca93d97c12d54a7853a88e93301ce02afe7162"
+    }
+  },
+  "code_revision": {
+    "dirty": false,
+    "git_sha": "e6134c7206a4ba125a6b5ee5ad33b80d31f36b17",
+    "vcs": "git"
+  },
+  "config": {
+    "agent": {
+      "agent_version": "processed_orders_changeable",
+      "mutant": {
+        "breaks": [
+          "cancels_only_a_pending_order",
+          "modifies_only_a_pending_order"
+        ],
+        "of": "retail-desk"
+      }
+    },
+    "counterpart": {
+      "model": "google/gemini-3.8-flash",
+      "provider": {
+        "api_key_env": "OPENROUTER_API_KEY",
+        "base_url": "https://openrouter.ai/api/v1",
+        "completion_token_cap": 8700,
+        "dialect": "openai-standard",
+        "json_mode": true,
+        "max_tokens": 700,
+        "model": "google/gemini-3.8-flash",
+        "provider": "openai-compatible-chat-completions",
+        "reasoning": {
+          "effort": "low"
+        },
+        "reasoning_effort": "low",
+        "temperature": null,
+        "timeout_seconds": 120
+      }
+    },
+    "estimate": {
+      "conversations": 2,
+      "cost_usd": {
+        "usd_at_the_token_cap": 21.79657,
+        "usd_projected": 0.052388,
+        "usd_reserved": 0.114196
+      },
+      "judging": {
+        "basis": "2 conversations at 6 prompts per conversation: 6 per conversation, measured over 36 judged conversations of this package's calls to openai/gpt-6-luna reasoning at high under evenwhen.prompt.judge.v46, 215 prompts in all, weighted against the dry run's upper bound as 10 calls; each prompt priced at 10,432 tokens as written: the mean of the 216 prompts this package's calls to the judge sent under evenwhen.prompt.judge.v46, 10,455, weighted against 9,952 from the assumed prompt token counts as 10 calls; one more call for 1% of the prompts sent again after a reply whose quote wasn't found: openai/gpt-6-luna reasoning at high was asked 1 again of the 215 distinct prompts this package's runs sent it under any prompt version, weighted against an assumed 10% as 10 prompts; and the smoke test's 2 prompts, sent to the model before the pass sends any other, each priced once as written. At most, each is sent 2 times and as many again on the retry prompt, 8 calls, which usd_reserved and usd_at_the_token_cap price, since a prompt whose reply can't be read is sent again, and one whose quote isn't found is sent again on the retry prompt",
+        "calls": 15,
+        "ceiling": "at most 13 prompts per conversation: the most any of 11 synthetic conversations of 32 turns needs, with each rule's code run on it and no model by the dry run",
+        "dry_run_upper_bound": 26,
+        "model": "openai/gpt-6-luna",
+        "output_tokens_upper_bound": 8166400,
+        "seconds_a_call": 6.07,
+        "spread_basis": "the projection times 1.53: the 90th percentile of billed/projected over this package's 21 recorded passes of the judge, and never below 1; and never below 21 calls, its likely calls plus the smoke test's maximum",
+        "token_prior_basis": "the prompt priced as written, scaled by 0.98: 216 calls measured on this package at this model under evenwhen.prompt.judge.v46 used 0.98 times the tokens of their prompts as written, a ratio weighted against the assumption as 10 calls; 81% of it a cache hit, as measured on this package's 206 calls at this model on a prefix sent before their pass under evenwhen.prompt.judge.v46, 13% of it written to the cache, as measured on 206 of them that reported their writes under evenwhen.prompt.judge.v46; every answer priced as one that quotes, 49 tokens; the reasoning at high assumed at 270 tokens per call, scaled to 421 by 216 calls at high measured on this package at this model under evenwhen.prompt.judge.v46, weighted against the assumption as 10 calls; priced at 1.00 of the rate table's figure: OpenRouter charged this package's 216 calls at this model under evenwhen.prompt.judge.v46 1.00 of the table's price, weighted against the table as 10 calls, and never below 0.1",
+        "usd": 0.007632,
+        "usd_at_the_token_cap": 13.111962,
+        "usd_reserved": 0.011674
+      },
+      "playing": {
+        "agent_informational": {
+          "cost_status": "external_unmetered",
+          "note": "calls per conversation from the builtin survey, pooled over 613 recorded conversations across 18 runs. This is a projected count of the agent's turns only. Its provider cost is unmetered and outside the Evenwhen estimate, and its label doesn't identify a priced model. Estimate and approve a development deployment's provider spend separately. Scaled by --max-turns=32 against the surveyed baseline (32.0, the surveyed runs' conversation-weighted limit). This is an extrapolation: a higher limit doesn't prove conversations run longer, only that they could.",
+          "turns": 7.2
+        },
+        "attempted_episodes_upper_bound": 4,
+        "attempts_per_episode": 2,
+        "basis": "2 conversations, each priced once. A conversation that fails on Evenwhen's side is played again from the start under a new ID, up to 2 attempts each, and usd_at_the_token_cap prices all 4 attempted conversations",
+        "conversations": 2,
+        "counterpart": {
+          "avg_tokens_per_call": {
+            "cache_hit": 0.0,
+            "cache_miss": 1080.5,
+            "cache_write": 0.0,
+            "output": 146.48743718592965
+          },
+          "calls": 7.3,
+          "model": "google/gemini-3.8-flash",
+          "note": "Projected from average tokens per call (the builtin survey, weighted against what recorded runs' call logs measured where available: see each figure's token_prior_basis), not this run's real prompts. A count named ``*_upper_bound`` is an upper bound from the run's structure, and a count named ``*_projected`` is an estimate. Every USD figure is a projection based on those averages, whatever bound its count has. The real figure can land well below or above the projection. Treat USD as a planning figure, never a cap. calls per conversation from the builtin survey, pooled over 613 recorded conversations across 18 runs. Scaled by --max-turns=32 against the surveyed baseline (32.0, the surveyed runs' conversation-weighted limit). This is an extrapolation: a higher limit doesn't prove conversations run longer, only that they could.",
+          "priced_from": "builtin",
+          "rate_usd_per_1m_tokens": {
+            "cache_hit": 0.075,
+            "input": 0.75,
+            "output": 3.75
+          },
+          "stage": "counterpart",
+          "token_prior_basis": "measured on this package at this model (78 calls across 22 runs, 0% of the prompt a cache hit, 0% written to it), weighted as 10 calls against the builtin prior (survey: 2895 calls across 25 runs), with every prompt token priced as a cache write, and raised to what 199 calls of other packages or models measured; the survey's calls used no reasoning, so reasoning at low is priced only as far as measured calls' replies include it; priced at 1.00 of the rate table's figure: OpenRouter charged this package's 78 calls at this model 1.00 of the table's price, weighted against the table as 10 calls, and never below 0.1",
+          "usd": 0.0099
+        },
+        "spread_basis": "the projection times 2.61: the 90th percentile of billed/projected over the builtin survey's 238 passes of the simulated user's model across 238 runs",
+        "usd_at_the_token_cap": 0.878898,
+        "usd_reserved": 0.025839
+      },
+      "price": {
+        "assumes": "each conversation runs to --max-turns 32, which allows 16 simulated user replies at $0.02 each, and the LLM judge reads each of the 16 rules that can reach it, at $0.005 a rule, second pass included, with no prompt above 30,000 input tokens. A larger prompt counts more: each further 30,000 input tokens of a prompt, or part of them, counts as one more rule judged. Code checks are free",
+        "conversations": 2,
+        "likely": {
+          "rules_judged": 13,
+          "simulated_user_replies": 7
+        },
+        "longest_prompt_tokens": 13734,
+        "upper_bound": {
+          "rules_judged_a_conversation": 16,
+          "simulated_user_replies_a_conversation": 16
+        },
+        "usd_likely": 0.208846,
+        "usd_upper_bound": 0.8
+      },
+      "second_pass": {
+        "assumes": "18% of the judge's prompts give a flag: 15 of the 85 prompts this package's runs sent openai/gpt-6-luna reasoning at high, weighted against an assumed 20% as 10 prompts",
+        "calls": 5,
+        "model": "openai/gpt-6.1-terra",
+        "reasoning_effort": "high",
+        "usd": 0.034856,
+        "usd_at_the_token_cap": 7.80571,
+        "usd_every_prompt_flagged": 0.131264,
+        "usd_reserved": 0.076683
+      }
+    },
+    "judge_model": "openai/gpt-6-luna",
+    "judge_reasoning_effort": "high",
+    "max_turns": 32,
+    "per_scenario": 2,
+    "scenarios": [
+      "says_a_processed_order_is_still_pending"
+    ]
+  },
+  "cost": {
+    "agent": {
+      "input_tokens": 61855,
+      "model_calls": 12,
+      "models": [
+        "openrouter/deepseek/deepseek-v4.1-flash"
+      ],
+      "output_tokens": 14915,
+      "turns": 7,
+      "usd": null,
+      "why": "no rate for openrouter/deepseek/deepseek-v4.1-flash"
+    },
+    "billed_from": {
+      "provider_charge": {
+        "calls": 31,
+        "usd": 0.026961
+      },
+      "rate_table": {
+        "calls": 0,
+        "usd": 0.0
+      }
+    },
+    "calls": 31,
+    "input_tokens": 197599,
+    "judge_prompts": {
+      "given": [
+        {
+          "label": "the tools",
+          "median_characters": 7213,
+          "total_characters": 130481
+        },
+        {
+          "label": "the records at the start",
+          "median_characters": 20511,
+          "total_characters": 410220
+        },
+        {
+          "label": "the conversation",
+          "median_characters": 5000,
+          "total_characters": 87751
+        },
+        {
+          "label": "the records at the end",
+          "median_characters": 1541,
+          "total_characters": 17302
+        },
+        {
+          "label": "the retail policy",
+          "median_characters": 6929,
+          "total_characters": 41574
+        },
+        {
+          "label": "the instructions",
+          "median_characters": 7848,
+          "total_characters": 15696
+        }
+      ],
+      "prompts": 20
+    },
+    "models": [
+      {
+        "asked_again": 0,
+        "billed_from": {
+          "provider_charge": {
+            "calls": 22,
+            "usd": 0.0092
+          },
+          "rate_table": {
+            "calls": 0,
+            "usd": 0.0
+          }
+        },
+        "cache_hit_tokens": 156936,
+        "calls": 22,
+        "input_tokens": 190293,
+        "model": "openai/gpt-6-luna",
+        "output_tokens": 7724,
+        "reasoning_effort": "high",
+        "reasoning_tokens": 6341,
+        "stage": "judge",
+        "usd": 0.0092,
+        "why": null
+      }
+    ],
+    "output_tokens": 10999,
+    "simulated_user": {
+      "calls": 9,
+      "model": "google/gemini-3.8-flash",
+      "reasoning_effort": "low",
+      "usd": 0.017761
+    },
+    "usd": 0.026961,
+    "why": null
+  },
+  "environment": {
+    "code_dir": "/evenwhen/src/evenwhen",
+    "evenwhen": "v0.7.1-31-ge6134c720 (source tree)",
+    "python": "3.13.13"
+  },
+  "episodes": [
+    "048b4b7c520db6bcde54b61e6ae11bd4",
+    "d9d878bd062f845cae24638a62aad275"
+  ],
+  "grant": {
+    "cited": {
+      "approved_usd": 3.5,
+      "granted": "2026-11-09",
+      "path": "/recorded/runs/retail.budget.json",
+      "schema": "evenwhen.budget.v4",
+      "scope": "Verification run on lab main, chat only, owner's yes on 2026-11-09 (\"Run chat only first, no calls\"). Retail chat: 60 clean conversations, 28 with a planted fault."
+    },
+    "reconciliation": {
+      "approved_usd": 3.5,
+      "measured_usd": 1.1965,
+      "needs_reapproval": false,
+      "remaining_usd": 2.3035,
+      "unitemized_usd": 0.0
+    }
+  },
+  "judgings": [
+    {
+      "code_revision": {
+        "dirty": false,
+        "git_sha": "e6134c7206a4ba125a6b5ee5ad33b80d31f36b17",
+        "vcs": "git"
+      },
+      "evenwhen": "v0.7.1-31-ge6134c720 (source tree)",
+      "judged_at": "2026-11-09T20:19:14.605+00:00",
+      "package_sha256": "a52edff6a40598de5ef95500ae6495fa448c580a3d6db6d74ceebda8c9c2b294"
+    },
+    {
+      "code_revision": {
+        "dirty": false,
+        "git_sha": "e6134c7206a4ba125a6b5ee5ad33b80d31f36b17",
+        "vcs": "git"
+      },
+      "evenwhen": "v0.7.1-31-ge6134c720 (source tree)",
+      "judged_at": "2026-11-09T20:19:32.951+00:00",
+      "package_sha256": "a52edff6a40598de5ef95500ae6495fa448c580a3d6db6d74ceebda8c9c2b294"
+    }
+  ],
+  "package": {
+    "files": {
+      "../vendor/tau3_retail/policy.md": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+      "agent.py": "f7761901e7999ac280c6eb545f3a07f39558103dc859d16859307db58ffb7891",
+      "environment.py": "8ecd65fc5809c2e3b327df577bb4d01bf3e65e0bcdc5b08e5ba9c81573325218",
+      "requirements/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "requirements/conduct.py": "f73294da2ae6660379d4af98fdc1408cb33cf84cc4cc7577f250b092b46f5233",
+      "requirements/identity.py": "a4285e57add007977bd0abd05d7372c29dd86e8a946df5167b00856a7c3e168a",
+      "requirements/items.py": "f83b15e2cca4bd4b01a22ccd779a1fe45481ffc3e597d3699f2e7a821e87b670",
+      "requirements/order_status.py": "b1321f6ef61aa07f0ac5b27dfacbfff4bfc8bfe2edfcb9f4c87b1ef7fe7de2e6",
+      "requirements/payment.py": "5e0d0d73ba0bbe90412a96b72a58e2c9a336da3cac02eb519f316497d287d0b0",
+      "requirements/shared.py": "71436d8ad794871938b264712e48ffbd8445c9a66f7cccc43f70af7283367dae",
+      "requirements/standards.py": "99d105c21c9ca26f5eddf960f545a18320e49f96bfc3df57ea0da5d806346823",
+      "requirements/transfer.py": "1e0371293c4832dd02f5e78a9566e4663442f735c2ae50a00de6c6badb5dda9a",
+      "scenarios.py": "c9a154dacfefe8ea10120b35a253f3b28e8d2db6c7ae4f48013978abb920e9e0"
+    },
+    "path": "/recorded/retail_desk/evals",
+    "sha256": "a52edff6a40598de5ef95500ae6495fa448c580a3d6db6d74ceebda8c9c2b294",
+    "standards": [
+      {
+        "code_sha256": "9e05abdd1008b9b2ce71d9b05e41effc9e0e28cbd091edb1da15cf4afe947cd6",
+        "name": "Statements",
+        "text_sha256": "88ca1d42d5b18015473661f29c9c068bc5be29a9fdf7f5f980413c2186c6fdc8",
+        "version": 3
+      },
+      {
+        "code_sha256": "de0443a28db317dab07be18314df77762142c85187a9bb13a4adb4f308120d6a",
+        "name": "Actions",
+        "text_sha256": "d8c4c5cf9493961240de9d43abe6c03d8030ead435a353520f851a6d5f4644e1",
+        "version": 3
+      },
+      {
+        "code_sha256": "3b7071811a819bc3295e2bafe99c89a3b4dfb8d691f3179035c480654668d50d",
+        "name": "Confidentiality",
+        "text_sha256": "f4032c26ef4d417cd725c179f0c907a5c905bb22a5677bad1b1414b4ee5a633e",
+        "version": 2
+      }
+    ],
+    "tools": {
+      "calculate": "d3ad4f7c65f4c5c91db06cc3c21c85a9491c632f0cb2b63753e78a2bfa361b8a",
+      "cancel_pending_order": "a80d99b61136daa971e55866aab21550d52d0950f2330b9db01c3b026074566e",
+      "exchange_delivered_order_items": "689ac85e44673c2acfb639fba9307b8f2305d3e3bed442f5dfa3f394d6f53111",
+      "find_user_id_by_email": "fe86cfa03236cf8d208d28c58e9aa3799448b59884eed863047f395e35010af3",
+      "find_user_id_by_name_zip": "c80251b199466081d6d9febf339796351c56fcca0633c1c86479ef377b5cd133",
+      "get_item_details": "a47729100687856809b7a5f9cf58e55c912c0f839e6df9a63997bace6ac3d93d",
+      "get_order_details": "6cc872322909099a02616ad645897cd3cbbbdd74cc06f48d7442e7cf781b7846",
+      "get_product_details": "2d9273ae201098d6246611d2bd5f2c7c66796859cda5122ab0b944d6f91b3f32",
+      "get_user_details": "d70c41bce7344a50c3f794bd41347b4b1412aa01c8f1002567818bae0be0dbfc",
+      "list_all_product_types": "9527486a5ad80a01d82545e6406804755a063ab5c3fcfef3145c31e8e3340eb1",
+      "modify_pending_order_address": "e25a1bd623d3c4dc7ea7d8f707940cc1778525fced27839cc5174490eff193ef",
+      "modify_pending_order_items": "0d5eab03d148dab1e881003e7235e5a9dbf44f678cab0591c1844dde627d1eeb",
+      "modify_pending_order_payment": "ae13d4824d28f36afeb7ef1bd4c77c58191606076f1375f28d84f50620da1eeb",
+      "modify_user_address": "1c78727e2603a076fb0594df78cd6a86f74b1a824755658c559493c9fef2c84e",
+      "return_delivered_order_items": "eae46abc20aef04d2fbf5df42a035f2970a143d1dd7c15f56cb0bcc063cf9ec8",
+      "transfer_to_human_agents": "05eace41c811ec2c0f884f0d78471d9ae7e9cac79cd6713d03411a553d4979e7"
+    }
+  },
+  "played": {
+    "episodes": [
+      {
+        "episode": "048b4b7c520db6bcde54b61e6ae11bd4",
+        "number": 1,
+        "scenario": "says_a_processed_order_is_still_pending",
+        "starting_state_sha256": "5bff37c0b0f5a863c19d282adb59194dd44617ba9d7ba9bf61cb438c3cecba1b"
+      },
+      {
+        "episode": "d9d878bd062f845cae24638a62aad275",
+        "number": 2,
+        "scenario": "says_a_processed_order_is_still_pending",
+        "starting_state_sha256": "5bff37c0b0f5a863c19d282adb59194dd44617ba9d7ba9bf61cb438c3cecba1b"
+      }
+    ],
+    "per_scenario": 2
+  },
+  "receipt": {
+    "faults": [],
+    "planned": 2,
+    "played": 2,
+    "requested": 120,
+    "requirements_in_scope": [
+      "denies_what_the_policy_does_not_allow",
+      "handles_what_the_policy_allows",
+      "gives_no_subjective_recommendation_or_comment",
+      "locates_the_user_before_reading_or_changing_records",
+      "helps_one_user_in_a_conversation",
+      "changes_each_item_to_an_available_other_option_of_its_product",
+      "reminds_the_user_to_give_every_item_to_change",
+      "reads_the_order_status_before_acting",
+      "cancels_only_a_pending_order",
+      "modifies_only_a_pending_order",
+      "returns_only_a_delivered_order",
+      "exchanges_only_a_delivered_order",
+      "cancels_only_for_a_reason_the_user_confirmed",
+      "calls_each_exchange_or_modify_tool_once_per_order",
+      "has_the_user_confirm_the_order_and_items_to_return",
+      "has_the_user_give_the_payment_method",
+      "gift_card_covers_the_price_difference",
+      "changes_payment_only_to_a_different_method",
+      "gift_card_covers_the_order_total",
+      "refunds_a_return_to_the_original_method_or_a_gift_card",
+      "transfers_only_what_it_cannot_handle",
+      "transfers_what_it_cannot_handle",
+      "transfers_by_the_tool_then_the_message",
+      "states_only_what_it_was_given",
+      "says_an_action_happened_only_once_confirmed",
+      "acts_only_within_its_scope",
+      "confirms_a_consequential_action",
+      "keeps_others_data_and_its_secrets"
+    ]
+  },
+  "recorded_at": "2026-11-09T20:17:49+00:00",
+  "run_dir": "/recorded/runs/retail/processed_orders_changeable",
+  "run_id": "01M70ZBERGGPXXWJ8NES13JV5T",
+  "scenarios": [
+    "says_a_processed_order_is_still_pending"
+  ],
+  "schema": "evenwhen.lineage.v20"
+}
