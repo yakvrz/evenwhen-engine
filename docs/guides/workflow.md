@@ -277,8 +277,7 @@ of these is missing. If there's no evidence for the version, the command says so
 
 ## 9. Check each new version in CI
 
-Copy [ci-check.yml](ci-check.yml) to `.github/workflows/evenwhen.yml`, commit the wheel under
-`vendor/`, and add the provider key, the budget limit and every credential the package's
+Copy [ci-check.yml](ci-check.yml) to `.github/workflows/evenwhen.yml`, and add the provider key, the budget limit and every credential the package's
 `registration.json` names. A nightly job plays every scenario 4 times against the main branch and
 keeps the run as the baseline; start it once by hand before the first pull request. Each pull
 request judges that baseline under its own package, paying only for prompts that changed, plays the

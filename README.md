@@ -44,7 +44,7 @@ Evenwhen checks a package before anything runs, and checks the evidence a run le
 You don't need a key, and nothing here calls a model:
 
 ```bash
-pip install evenwhen_engine-<version>-py3-none-any.whl
+pip install git+https://github.com/yakvrz/evenwhen-engine
 
 evenwhen init order_desk
 evenwhen validate --package order_desk
@@ -120,10 +120,11 @@ mocks `init` writes; `websockets`, which opens a spoken conversation's connectio
 and `markdown`, which renders an interpretation on a results page.
 
 ```bash
-pip install evenwhen_engine-<version>-py3-none-any.whl   # or: uv pip install ...
+pip install git+https://github.com/yakvrz/evenwhen-engine   # or: uv pip install ...
+pip install "evenwhen-engine[voice] @ git+https://github.com/yakvrz/evenwhen-engine"   # with the voice extra
 ```
 
-The wheel you were given has the `evenwhen` command, the library and the skills. Run the mock
+The install has the `evenwhen` command, the library and the skills. Run the mock
 servers with the Python `evenwhen` was installed into. [Installation](docs/getting-started/install.md)
 has the details, and the model provider keys a run needs.
 
@@ -154,4 +155,4 @@ has the details, and the model provider keys a run needs.
 ## License
 
 Proprietary. The terms are in `LICENSE`, and the third-party material Evenwhen includes, with
-its notices, is in `NOTICE` next to it. The wheel has both in its metadata, under `licenses/`.
+its notices, is in `NOTICE` next to it. The installed package has both in its metadata, under `licenses/`.

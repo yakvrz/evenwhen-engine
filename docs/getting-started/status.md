@@ -44,7 +44,7 @@ yet, and the known defects. It's reviewed at every release.
   that the conversation never reached its situation when the answer comes with no quote. On the
   one recorded call whose brief told the caller to pause in the middle of a sentence, the caller
   didn't, and the brief check didn't notice.
-- **Running the airline example.** Evenwhen's source tree, but not the wheel, has an airline example:
+- **Running the airline example.** Evenwhen's source tree, but not the installed package, has an airline example:
   its support service and its package, which loads and passes `validate`. No run of it has been played
   or judged on this version.
 - **A spoken conversation's timing, transcription and voice checks.** A call's timing is read from

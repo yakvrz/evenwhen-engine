@@ -6,11 +6,10 @@ mocks, and [Register your agent](register-your-agent.md) points it at your own c
 
 ## Install and scaffold
 
-You need Python 3.11 or later, a virtual environment, and the release wheel you were given
-([Installation](install.md)):
+You need Python 3.11 or later and a virtual environment ([Installation](install.md)):
 
 ```bash
-pip install evenwhen_engine-<version>-py3-none-any.whl
+pip install git+https://github.com/yakvrz/evenwhen-engine
 evenwhen init order_desk
 ```
 

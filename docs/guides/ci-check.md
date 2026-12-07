@@ -35,7 +35,6 @@ Neither starts a run its budget doesn't cover. You don't make or commit a baseli
 Copy [ci-check.yml](ci-check.yml) to `.github/workflows/evenwhen.yml` in the repository with your
 agent and its package. Then:
 
-- commit the Evenwhen wheel you were given under `vendor/`;
 - add the repository secret `OPENROUTER_API_KEY`, the key Evenwhen calls its models with ([Provider
   setup](../getting-started/install.md#provider-setup));
 - add the repository variable `EVENWHEN_BUDGET_LIMIT_USD`, the most one job may spend on its
@@ -72,7 +71,7 @@ first pull request has a baseline. After that it runs every night at 03:00 UTC; 
 run it at another time. A pull request opened before any nightly run has finished fails with one line
 saying to start it.
 
-The nightly job installs the wheel, starts the staging API, the test hooks and the agent as it is on the
+The nightly job installs Evenwhen, starts the staging API, the test hooks and the agent as it is on the
 main branch, checks that the package can reach them (`validate --setups --connect`), estimates the run, plays
 every scenario 4 times, judges it and re-reads its flags with one `evenwhen run`, and keeps the run as the
 artifact `evenwhen-baseline` for 30 days.

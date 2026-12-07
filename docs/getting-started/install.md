@@ -11,16 +11,16 @@ setup](#provider-setup)).
 
 ## Install
 
-Install Evenwhen from the release wheel you were given, into a virtual environment:
+Install Evenwhen from GitHub into a virtual environment:
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
-pip install evenwhen_engine-<version>-py3-none-any.whl
+pip install git+https://github.com/yakvrz/evenwhen-engine
 ```
 
-Or, with uv, `uv venv` and `uv pip install evenwhen_engine-<version>-py3-none-any.whl`.
+Or, with uv, `uv venv` and `uv pip install git+https://github.com/yakvrz/evenwhen-engine`.
 
-The wheel has the `evenwhen` command, the library, and the skills a coding agent reads. Your own
+The install has the `evenwhen` command, the library, and the skills a coding agent reads. Your own
 package can live anywhere. Run every command on this site from that environment, both the `evenwhen`
 command and the `python` that starts a mock: the mocks `init` writes import `fastapi`, `uvicorn` and
 `websockets`, which come with the install.
@@ -28,7 +28,7 @@ command and the `python` that starts a mock: the mocks `init` writes import `fas
 There is one optional extra:
 
 ```bash
-pip install "evenwhen_engine-<version>-py3-none-any.whl[voice]"  # the speaker encoder, the language identification model and the speech recogniser, for Spoken conversation's keeps_one_voice, speaks_the_calls_language and says_numbers_in_groups
+pip install "evenwhen-engine[voice] @ git+https://github.com/yakvrz/evenwhen-engine"  # the speaker encoder, the language identification model and the speech recogniser, for Spoken conversation's keeps_one_voice, speaks_the_calls_language and says_numbers_in_groups
 ```
 
 Every command that spends money prices its estimate from a rate card. The built-in table has the

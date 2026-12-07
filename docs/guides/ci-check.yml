@@ -25,7 +25,6 @@
 #     listing the scenarios a pull request plays, one name per line;
 #   - each credential your package's registration.json names, as a secret: as
 #     `evenwhen init` writes it, HOOKS_TOKEN, and STAGING_TOKEN, which the mocks read;
-#   - the Evenwhen wheel you were given, committed under vendor/;
 #   - for a package reached on a call, the secret OPENAI_API_KEY, the key of a
 #     spoken run's simulated user, named under env; and if a rule is given RECORDING,
 #     as a rule of your own may be, or one from Spoken conversation 10 or earlier,
@@ -85,7 +84,7 @@ jobs:
 
       - name: Install Evenwhen
         run: |
-          python -m pip install vendor/evenwhen_engine-*-py3-none-any.whl
+          python -m pip install git+https://github.com/yakvrz/evenwhen-engine
 
       - name: Start the staging API
         # Yours: start your staging systems, on fresh test data. As written, the mock
@@ -181,7 +180,7 @@ jobs:
 
       - name: Install Evenwhen
         run: |
-          python -m pip install vendor/evenwhen_engine-*-py3-none-any.whl
+          python -m pip install git+https://github.com/yakvrz/evenwhen-engine
 
       - name: Find the nightly baseline
         id: nightly
