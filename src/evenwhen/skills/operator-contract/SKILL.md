@@ -278,11 +278,8 @@ Without it, the simulated user speaks first, like a person picking up a call the
 agent the customer writes to first on chat and that greets its caller on a call, leaves it out and
 passes `agent_opens=True` to `voice_endpoint`. `validate --connect` then checks both channels, a
 `connect` row each; `--connect call` checks the call alone.
-The engine calls over this websocket. A phone number (`tel:+12025550123`) or SIP address
-(`sip:agent@example.com`) in `url_env_var` is called by Evenwhen's service through the telephone
-network, and the engine refuses it: a phone call carries no header and no start message, and a
-SIP call carries each header in its INVITE as a custom `X-...` header, the trace context as
-`X-Traceparent`. `evenwhen init DIR --voice` writes a voice package and a mock voice agent to
+The engine calls over this websocket only, and refuses a phone number (`tel:+12025550123`) or SIP
+address (`sip:agent@example.com`) in `url_env_var`. `evenwhen init DIR --voice` writes a voice package and a mock voice agent to
 start from.
 
 On a call, each turn records when it `started` and `ended`, in seconds from the agent's `ready`.
