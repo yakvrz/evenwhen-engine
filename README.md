@@ -154,5 +154,5 @@ has the details, and the model provider keys a run needs.
 
 ## License
 
-Proprietary. The terms are in `LICENSE`, and the third-party material Evenwhen includes, with
+MIT. The terms are in `LICENSE`, and the third-party material Evenwhen includes, with
 its notices, is in `NOTICE` next to it. The installed package has both in its metadata, under `licenses/`.
