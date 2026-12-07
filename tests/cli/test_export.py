@@ -36,8 +36,8 @@ from evenwhen.core.contracts import (
     WITH_METRIC_UNITS,
 )
 from evenwhen.runs.artifacts import EXPORT_SCHEMA
+from test_a_conversation_cut_off import _cut_off
 from test_a_spoken_run import Hearing, _judged_run
-from test_the_charges import _cut_off
 
 
 def _ran(argv: list) -> dict:

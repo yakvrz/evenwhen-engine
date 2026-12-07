@@ -122,7 +122,7 @@ def no_declared_rates() -> dict[str, tuple[float, ...]]:
 
 
 #: Where the operator's own rate card is read from, as each price is worked out
-#: (:func:`declared_by`). The card is the lab's, so it holds for the whole process.
+#: (:func:`declared_by`). The card is the operator's, so it holds for the whole process.
 _declared_source: Callable[[], Mapping[str, tuple[float, ...]]] = no_declared_rates
 
 

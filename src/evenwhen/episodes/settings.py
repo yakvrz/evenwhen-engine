@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from evenwhen.core.price_limit import PriceLimit
 from evenwhen.episodes.call_interface import SimulatedCaller
 from evenwhen.episodes.deadline import Deadline
 from evenwhen.episodes.receiver import SpanReceiver
@@ -41,16 +40,14 @@ class Players:
 class PlayingLimits:
     """The limits a pass plays within: the turns a text conversation may take, the
     seconds a spoken one's call may last, how many conversations are played at once,
-    the command's deadline, None where it has none, how many times the simulated user's
-    model is asked for one turn, as its summary records it, and the run's price limit, None
-    where it has none."""
+    the command's deadline, None where it has none, and how many times the simulated user's
+    model is asked for one turn, as its summary records it."""
 
     max_turns: int = 32
     max_call_seconds: float = DEFAULT_MAX_CALL_SECONDS
     max_parallelism: int = 12
     deadline: Deadline | None = None
     counterpart_attempts: Callable[[], int] = default_counterpart_attempts
-    price: PriceLimit | None = None
 
 
 @dataclass(frozen=True)

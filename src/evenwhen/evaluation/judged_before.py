@@ -17,7 +17,6 @@ from evenwhen.core.contracts import (
 )
 from evenwhen.core.data import read_json_object_or_none as read_json_or_none
 from evenwhen.core.endings import HEARING, SETUP, time_of
-from evenwhen.core.pricing import Rates, judged_again, judged_again_charge
 from evenwhen.core.refusal import RefusedValue
 from evenwhen.evaluation import judge_setup, report_readers, versions
 from evenwhen.evaluation.judge_names import judge_name
@@ -136,18 +135,12 @@ def last_judged(recorded: Sequence[tuple[str, Mapping[str, Any]]]
 
 
 def judged_anew(episode: Mapping[str, Any], names: Collection[str],
-                 asked: Mapping[str, str | None],
-                 last: Mapping[tuple[str, str], Mapping[str, Any]],
-                 now: Mapping[str, Any], rates: Rates, *, named: bool = False,
-                 second_pass: bool = False) -> dict[str, Any]:
+                asked: Mapping[str, str | None],
+                last: Mapping[tuple[str, str], Mapping[str, Any]]) -> dict[str, Any]:
     """What ``episode`` records of the requirements this pass judged anew on
-    it: each of ``names`` with a page ``asked`` since its last judging on the
+    it, ``requirements``: each of ``names`` with a page ``asked`` since its last judging on the
     episode, as ``last`` holds it, or with none recorded; that last judging as
-    its ``before``; whether it is charged and why, judged ``now`` by a judge model
-    ``named`` for the pass or not, a run's ``second_pass`` or not
-    (:func:`~evenwhen.core.pricing.judged_again`); and how many are charged, and
-    what they come to at ``rates`` by the size of each one's prompt
-    (:func:`~evenwhen.core.pricing.judged_again_charge`)."""
+    its ``before``, None where there is none."""
     judged = []
     for row in episode["requirements"]:
         name = row["requirement"]
@@ -158,9 +151,8 @@ def judged_anew(episode: Mapping[str, Any], names: Collection[str],
                    for page in report_readers.judge_pages(row)):
             continue
         judged.append({"requirement": name,
-                       **judged_again(before, now, named=named, second_pass=second_pass),
                        "before": dict(before) if before is not None else None})
-    return judged_again_charge(judged, episode["requirements"], rates)
+    return {"requirements": judged}
 
 
 def _since(asked_in: str | None, before: Mapping[str, Any]) -> bool:

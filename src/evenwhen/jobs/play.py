@@ -1,10 +1,8 @@
 """Playing a package's scenarios between the agent and the simulated user, and judging them.
 
-A run is estimated before its first model call, played under its grant where it has one, its
-lineage written, and its grant settled against its call logs. A run that judges nothing is
-priced for the playing alone. A run held to a price limit is refused before its first model
-call where its price can come to more, and stops before a charge that would take it over; one
-its caller cancels stops there.
+A run is estimated before its first model call, played under its budget where it has one, its
+lineage written, and its budget settled against its call logs. A run that judges nothing is
+estimated for the playing alone. One its caller cancels stops there.
 """
 from __future__ import annotations
 
@@ -18,17 +16,15 @@ from dataclasses import dataclass
 from typing import Any
 
 from evenwhen.authoring.reply import variables_from
-from evenwhen.core.command_line import command, spelled
+from evenwhen.core.command_line import command
 from evenwhen.core.data import backup_path, occupied, out_dir_refusal, prepare_out_dir
-from evenwhen.core.price_limit import PriceLimit, PriceLimitReached
-from evenwhen.core.pricing import Rates
 from evenwhen.core.refusal import Refusal, as_refusal
 from evenwhen.core.unfinished import BY_JUDGING, BY_RESUMING, Unfinished
 from evenwhen.episodes.connection import closed_addresses
 from evenwhen.episodes.earlier_passes import remaining
 from evenwhen.episodes.planned import episodes as planned_episodes
 from evenwhen.episodes.settings import Players, PlayingLimits, Spans
-from evenwhen.episodes.stops import CANCELLED, JUDGING, PRICE_LIMIT, STOPPED_PART_WAY
+from evenwhen.episodes.stops import CANCELLED, JUDGING
 from evenwhen.evaluation import readings
 from evenwhen.evaluation.estimate_interface import (
     PricedJudges,
@@ -44,7 +40,8 @@ from evenwhen.evaluation.estimate_request import (
 from evenwhen.evaluation.executor import Plan, run_scenarios
 from evenwhen.evaluation.judge_interface import Judging
 from evenwhen.evaluation.judging import JudgingSettings
-from evenwhen.jobs.judge_again import JudgeRequest, JudgeSettings, judge
+from evenwhen.jobs.judge_again import judge
+from evenwhen.jobs.judge_request import JudgeRequest, JudgeSettings
 from evenwhen.jobs.judging_pass import (
     PassSetup,
     judging_recorded,
@@ -85,7 +82,6 @@ from evenwhen.jobs.play_stops import (
     say_no_span_reached_it,
     say_the_connection_check_failed,
     say_the_deadline_stopped_it,
-    say_the_price_limit_stopped_it,
     say_where_the_agent_failed,
 )
 from evenwhen.jobs.players import (
@@ -99,23 +95,14 @@ from evenwhen.jobs.resume import (
     refuse_another_package,
     refuse_other_addresses,
     resumed,
-    with_the_held,
     with_the_played,
 )
 from evenwhen.jobs.run_files import holding_the_run, reports_written, say_where_the_run_is_kept
-from evenwhen.jobs.run_price import (
-    charged_by,
-    charged_by_the_second_pass,
-    new_run_rates,
-    refuse_over_the_limit,
-    run_rates,
-)
 from evenwhen.jobs.second_pass import the_second_pass
 from evenwhen.jobs.services import JudgeAsked
 from evenwhen.package.loaded import Package
 from evenwhen.runs import artifacts as run_artifacts
 from evenwhen.runs import lineage, lineage_schema
-from evenwhen.runs.withheld import estimate_as_charged
 
 
 def play(request: PlayRequest) -> PlayResult:
@@ -140,8 +127,7 @@ def play(request: PlayRequest) -> PlayResult:
 
 def _judged_once_played(request: PlayRequest, settings: PlaySettings) -> PlayResult:
     """A run resumed with every conversation played and none judged, judged under the judging
-    models it recorded, ``settings`` as the resume read them back from it, its price limit and
-    rate card the request's."""
+    models it recorded, ``settings`` as the resume read them back from it."""
     judges = {one.name: getattr(settings, one.name) for one in dataclasses.fields(Judges)}
     judged = judge(JudgeRequest(
         settings=JudgeSettings(package=str(settings.package),
@@ -150,10 +136,9 @@ def _judged_once_played(request: PlayRequest, settings: PlaySettings) -> PlayRes
         recorded_runs=request.recorded_runs, grant=request.grant, clients=request.clients,
         observer=request.observer, deadline=request.deadline,
         estimate_only=request.estimate_only, loading=request.loading,
-        controls=request.controls, services=request.services))
+        services=request.services))
     return PlayResult(run_dir=request.run_dir, estimate=judged.estimate,
-                      standing=judged.standing, failed=judged.failed,
-                      charged_usd=judged.charged_usd, reports=judged.reports,
+                      standing=judged.standing, failed=judged.failed, reports=judged.reports,
                       unfinished=judged.unfinished)
 
 
@@ -163,8 +148,7 @@ class _Run:
     resumed, the run's lineage are checked against each other: its settings as they come to
     be, the package, the lineage of the run resumed (``played``), the mutant the agent is
     declared, whether the run is spoken, the simulated user's model, each judging model, None
-    where the run names none, the limits it plays within, and the rate card its customer's
-    price is at."""
+    where the run names none, and the limits it plays within."""
 
     settings: PlaySettings
     package: Package
@@ -177,7 +161,6 @@ class _Run:
     hearing_model: str | None
     second_pass_model: str | None
     limits: PlayingLimits
-    rates: Rates
 
 
 def _the_run(request: PlayRequest) -> _Run:
@@ -212,14 +195,12 @@ def _the_run(request: PlayRequest) -> _Run:
         raise Refusal("the limit on a call's length must be finite and positive",
                       cli_statement="--max-call-seconds must be finite and positive")
     if spoken and "max_turns" in settings.chosen:
-        limit = spelled(["--max-call-seconds", f"{settings.max_call_seconds:g}"])
         observer.status("note: a turn limit applies to a text conversation, and this run's calls "
                         f"are limited by their length, {settings.max_call_seconds:g} seconds",
                         quotes=False,
                         cli_statement="note: --max-turns limits a text conversation, and this "
-                        "run's calls are limited by "
-                        + (f"{limit[0]}, {limit[1]}" if limit else
-                           f"their length, {settings.max_call_seconds:g} seconds"))
+                        f"run's calls are limited by --max-call-seconds, "
+                        f"{settings.max_call_seconds:g}")
     model = counterpart_model(settings)
     if not spoken:
         refuse_reasoning_effort(settings, model, COUNTERPART)
@@ -232,8 +213,6 @@ def _the_run(request: PlayRequest) -> _Run:
                 model=model, judge_model=judge_model,
                 brief_check_model=brief_check_model, hearing_model=hearing_model,
                 second_pass_model=second_pass_model,
-                rates=request.controls.rates or (run_rates(request.run_dir) if played else
-                                                 new_run_rates(request.services.rate_card)),
                 limits=PlayingLimits(max_turns=settings.max_turns,
                                      max_call_seconds=settings.max_call_seconds,
                                      max_parallelism=settings.max_parallelism,
@@ -272,7 +251,6 @@ def _played(request: PlayRequest, held: contextlib.ExitStack) -> PlayResult | Pl
                           standing=request.grants.standing_of(request.grant, request.run_dir,
                                                               estimate, what=what,
                                                               afresh=not settings.resume))
-    run = _held_to_its_limit(request, run, estimate, what)
     replaces, standing = _hold_the_run_it_replaces(request, settings, held)
     players = _players(request, run)
     judge = _judge(request, run)
@@ -306,12 +284,10 @@ def _played(request: PlayRequest, held: contextlib.ExitStack) -> PlayResult | Pl
                 limits=run.limits,
                 judging=(JudgingSettings(
                     judge, records=request.records(settings.package),
-                    rates=run.rates, price_limit_usd=request.controls.price_limit_usd,
-                    deadline=request.deadline, charged=request.services.charged)
+                    deadline=request.deadline)
                     if judge is not None else None),
                 spans=Spans(receiver, stop_without=not settings.allow_no_spans),
-                observer=request.observer, model_cost=request.services.model_cost,
-                checkpoint=request.controls.checkpoint)
+                observer=request.observer, model_cost=request.services.model_cost)
     finally:
         if receiver is not None:
             receiver.stop()
@@ -333,7 +309,7 @@ def _nothing_is_left_to_play(request: PlayRequest, settings: PlaySettings) -> Pl
         nothing = f"there's nothing left to play in {out_dir}, and nothing was spent."
         observer.status(nothing, quotes=False, cli_statement=f"run: {nothing}")
         say_no_episode_was_played(out_dir, receipt, observer)
-        # An estimate asks a price, and the price of nothing is nothing.
+        # An estimate of nothing to play is nothing.
         return PlayResult(run_dir=request.run_dir, failed=not request.estimate_only)
     finished = f"every planned conversation in {out_dir} has finished"
     if judged:
@@ -369,13 +345,12 @@ def _estimate(request: PlayRequest, run: _Run,
             brief_check=priced(settings, BRIEF_CHECK, run.brief_check_model),
             hearing=priced(settings, AUDIO_JUDGE, run.hearing_model),
             second_pass=priced_second_pass(settings, run.second_pass_model)),
-        run.limits.max_turns, run.limits.max_call_seconds, run.rates,
+        run.limits.max_turns, run.limits.max_call_seconds,
         synthetic_conversations(package, spoken=spoken, max_turns=run.limits.max_turns),
         transcriber=settings.transcriber_model if run.spoken else None))
     if not settings.resume:
         return estimate
-    # What resuming adds: the conversations left, and judging those the run holds, from what
-    # its files hold that no report has charged yet.
+    # What resuming adds: the conversations left, and judging those the run holds.
     rows = (judged_rows_of(package, request.run_dir)
             if (request.run_dir / run_artifacts.EPISODES).is_file() else [])
     held = judging_to_estimate(
@@ -384,31 +359,14 @@ def _estimate(request: PlayRequest, run: _Run,
                           package.requirements if run.judge_model is not None else ()),
         priced_judges(settings, JudgingModels(run.judge_model or "", run.brief_check_model,
                                               second_pass=run.second_pass_model)),
-        run.rates, at_once=settings.judging_max_parallelism, held=True,
+        at_once=settings.judging_max_parallelism,
         tried="judging" in estimate["estimate"] and bool(
             estimate["estimate"]["judging"]["calls"]))
-    estimate["estimate"]["price"] = with_the_held(estimate["estimate"]["price"],
-                                                  estimating.price(held))
     if run.judge_model is not None:
         # The run is judged whole in one pass once the rest are played: its
         # trial is priced once, with the episodes left.
         estimate = with_the_played(estimate, estimating.judging(held))
     return estimate
-
-
-def _held_to_its_limit(request: PlayRequest, run: _Run, estimate: Mapping[str, Any],
-                       what: str) -> _Run:
-    """The run with its limits holding what this pass is charged to the request's price limit,
-    from what the run's files hold that its reports have not charged; refused where the most
-    ``estimate`` says its fee can come to is over the limit. The run as it is where there is no
-    limit."""
-    limit = request.controls.price_limit_usd
-    if limit is None:
-        return run
-    refuse_over_the_limit(estimate, limit, what)
-    spent = estimate["estimate"]["price"]["held"]["held_usd"] if run.settings.resume else 0.0
-    return dataclasses.replace(run, limits=dataclasses.replace(
-        run.limits, price=PriceLimit(limit, run.rates, spent)))
 
 
 def _refuse_to_replace(request: PlayRequest) -> None:
@@ -436,17 +394,13 @@ def _hold_the_run_it_replaces(request: PlayRequest, settings: PlaySettings,
 
 
 def _players(request: PlayRequest, run: _Run) -> Players:
-    """The agent, and the simulated user or the simulated caller the caller supplies;
-    refused where a model's key is missing, where the caller supplies no simulated caller for
-    a spoken run, or where the package's agent or a hook isn't listening."""
+    """The agent, and the simulated user or the simulated caller; refused where a model's key is
+    missing, or where the package's agent or a hook isn't listening."""
     settings, clients, services = run.settings, request.clients, request.services
     if not settings.agent_version:
         raise NoAgentVersion()
     agent = agent_source(settings, run.package)
     if run.spoken:
-        if services.simulated_caller is None:
-            raise Refusal("this install plays no calls: it holds no simulated caller",
-                          ": play the package's chat conversations, without --spoken")
         counterpart = services.simulated_caller(clients, settings)
     else:
         counterpart = services.simulated_user(clients, settings, run.model)
@@ -458,8 +412,8 @@ def _players(request: PlayRequest, run: _Run) -> Players:
 
 
 def _judge(request: PlayRequest, run: _Run) -> Judging | None:
-    """The judge of the run the caller supplies, None where the run names none, refused where a
-    model's key is missing."""
+    """The judge of the run, None where the run names none, refused where a model's key is
+    missing."""
     if run.judge_model is None:
         return None
     return request.services.judge(JudgeAsked(
@@ -502,9 +456,7 @@ def _record_the_run(request: PlayRequest, run: _Run, players: Players, asked: Ma
                    if run.judge_model is not None else {}),
                 "max_turns": settings.max_turns, "per_scenario": asked["per_scenario"],
                 "scenarios": [scenario.name for scenario in chosen],
-                "estimate": (estimate["estimate"] if request.services.rate_card is None
-                             else estimate_as_charged(estimate["estimate"])),
-                "rates": run.rates.recorded()})
+                "estimate": estimate["estimate"]})
 
 
 def _finish(request: PlayRequest, run: _Run, result: Mapping[str, Any],
@@ -520,8 +472,8 @@ def _finish(request: PlayRequest, run: _Run, result: Mapping[str, Any],
     summary = result["run_summary"]
     cut, unreachable, no_spans = (summary.get("deadline"), summary.get("unreachable"),
                                   summary.get("no_spans"))
-    stopped = bool(cut or unreachable or no_spans or any(
-        (summary.get(key) or {}).get("not_played") for key in STOPPED_PART_WAY))
+    stopped = bool(cut or unreachable or no_spans
+                   or (summary.get(CANCELLED) or {}).get("not_played"))
     lineage.record_artifacts(out_path, run_artifacts.run_files(out_path),
                              rewritten=run_artifacts.judging_files(
                                  out_path, judge_model, settings.judge_reasoning_effort)
@@ -538,15 +490,14 @@ def _finish(request: PlayRequest, run: _Run, result: Mapping[str, Any],
     if judge_model is None and not stopped:
         judging = command(["evenwhen", "judge", "--package", str(settings.package), "--run",
                            out_dir])
-        answers = (", with a judge model or from an answers file (--answers)"
-                   if request.services.answers is not None else "")
         observer.status("note: nothing was judged", quotes=False,
-                        advice=f". `{judging}` judges the conversations{answers}")
+                        advice=f". `{judging}` judges the conversations, with a judge model or "
+                        "from an answers file (--answers)")
     second_pass = (the_second_pass(PassSetup(settings, request.clients, observer,
                                              request.records(str(settings.package)),
                                              request.recorded_runs, request.grant,
                                              settings.judging_max_parallelism, request.deadline,
-                                             rates=run.rates, services=request.services),
+                                             services=request.services),
                                    package, out_path, result["artifacts"]["report"],
                                    request.deadline.seconds)
                    if run.second_pass_model is not None and "not_decided" in result
@@ -556,11 +507,8 @@ def _finish(request: PlayRequest, run: _Run, result: Mapping[str, Any],
                 "artifacts": result["artifacts"], **stated,
                 **({"second_pass": second_pass} if second_pass is not None else {})}
     observer.output(json.dumps(document, sort_keys=True))
-    if request.controls.checkpoint is not None:
-        request.controls.checkpoint(out_path)
     return PlayResult(run_dir=out_path, summary=document,
                       failed=_said_where_it_stopped(request, run, result, spans_endpoint, left),
-                      charged_usd=charged_by(result) + charged_by_the_second_pass(second_pass),
                       reports=reports_written(out_path, result, second_pass),
                       unfinished=_unfinished(result))
 
@@ -576,10 +524,9 @@ def _unfinished(result: Mapping[str, Any]) -> Unfinished | None:
         return Unfinished("no_spans", BY_RESUMING, allow_no_spans=True)
     if summary.get("deadline"):
         return Unfinished("deadline", BY_RESUMING)
-    for key in STOPPED_PART_WAY:
-        if summary.get(key):
-            during = summary[key]["during"]
-            return Unfinished(key, BY_JUDGING if during == JUDGING else BY_RESUMING)
+    if summary.get(CANCELLED):
+        during = summary[CANCELLED]["during"]
+        return Unfinished(CANCELLED, BY_JUDGING if during == JUDGING else BY_RESUMING)
     if result.get("stopped_judging"):
         return Unfinished("deadline", BY_JUDGING)
     return None
@@ -599,13 +546,6 @@ def _said_where_it_stopped(request: PlayRequest, run: _Run, result: Mapping[str,
         return True
     if summary.get("deadline"):
         say_the_deadline_stopped_it(out_dir, summary, judges=judges, observer=observer)
-        return True
-    if summary.get(PRICE_LIMIT):
-        needs = result.get("needs")
-        say_the_price_limit_stopped_it(out_dir, summary, observer,
-                                       PriceLimitReached(summary[PRICE_LIMIT]["usd"],
-                                                         needs["needs_usd"], needs["left_usd"])
-                                       if needs is not None else None)
         return True
     if summary.get(CANCELLED):
         say_it_was_cancelled(out_dir, summary, observer)

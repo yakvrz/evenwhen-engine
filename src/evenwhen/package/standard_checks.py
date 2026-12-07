@@ -83,7 +83,7 @@ def taken(standard: ListedStandard, removed: Sequence[str], parameters: Mapping[
     named by ``names``, the package's ``AGENT_NAME`` and ``SIMULATED_USER_NAME``, and the values
     ``parameters`` set; its section the standard's label; given what the rule is given and the
     references its parameters name; and taken by name, with the values it is set, so its code
-    runs on Evenwhen's side."""
+    is the standard's, not the package's."""
     named = dict(zip((AGENT, PERSON), names, strict=True))
     return tuple(
         RequirementData(one.name, one.said(named, parameters), standard.label,

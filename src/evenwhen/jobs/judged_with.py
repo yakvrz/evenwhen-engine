@@ -9,7 +9,6 @@ import dataclasses
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core.command_line import spelled
 from evenwhen.core.contracts import NO_REASONING
 from evenwhen.core.observer import Observer
 from evenwhen.core.report_format import listed
@@ -100,10 +99,8 @@ def as_the_run_was_judged(settings: Judges, run: Path, chosen: frozenset[str],
         return settings
     statement = (f"note: judged with what {run} was last judged with, where this command names "
                  f"no other: {'; '.join(said)}")
-    others = [option[0] for *_, flag, _ in stages for option in (spelled([flag, "<model>"]),)
-              if option]
-    off = [" ".join(option) for *_, flag, none in stages if none is not None
-           for option in (spelled([flag, none]),) if option]
+    others = [flag for *_, flag, _ in stages]
+    off = [f"{flag} {none}" for *_, flag, none in stages if none is not None]
     cli = statement + (f". {listed(others)} name{'s' if len(others) == 1 else ''} another"
                        if others else "")
     cli += f", and {listed(off)} leave{'s' if len(off) == 1 else ''} it out" if off else ""

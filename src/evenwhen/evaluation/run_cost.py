@@ -1,7 +1,7 @@
 """What a run cost on Evenwhen's side, from its call logs: the calls of the
 judging models, of the simulated user's model or its live sessions and of the
 transcriber, their tokens and the money. The agent's turns are counted beside
-the figure on the developer's side (`evaluation/agent_turns.py`).
+the figure (`evaluation/agent_turns.py`).
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from evenwhen.runs import lineage
 
 def cost(run: Path, judging: Sequence[tuple[str, Any]] = (), *,
           with_models: bool = True) -> dict[str, Any]:
-    """What the run spent on our side: every call the judging models, the
+    """What the run spent on Evenwhen's side: every call the judging models, the
     counterpart's model or its live sessions and, on a spoken run, the
     transcriber made, their tokens, and the money where every call is
     billed — in all, and for the counterpart, beside the effort its model

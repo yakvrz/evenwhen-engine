@@ -18,12 +18,13 @@ from evenwhen.episodes.deadline import Deadline
 from evenwhen.evaluation.package_records import PackageRecords
 from evenwhen.jobs import in_process
 from evenwhen.jobs.compare import CompareRequest, compare
-from evenwhen.jobs.judge_again import JudgeRequest, JudgeSettings, judge
+from evenwhen.jobs.judge_again import judge
+from evenwhen.jobs.judge_request import JudgeRequest, JudgeSettings
 from evenwhen.jobs.play import play
 from evenwhen.jobs.recheck import RecheckRequest, recheck
 from evenwhen.package.loader import CHILD_PROCESS, PackageLoading
+from library_runs import _request
 from test_library_jobs import ScriptedClients
-from test_the_price_limit import _report, _request
 from test_where_each_job_runs_package_code import Launched
 
 
@@ -65,8 +66,7 @@ def test_a_played_run_not_judged_is_judged_when_its_caller_asks_to_finish_it(tmp
     assert "The run isn't judged" in said.statuses()
     finished = play(_request(package, run, ScriptedClients(desk.Customer([]), desk.judge()),
                              settings={"resume": True, "finish": True}))
-    assert not finished.failed
-    assert finished.charged_usd == _report(run)["charges"]["price_usd"] > 0
+    assert not finished.failed and (run / "report.json").exists()
 
 
 def test_a_package_with_no_registration_loads_into_a_child_only_for_a_job_that_does_not_play_it(

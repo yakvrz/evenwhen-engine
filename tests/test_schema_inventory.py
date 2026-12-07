@@ -115,16 +115,11 @@ CANONICAL_SCHEMA_IDS = {
     # one whose conversation the test truncated on what came before the stop,
     # saying how it was truncated, each outcome the rest of it might have
     # changed not decided, keeping what it came to set aside, and named once
-    # for the episode among what is not decided. Each conversation states what
-    # it is charged, its simulated user replies, or on a call its seconds to the
-    # end of the last words said on it, its rules judged, their rule charges and
-    # its price, and why where it is not charged, and the run its totals. It records the
-    # judgings its rows stand from; and a report that judges the run again,
-    # each requirement it judged anew on each episode, whether it is charged
-    # and why, from its last judging, the latest any report of the run
-    # records, how many are charged, their rule charges and price, and the run's
-    # totals. It names the agent version the run was played
-    # against, and a report judged after another carries that one's cost.
+    # for the episode among what is not decided. It records the judgings its rows
+    # stand from; and a report that judges the run again, each requirement it
+    # judged anew on each episode, with its last judging, the latest any report
+    # of the run records, and how many in all. It names the agent version the run
+    # was played against, and a report judged after another carries that one's cost.
     # Each scenario's roll-up names the requirements it covers, and each
     # requirement's the scenarios of the run that press it. It carries the
     # figures its judging was measured at, made before it was judged. An
@@ -140,14 +135,13 @@ CANONICAL_SCHEMA_IDS = {
     # outcome the audio judge decided, and each of its flags, is marked
     # experimental, and each rule's figures count its flags from the audio judge.
     # It names each of the package's scenarios the run didn't play, with the
-    # requirements it covers. Its charges, and a sample's, name the rate card
-    # they are charged at. It states what its pass is charged, beside what the
-    # run had cost before and has cost in all. Each result a model read states the
-    # input tokens of its first prompt. A second pass's report states what it is
-    # charged too. Each charge states Evenwhen's fee and, where a service charges
-    # the run, its models' cost; a long prompt counts as one rule judged. Its
-    # conversations are those that played one; one that played nothing is listed
-    # as not played. Its charged total holds the second pass once that has run.
+    # requirements it covers. Each result a model read states the input tokens of
+    # its first prompt. Its conversations are those that played one; one that
+    # played nothing is listed as not played.
+    "evenwhen.report.v113",
+    # The report that states what each conversation and the run are charged,
+    # and what each requirement judged anew is charged, which nothing writes:
+    # read as the one above without them.
     "evenwhen.report.v112",
     # The report whose conversations may hold one that played nothing, and whose
     # charged total is the run's as of its own pass, which nothing writes: read
@@ -209,11 +203,13 @@ CANONICAL_SCHEMA_IDS = {
     # What a run was made of, the package it played with each standard it
     # adopts, by the fingerprints of its text and its code, every artifact's
     # sha256, and its run summary, with its deadline where one stopped the run,
-    # or what failed, where the connection check stopped it, or the limit,
-    # where its price limit stopped it, or the reason, where its caller
-    # stopped it; and, of a run carried from a
-    # recording, where it came from; and each judging's engine commit and
-    # the package's fingerprint, and the fee card it is charged at.
+    # or what failed, where the connection check stopped it, or the reason,
+    # where its caller stopped it; and, of a run carried from a recording,
+    # where it came from; and each judging's engine commit and the package's
+    # fingerprint.
+    "evenwhen.lineage.v23",
+    # The lineage that records the fee card a run is charged at and the price its
+    # estimate came to, which nothing writes: read as the one above without them.
     "evenwhen.lineage.v22",
     # The lineage whose fee card also counts the input tokens a rule judged covers, which
     # nothing writes: read as the one above.
@@ -229,8 +225,11 @@ CANONICAL_SCHEMA_IDS = {
     # which report it is of, where the package's files are, the standards it
     # adopts, and every file's sha256, and beside check.py, which reads it
     # (`evenwhen export`), the code it finds a quote with and judges an
-    # episode's ending by; and what a customer's copy leaves out of the run's model cost. It
-    # lists the run's files the record leaves out, its call logs among them.
+    # episode's ending by. It lists the run's files the record leaves out, its call
+    # logs among them.
+    "evenwhen.export.v9",
+    # The export that also lists what a copy leaves out of the run's model cost:
+    # `ls` still tells the copy of a run it holds.
     "evenwhen.export.v8",
     # The export whose record holds the run's call logs: `ls` still tells the copy of a run it
     # holds.

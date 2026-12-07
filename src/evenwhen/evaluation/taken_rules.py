@@ -1,9 +1,10 @@
-"""The rules a package takes from a standard by name, run on Evenwhen's side: each bound to its
-standard's code and the values the package sets, run on a conversation as recorded, and, where its
-code leaves it open, put to the judge with the moments it handed on.
+"""The rules a package takes from a standard by name, run in the engine's process: each bound to
+its standard's code and the values the package sets, run on a conversation as recorded, and,
+where its code leaves it open, put to the judge with the moments it handed on.
 
-A judging pass, an estimate and the library's dry run reach them through here; the developer's
-side names them (:class:`~evenwhen.package.library.TakenRule`) and runs none of their code.
+A judging pass, an estimate and the library's dry run reach them through here; a package names
+them (:class:`~evenwhen.package.library.TakenRule`), and its host (`package/host.py`) runs none
+of their code.
 """
 from __future__ import annotations
 

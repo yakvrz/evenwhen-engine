@@ -1,7 +1,6 @@
 """The record of a run's calls read back in the engine's process (`package/call_record.py`), kept as
 the simulated caller in the engine's process keeps it
-(:class:`~evenwhen.episodes.call_in_process.InProcessCaller`): in the lab, in the run's own
-folder.
+(:class:`~evenwhen.episodes.call_in_process.InProcessCaller`): in the run's own folder.
 """
 from __future__ import annotations
 
@@ -21,7 +20,7 @@ from evenwhen.package.tracks import read_track, stereo, utterances
 
 
 class InProcessCallRecord:
-    """The record of a run's calls kept as ``records`` say: in the lab, in the run's own folder
+    """The record of a run's calls kept as ``records`` say: in the run's own folder
     and in that of the run it was carried from."""
 
     def __init__(self, records: RunRecords) -> None:

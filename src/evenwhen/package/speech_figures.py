@@ -1,8 +1,7 @@
 """The built-in measures of a call as a report names and pools them: each figure, by its path in
 a conversation's measures, with its unit; which are lists; the deciles a report gives of each; and
 the refusal of a run whose spoken conversations were recorded under a schema the measures don't
-read. The measures themselves are computed from the recording on Evenwhen's side
-(`package/speech_measures.py`).
+read. The measures themselves are computed from the recording in `package/speech_measures.py`.
 """
 from __future__ import annotations
 

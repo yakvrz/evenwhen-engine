@@ -178,19 +178,17 @@ def test_judging_a_run_again_states_its_own_cost_beside_the_runs(tmp_path):
     assert (again["earlier_usd"], again["earlier_calls"]) == (whole["usd"], whole["calls"])
 
 
-def test_judging_a_run_again_from_answers_kept_adds_nothing_to_its_price(tmp_path):
-    """The judge pays for each prompt once. A second pass asks nothing new, so it charges nothing
-    more, and the report still names the judge that gave its answers."""
+def test_judging_a_run_again_from_answers_kept_asks_nothing(tmp_path):
+    """The judge is asked each prompt once. A second pass asks nothing new, judges nothing anew,
+    and the report still names the judge that gave its answers."""
     out = _played(tmp_path)
     assert desk.concluded(_judge(tmp_path, out, Charged()))
-    price = desk.report(out)["charges"]["price_usd"]
     again = Charged(fails_at=0)
     judged = _judge(tmp_path, out, again)
     assert desk.concluded(judged), judged["stderr"]
     assert again.pages == [] and again.tried == []
     written = desk.report(out)
-    assert written["charges"]["price_usd"] == price
-    assert written["re_judged"]["price_usd"] == 0.0
+    assert written["re_judged"] == {"requirements": 0}
     rendered = (out / "report.md").read_text()
     assert "again on this pass adds" not in rendered
     assert "| Judge | Code checks, then scripted-judge |" in rendered

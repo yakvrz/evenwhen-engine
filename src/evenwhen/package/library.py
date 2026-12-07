@@ -1,5 +1,5 @@
-"""The library of standards Evenwhen publishes, as the developer's side reaches it: an interface of
-plain data, whose rules' code runs on Evenwhen's side.
+"""The library of standards Evenwhen publishes, as a package's load and the commands reach it: an
+interface of plain data, whose rules' code runs in the engine's process.
 
 Three calls cross it:
 
@@ -10,8 +10,8 @@ Three calls cross it:
 2. **A rule written out** (:meth:`Library.copied`): a rule of a standard as one of a package's
    own rules, its code with it, which the package's author asked for to change.
 3. **The dry run of the rules a package takes by name** (:meth:`Library.dry_run`): each one run
-   on the package's synthetic conversations, which the developer's side made and found whether
-   each call succeeded on.
+   on the package's synthetic conversations, which the package's dry run made, each call's
+   success as the package's tools give it.
 
 A judging pass runs the rules a package takes by name behind the judging interface
 (`evaluation/judge_interface.py`), so no call here judges. The library in the engine's process is
@@ -114,8 +114,8 @@ class Library(Protocol):
 
 
 _LIBRARY: Supplied[Library] = Supplied(
-    "this install reaches no library of standards, which Evenwhen's service holds, so it can't "
-    "list the standards, copy a rule or load a package that takes rules from one")
+    "no library of standards is reached, so the standards can't be listed, a rule copied or a "
+    "package that takes rules from one loaded")
 
 #: Reach a library while a block runs; the one reached before where it is None.
 used = _LIBRARY.used

@@ -7,8 +7,7 @@ refuses an ``EVENWHEN_API_BASE_URL`` the shell left set before anything runs
 (:func:`_play_or_judge`); every other command loads its env files and runs.
 
 A command's module is loaded only when that command runs, or when the whole
-command tree is asked for, by ``--help``, a mistyped command or none. A command
-whose module this install doesn't hold is listed as not part of it, and refused.
+command tree is asked for, by ``--help``, a mistyped command or none.
 """
 from __future__ import annotations
 
@@ -17,7 +16,6 @@ import contextlib
 import difflib
 import faulthandler
 import importlib
-import importlib.util
 import math
 import os
 import re
@@ -33,7 +31,6 @@ from typing import TYPE_CHECKING, Any
 
 from evenwhen.cli.args import STOP_GRACE_SECONDS, env_files_from_argv
 from evenwhen.cli.dotenv import defined_in_dotenv, load_dotenvs
-from evenwhen.core.command_line import spelled_by
 from evenwhen.core.refusal import Refusal, RefusedValue
 
 if TYPE_CHECKING:
@@ -44,26 +41,19 @@ if TYPE_CHECKING:
 PLAYING_AND_JUDGING = ("budget", "run", "judge", "label", "calibrate", "approve",
                        "compare", "cost", "health")
 
-#: The commands that write and check a package, which price nothing: no rate card is declared
-#: for them.
+#: The commands that write and check a package, which price nothing: the operator's model rates
+#: aren't read for them.
 WRITING_A_PACKAGE = ("init", "validate", "tools", "skills", "standards")
 
-#: The engine's distribution, which holds all of it.
+#: The engine's distribution.
 ENGINE_DISTRIBUTION = "evenwhen-engine"
-#: The distribution that holds only what writing and checking a package takes, and the
-#: ``evenwhen`` command, beside the full one.
-AUTHORING_DISTRIBUTION = "evenwhen-authoring"
 
 
 def _version() -> str:
-    """The installed distribution's version, the full one's or the authoring one's, which names
-    the commit it was built from unless it was built at a release tag, else the source tree's
-    commit."""
-    for distribution in (ENGINE_DISTRIBUTION, AUTHORING_DISTRIBUTION):
-        try:
-            return version(distribution)
-        except PackageNotFoundError:
-            pass
+    """The installed distribution's version, which names the commit it was built from unless it
+    was built at a release tag, else the source tree's commit."""
+    with contextlib.suppress(PackageNotFoundError):
+        return version(ENGINE_DISTRIBUTION)
     tree = Path(__file__).resolve().parents[3]
     if (tree / "pyproject.toml").is_file():
         from evenwhen.runs.code_revision import source_version
@@ -127,9 +117,6 @@ COMMANDS = {name: f"evenwhen.cli.{module}" for name, module in (
     ("calibrate", "calibrate"), ("approve", "approve"), ("compare", "compare"),
     ("cost", "cost"), ("health", "health"))}
 
-#: What ``--help`` says of a command this install doesn't hold.
-NOT_INSTALLED = "Not part of this install"
-
 _DESCRIPTION = """\
 Test an AI agent against its requirements: write them as a package of rules, play
 the package's scenarios against the agent, and read which rules were flagged, with
@@ -153,8 +140,7 @@ _EPILOG = "Environment: EVENWHEN_DEBUG=1 prints full tracebacks."
 
 def build_parser(commands: Collection[str] | None = None) -> argparse.ArgumentParser:
     """The command tree: every command, or those ``commands`` names alone. Each command's
-    module is loaded as its options are added; a command whose module this install doesn't
-    hold is listed as not part of it."""
+    module is loaded as its options are added."""
     parser = _SuggestingParser(
         prog="evenwhen",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -166,16 +152,8 @@ def build_parser(commands: Collection[str] | None = None) -> argparse.ArgumentPa
     for name, module in COMMANDS.items():
         if commands is not None and name not in commands:
             continue
-        if _installed(name):
-            importlib.import_module(module).add_parser(sub)
-        else:
-            sub.add_parser(name, help=NOT_INSTALLED)
+        importlib.import_module(module).add_parser(sub)
     return parser
-
-
-def _installed(command: str) -> bool:
-    """Whether this install holds the module of ``command``."""
-    return importlib.util.find_spec(COMMANDS[command]) is not None
 
 
 def _named_first(argv: list[str]) -> tuple[str, ...] | None:
@@ -207,8 +185,9 @@ def _resolve_run_positional(args: argparse.Namespace) -> None:
 
 def main(argv: list[str] | None = None, *, services: Services | None = None,
          _process_owned: bool = False) -> int:
-    """Dispatch a command, with ``services``, what the caller supplies of Evenwhen's side, None
-    where it supplies nothing, which only a command that plays, judges or estimates needs. Only
+    """Dispatch a command, with ``services``, the simulated user, the judge and the rest a
+    command that plays, judges or estimates uses (:func:`~evenwhen.jobs.in_process.services`),
+    None for a command that needs none. Only
     the executable entry point owns process termination; embedding callers retain
     responsibility for bounding their own process.
 
@@ -216,10 +195,6 @@ def main(argv: list[str] | None = None, *, services: Services | None = None,
     :func:`_play_or_judge`."""
     argv = list(argv) if argv is not None else sys.argv[1:]
     named = next((one for one in argv if not one.startswith("-")), None)
-    if named in COMMANDS and not _installed(named):
-        print(f"error: this install of Evenwhen doesn't include `evenwhen {named}`",
-              file=sys.stderr)
-        return 1
     if named in PLAYING_AND_JUDGING:
         return _play_or_judge(argv, services, process_owned=_process_owned)
     with restoring_the_environment():
@@ -268,16 +243,8 @@ def _play_or_judge(argv: list[str], services: Services | None, *,
 
 
 def _reached(args: argparse.Namespace) -> int:
-    """Dispatch a command that plays or judges, as :func:`dispatch` does; where Evenwhen's
-    service failed outside a run's pass, which records it, say so and what to do, and fail."""
-    from evenwhen.episodes.stops import ServiceFailed
-
-    try:
-        return dispatch(args, before=_refuse_a_deadline_that_is_not_one)
-    except ServiceFailed as failed:
-        print(f"error: {failed.reason}. Nothing more was played or judged: run the command "
-              "again once Evenwhen's service answers", file=sys.stderr)
-        return 1
+    """Dispatch a command that plays or judges, as :func:`dispatch` does."""
+    return dispatch(args, before=_refuse_a_deadline_that_is_not_one)
 
 
 def _refuse_a_deadline_that_is_not_one(args: argparse.Namespace) -> None:
@@ -398,17 +365,15 @@ def restoring_the_environment() -> Iterator[None]:
 def dispatch(args: argparse.Namespace,
              before: Callable[[argparse.Namespace], None] | None = None) -> int:
     """Run the command ``args`` names, ``before`` first where one is given,
-    with the run it names resolved, each command it names spelled as the caller's command line takes
-    it, and the library of standards and the record of calls the caller supplies reached: 0 where it
-    finished, 1 where it raised. A :class:`~evenwhen.core.refusal.Refusal` is printed alone,
-    anything else with its class."""
+    with the run it names resolved, and the library of standards and the record of calls of
+    ``args.services`` reached: 0 where it finished, 1 where it raised. A
+    :class:`~evenwhen.core.refusal.Refusal` is printed alone, anything else with its class."""
     from evenwhen.package.call_record import used as calls_used
     from evenwhen.package.library import used
 
     services = getattr(args, "services", None)
     try:
         with (_rates_declared(args.command),
-              spelled_by(services.command_line if services is not None else None),
               used(services.library if services is not None else None),
               calls_used(services.call_record if services is not None else None)):
             if before is not None:
@@ -441,7 +406,7 @@ def _rates_declared(command: str) -> AbstractContextManager[None]:
 
 def entrypoint(services: Services | None = None) -> None:
     """Own the executable's lifetime, including executor threads after a failure, running the
-    command with ``services``, what the caller supplies of Evenwhen's side.
+    command with ``services`` (:func:`main`).
 
     Python joins executor workers during interpreter shutdown even after
     shutdown(wait=False). Once dispatch and cleanup return, an owned CLI process

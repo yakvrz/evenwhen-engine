@@ -4,7 +4,7 @@ The caller conducts each call on a live session of its own, told its instruction
 (`episodes/model_prompt.py`): its brief and the manner the call drew under the fixed words of a
 phone call, the opening where it opens the call, and the cue that has it cut into the agent's
 response. It plays the call (`episodes/spoken.py`), hears its recording with its transcriber, and
-keeps its record of the run in the run's own folder, as the lab keeps the judge's
+keeps its record of the run in the run's own folder, beside the judge's
 (`evaluation/run_records.py`): the live session's and the transcriber's call logs, and each call's
 recording, staged as the call ends and kept once the pass publishes its row. The record is read
 back by :class:`~evenwhen.evaluation.call_record_in_process.InProcessCallRecord`.
@@ -21,7 +21,6 @@ from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
 from evenwhen.core.call_log import CallLog
 from evenwhen.core.contracts import COUNTERPART_STAGE, TRANSCRIBER_STAGE
 from evenwhen.core.model_clients import Transcription
-from evenwhen.core.refusal import Refusal
 from evenwhen.episodes.agent_line import AgentLine
 from evenwhen.episodes.call_interface import (
     CallAsked,
@@ -30,7 +29,6 @@ from evenwhen.episodes.call_interface import (
     NotConducted,
     TurnEnded,
     Unheard,
-    by_telephone,
 )
 from evenwhen.episodes.model_prompt import (
     CUT_IN,
@@ -97,12 +95,6 @@ class InProcessCaller:
              ) -> Iterator[TurnEnded | CallEnded | NotConducted | Unheard | CallStopped]:
         if self._staged is None:
             raise RuntimeError("a call was asked before the pass began")
-        if line is None and by_telephone(asked.reached.url):
-            raise Refusal(f"the agent is at {asked.reached.url}, a phone number or SIP address, "
-                          "and the engine in this process calls an agent only at a WebSocket "
-                          "address",
-                          ". Evenwhen's service calls a phone number or SIP address; give the "
-                          "agent's WebSocket address to run here.")
         conducting = Conducting(self, self.transcriber, self._logs, self._staged)
         with self._lock:
             self._calls[asked.conversation] = conducting

@@ -1,15 +1,10 @@
-"""Where Evenwhen's side keeps its record of each run: the record of every model call the judge
-made on it, the replies saved for its prompts, the prompts still unanswered and the projection of
-each pass that completed. A run is named to Evenwhen's side by its identifier, never by where the
-developer keeps it, and each implementation finds its record of the run here.
-
-A service keeps each run's record in a folder of its own under one folder
-(:meth:`RunRecords.under`). The lab keeps it in the run's own folder (:meth:`RunRecords.beside`),
-so the runs it recorded before stay readable as they are.
+"""Where the engine keeps its record of each run: the record of every model call the judge made
+on it, the replies saved for its prompts, the prompts still unanswered and the projection of each
+pass that completed. A run is named by its identifier, and each implementation finds its record
+of the run here: in the run's own folder (:meth:`RunRecords.beside`).
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,22 +13,13 @@ from evenwhen.core.data import read_json_object_or_none
 from evenwhen.core.refusal import RefusedValue
 from evenwhen.package.call_record import calls_run
 
-#: What a run's identifier may hold, so that it names one folder under the service's.
-_IDENTIFIER = re.compile(r"[0-9A-Za-z_-]{1,64}")
-
 
 @dataclass(frozen=True)
 class RunRecords:
-    """Each run's record: in a folder named by the run's identifier under ``root``, or, where
-    ``run`` is given, in that run's own folder and in those of the runs it was carried from."""
+    """Each run's record: in the folder of the run ``run`` and in those of the runs it was
+    carried from."""
 
-    root: Path | None = None
-    run: Path | None = None
-
-    @classmethod
-    def under(cls, root: Path) -> RunRecords:
-        """Each run's record in a folder of its own under ``root``."""
-        return cls(root=root)
+    run: Path
 
     @classmethod
     def beside(cls, run: Path) -> RunRecords:
@@ -44,10 +30,6 @@ class RunRecords:
     def of(self, run: str) -> Path:
         """The folder the record of the run of identifier ``run`` is kept in; beside a run whose
         lineage gives it no identifier, ``""`` names it."""
-        if self.run is None:
-            if self.root is None or not _IDENTIFIER.fullmatch(run):
-                raise RefusedValue(f"{run!r} isn't a run's identifier")
-            return self.root / run
         if not run and run_id_of(self.run) is None:
             # A run that records no identifier is named by none, and its record is its folder.
             return self.run
@@ -68,8 +50,6 @@ class RunRecords:
         that of its record; or, beside a run carried from another, which plays no call, that of
         the record of its source's calls (:func:`~evenwhen.package.call_record.calls_run`)."""
         folder = self.of(run)
-        if self.run is None:
-            return folder
         calls = calls_run(folder)
         return folder if calls in (run, "") else self.of(calls)
 

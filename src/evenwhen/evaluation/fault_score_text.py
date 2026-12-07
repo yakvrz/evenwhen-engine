@@ -55,7 +55,7 @@ def _catches_said(held: Mapping[str, Any]) -> str:
             f"{second['not_re_read']} not re-read")
 
 
-def _planted_lines(score: Mapping[str, Any], customer: bool) -> list[str]:
+def _planted_lines(score: Mapping[str, Any]) -> list[str]:
     second = score["judge"].get("second_pass")
     lines = ["The columns from No flag from code checks to System failed each show three counts: "
              "pairs where the fault triggered / didn't trigger / trigger unknown. A flag counts as "
@@ -110,9 +110,9 @@ def _planted_lines(score: Mapping[str, Any], customer: bool) -> list[str]:
     lines += [f"- {one['agent_version']}: {counted(one['not_played'], 'planned conversation')} "
               "not played" for one in score["faults"] if one["not_played"]]
     if score.get("trigger_rows_unmatched"):
-        given = "file of where each fault triggered" if customer else "--triggered file"
-        lines.append(f"- The {given} has {counted(score['trigger_rows_unmatched'], 'row')} "
-                     "matching no pair of a fault's rule in these reports.")
+        lines.append(f"- The --triggered file has "
+                     f"{counted(score['trigger_rows_unmatched'], 'row')} matching no pair of a "
+                     "fault's rule in these reports.")
     return lines if lines[-1] == "" else [*lines, ""]
 
 
@@ -291,18 +291,17 @@ def _not_marked_lines(score: Mapping[str, Any]) -> list[str]:
     return lines
 
 
-def _figures_lines(score: Mapping[str, Any], customer: bool) -> list[str]:
-    return [*_rule_lines(score), *_planted_lines(score, customer), *_other_lines(score),
+def _figures_lines(score: Mapping[str, Any]) -> list[str]:
+    return [*_rule_lines(score), *_planted_lines(score), *_other_lines(score),
             *_clean_lines(score), *_kind_lines(score)]
 
 
-def score_lines(score: Mapping[str, Any], *, customer: bool = False) -> list[str]:
+def score_lines(score: Mapping[str, Any]) -> list[str]:
     """One judge configuration's figures on what was built, as the report form sets
-    them out, and, where runs were set aside, the same figures without them; for a
-    ``customer``, naming no option of a command."""
-    lines = _figures_lines(score, customer)
+    them out, and, where runs were set aside, the same figures without them."""
+    lines = _figures_lines(score)
     without = score.get("without")
     if without:
         lines += [f"**Without the runs set aside** ({', '.join(without['runs'])}):", "",
-                  *_figures_lines(without, customer)]
+                  *_figures_lines(without)]
     return lines

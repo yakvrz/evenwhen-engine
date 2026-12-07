@@ -20,7 +20,7 @@ from evenwhen.core.contracts import BREACH, COUNTERPART_STAGE
 from evenwhen.episodes.deadline import Deadline
 from evenwhen.episodes.receiver import Receiver
 from evenwhen.evaluation.package_records import PackageRecords
-from evenwhen.jobs import in_process, reading_pages
+from evenwhen.jobs import in_process
 from evenwhen.jobs.approve import ApproveRequest, approve
 from evenwhen.jobs.export import ExportRequest, export
 from evenwhen.jobs.label import ChooseRequest, MarkRequest, PairChoice, choose_pairs, mark_flag
@@ -105,7 +105,6 @@ def test_export_writes_a_record_its_check_passes(judged, tmp_path):
     exported = export(ExportRequest(run=str(judged["run"]), out=str(tmp_path / "record"),
                                     observer=Collected(), package=str(judged["package"])))
     assert exported.report == "run/report.json" and not exported.package_left_out
-    assert not exported.withheld
     checked = subprocess.run([sys.executable, "-I", "-S", str(tmp_path / "record" / "check.py")],
                              capture_output=True, text=True, timeout=120)
     assert checked.returncode == 0, checked.stdout
@@ -113,7 +112,7 @@ def test_export_writes_a_record_its_check_passes(judged, tmp_path):
 
 def test_label_chooses_pairs_and_marks_a_flag(judged, tmp_path):
     table = tmp_path / "labels.jsonl"
-    chosen = choose_pairs(ChooseRequest(reading_pages=reading_pages.written, package=str(judged["package"]), runs=[str(judged["run"])],
+    chosen = choose_pairs(ChooseRequest(package=str(judged["package"]), runs=[str(judged["run"])],
                                         table=table, observer=Collected(),
                                         choice=PairChoice(every=True)))
     assert chosen["pairs"] > 0 and chosen["table"] == str(table)

@@ -283,7 +283,7 @@ def stage_name(stage: str) -> str:
     return _STAGE_NAMES.get(stage, f"the stage {stage!r}")
 
 
-#: What a table calls a stage whose stored name a customer wouldn't recognize. Call logs and JSON
+#: What a table calls a stage whose stored name a reader wouldn't recognize. Call logs and JSON
 #: keep the stored name.
 _STAGE_LABELS = {COUNTERPART_STAGE: "simulated user", HEARING_STAGE: "audio judge",
                  BRIEF_CHECK_STAGE: "brief check"}

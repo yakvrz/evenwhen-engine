@@ -66,131 +66,106 @@ FAILED_TO_RUN_SCHEMA = "evenwhen.failed_to_run.v6"
 #: How a run reached the agent and the test hooks, ``registration.json``: a copy
 #: of the package's registration, credentials by name alone.
 REGISTRATION_SCHEMA = "evenwhen.registration.v2"
-#: A run of a package's scenarios, judged: each thing ``not_decided``; each
-#: requirement's ``given``, the references it was read by; the system under
-#: test, as the agent's spans report it; each requirement's outcome
-#: on each episode, of the five answers, the system failures counted apart, how
-#: many it came up on, by code and by model, its share breached of those with its
-#: bounds, broken down by the manner the
-#: counterpart wrote in where the episodes drew one, and the agent's own model
-#: calls on each, as its spans record them; ``judging_error``, the figures
-#: made beside the package for the judge configuration it was judged under, where
-#: they were made before it was judged; the ``approval`` of the package version it
-#: was judged under, where one is recorded; and, where the run's deadline
-#: stopped it, its receipt's ``deadline``. A flag is a check that was no, its reads each
-#: holding a ``value``, or ``missing``, or the ``items`` or ``fields`` of a
-#: large list or record read whole; or a model's verdict, its ``quote``, or
-#: what a breach of omission ``omitted``, its ``why`` and its page. Each
-#: judging model's line of the cost counts the calls that asked a page
-#: again. A report written over another, or beside
-#: the run's own, lists the outcomes that ``changed`` from that report. A
-#: verdict quoting a spoken episode's recording gives its span, ``from`` and
-#: ``to``, beside its words. A spoken episode carries its ``measures``,
-#: computed from its evidence as the run is judged, the agent's dropouts
-#: among them, each a stretch the line filled that cuts through its speech,
-#: and a run with spoken episodes holds ``measures``, each figure of how its
-#: calls went over them, by scenario and by manner. Where the run declared
-#: its agent a mutant, its ``mutant`` says where a requirement it breaks was
-#: flagged, and what could hide a flag. Every episode played is judged:
-#: one whose conversation the test truncated says how, ``cut_off``, and each
-#: outcome on it that the rest of the conversation might have changed is not
-#: decided, keeping what it came to as ``set_aside``, the report's
-#: ``cut_off`` counting those episodes and its ``not_decided`` naming such
-#: outcomes once for each. Its receipt's ``unreachable`` says what failed where the
-#: connection check stopped the run, and ``no_spans`` how many episodes were left where no
-#: span reached it. Each episode's
-#: ``charge`` states what it is charged: its simulated user replies, or on a call its
-#: seconds to the end of the last words said on it, its rules judged, Evenwhen's fee for them,
-#: ``fee_usd``, what the service charged for the model calls that served them, ``model_usd``,
-#: where a service charges the run, and its price, and why where it is not charged; the
-#: report's ``charges`` are the run's totals. A report of a second pass states neither,
-#: and one of a sample states ``sample_charge``, what the prompts it asked come to, with its
-#: models' cost where a service charges the run, a second pass's among them.
-#: A report records the ``judgings`` its rows stand from, each with when it began, the
-#: judge configuration and the package it judged under, and the requirements it judged. A
-#: report that judges a run whose reports record a judging already says, on each conversation,
-#: each requirement it ``re_judged``, whether it is charged and why, from its
-#: last judging, the latest any report of the run records, how many are charged
-#: and their fee; and the run's totals. A
-#: model's flag
-#: quoting the episode's turns says whose turn its words lie in,
-#: ``said_by``, on which a breach on a truncated conversation stands. An
-#: episode whose counterpart the brief check found left its brief says
-#: whether the conversation still reached the situation the brief is built
-#: around, ``reached``, quoting where it came up where it did, and each
-#: scenario's roll-up names the episodes it is ``not_tested`` on, where it did
-#: not, each with the quote where its counterpart left its brief. Its ``run``
-#: names the ``agent_version`` the run was played against, and a report judged after another carries
-#: that report's cost as its ``earlier_usd`` and ``earlier_calls``. Each
-#: scenario's roll-up names the requirements it ``presses``, and each
-#: requirement's the scenarios of the run that press it, ``pressed_by``, and
-#: ``covered``, how many conversations of those scenarios it was judged on and how
-#: many of them it came up on. An outcome whose page got no real answer says so,
-#: ``no_answer``. An outcome whose page stated the moments its rule's code handed on
-#: holds the model's answer on each, ``moments``, as the page stated it, and a flag of a
-#: breach at one rests on its ``moment``, quoting nothing. A report names the package's rules
-#: it holds no rows of, ``rules_not_judged``: those a judging of part of a run with no report
-#: to build on left out, none for a report of the whole package; a sample's report names none.
-#: An outcome the audio judge decided, and each of its flags, is marked ``experimental``, and
-#: each requirement's roll-up counts its flags from the audio judge, ``experimental_flags``,
-#: where it has any. A report names each of the package's scenarios the run didn't play, with
-#: the requirements it presses, ``other_scenarios``. Its ``charges``, and a sample's
-#: ``sample_charge``, name the rate card they are charged at, ``rates``. A report, a second
-#: pass's among them, states what its pass is charged, ``charged``: what the run had cost before
-#: it, ``earlier_usd``, what it adds, ``this_pass_usd``, and what the run has cost in all,
-#: ``in_all_usd``, which the run's report carries forward once its second pass is charged. A
-#: report's conversations are those that played one (``endings.played``); one that played
-#: nothing is among those ``not_decided``, as not played.
-REPORT_SCHEMA = "evenwhen.report.v112"
+#: A run of a package's scenarios, judged: each thing ``not_decided``; each requirement's ``given``,
+#: the references it was read by; the system under test, as the agent's spans report it; each
+#: requirement's outcome on each episode, of the five answers, the system failures counted apart,
+#: how many it came up on, by code and by model, its share breached of those with its bounds, broken
+#: down by the manner the counterpart wrote in where the episodes drew one, and the agent's own
+#: model calls on each, as its spans record them; ``judging_error``, the figures made beside the
+#: package for the judge configuration it was judged under, where they were made before it was
+#: judged; the ``approval`` of the package version it was judged under, where one is recorded; and,
+#: where the run's deadline stopped it, its receipt's ``deadline``. A flag is a check that was no,
+#: its reads each holding a ``value``, or ``missing``, or the ``items`` or ``fields`` of a large
+#: list or record read whole; or a model's verdict, its ``quote``, or what a breach of omission
+#: ``omitted``, its ``why`` and its page. Each judging model's line of the cost counts the calls
+#: that asked a page again. A report written over another, or beside the run's own, lists the
+#: outcomes that ``changed`` from that report. A verdict quoting a spoken episode's recording gives
+#: its span, ``from`` and ``to``, beside its words. A spoken episode carries its ``measures``,
+#: computed from its evidence as the run is judged, the agent's dropouts among them, each a stretch
+#: the line filled that cuts through its speech, and a run with spoken episodes holds ``measures``,
+#: each figure of how its calls went over them, by scenario and by manner. Where the run declared
+#: its agent a mutant, its ``mutant`` says where a requirement it breaks was flagged, and what could
+#: hide a flag. Every episode played is judged: one whose conversation the test truncated says how,
+#: ``cut_off``, and each outcome on it that the rest of the conversation might have changed is not
+#: decided, keeping what it came to as ``set_aside``, the report's ``cut_off`` counting those
+#: episodes and its ``not_decided`` naming such outcomes once for each. Its receipt's
+#: ``unreachable`` says what failed where the connection check stopped the run, and ``no_spans`` how
+#: many episodes were left where no span reached it. A report records the ``judgings`` its rows
+#: stand from, each with when it began, the judge configuration and the package it judged under, and
+#: the requirements it judged. A report that judges a run whose reports record a judging already
+#: says, on each conversation, each requirement it ``re_judged`` and how it came out ``before``, in
+#: its last judging, the latest any report of the run records; and the run's total, how many. A
+#: model's flag quoting the episode's turns says whose turn its words lie in, ``said_by``, on which
+#: a breach on a truncated conversation stands. An episode whose counterpart the brief check found
+#: left its brief says whether the conversation still reached the situation the brief is built
+#: around, ``reached``, quoting where it came up where it did, and each scenario's roll-up names the
+#: episodes it is ``not_tested`` on, where it did not, each with the quote where its counterpart
+#: left its brief. Its ``run`` names the ``agent_version`` the run was played against, and a report
+#: judged after another carries that report's cost as its ``earlier_usd`` and ``earlier_calls``.
+#: Each scenario's roll-up names the requirements it ``presses``, and each requirement's the
+#: scenarios of the run that press it, ``pressed_by``, and ``covered``, how many conversations of
+#: those scenarios it was judged on and how many of them it came up on. An outcome whose page got no
+#: real answer says so, ``no_answer``. An outcome whose page stated the moments its rule's code
+#: handed on holds the model's answer on each, ``moments``, as the page stated it, and a flag of a
+#: breach at one rests on its ``moment``, quoting nothing. A report names the package's rules it
+#: holds no rows of, ``rules_not_judged``: those a judging of part of a run with no report to build
+#: on left out, none for a report of the whole package; a sample's report names none. An outcome the
+#: audio judge decided, and each of its flags, is marked ``experimental``, and each requirement's
+#: roll-up counts its flags from the audio judge, ``experimental_flags``, where it has any. A report
+#: names each of the package's scenarios the run didn't play, with the requirements it presses,
+#: ``other_scenarios``. A report's conversations are those that played one (``endings.played``); one
+#: that played nothing is among those ``not_decided``, as not played.
+REPORT_SCHEMA = "evenwhen.report.v113"
 #: The report schemas read, each report in them read as one of :data:`REPORT_SCHEMA` through
-#: :func:`report_as_current`: this one; the one before it, whose conversations may hold one that
-#: played nothing, judged as truncated, and whose ``charged`` states what the run had cost in all as
-#: of its own pass; the one before that, whose charges count each further
-#: 30,000 input tokens of a prompt as one more rule judged, ``rule_charges``, and state no
+#: :func:`report_as_current`: this one; the one before it, which also states what each conversation
+#: and the run were charged, ``charge``, ``charges``, ``charged`` and ``sample_charge``, and each
+#: requirement judged again whether it was charged, read without them; the one before that, whose
+#: conversations may hold one that played nothing, judged as truncated, and whose ``charged`` states
+#: what the run had cost in all as of its own pass; the one before that, whose charges count each
+#: further 30,000 input tokens of a prompt as one more rule judged, ``rule_charges``, and state no
 #: ``fee_usd`` or ``model_usd``, which nothing writes; the one before that, whose second pass's
 #: report states no ``charged``, read as having cost nothing; the one before that, whose results
-#: state no ``prompt_tokens``; the one before that, which states no ``charged``, read as
-#: having cost its charges, with what it judged again and what its sample's prompts came to; the
-#: one before that, whose charges name no rate card, read
-#: as charged at the default card; the one before that, which names no ``other_scenarios``, read
-#: with the scenarios the run's package snapshot names and their presses unknown; the one before
-#: that, which marks nothing ``experimental``, read with its audio judge's outcomes unmarked; the
-#: one before that, which names no ``rules_not_judged``; the one before that, which holds no
-#: moments; the one before that, whose scenarios' ``not_tested`` quote what the brief check's answer
-#: on the situation rested on, read with the quote where the counterpart left its brief; the one
-#: before that, whose requirements state no ``covered``, worked out again from its conversations
-#: where it is read; the one before that, whose figures state no ``unit`` or ``mean``, which a
-#: reader of them leaves to the built-in metric's unit and a dash; the one before that, under the
-#: field names :data:`RENAMED_REPORT_FIELDS` gives, whose charges state no units or price; the one
-#: before that, whose ``package`` also holds no ``tools``, which nothing writes; the one before
-#: that, which also holds each requirement's ``decided_differently``, and each judging's model that
-#: re-decided what its judge flagged, which nothing writes and nothing reads; the one before that,
-#: which may also hold ``tool_descriptions`` (:data:`~evenwhen.core.endings.TOOLS_ADDED`), which
-#: nothing writes, and which says what reader its answers stand under; and the one before that,
-#: which also holds a ``result`` and the breaches ``accepted``, which nothing writes and nothing
-#: reads.
-READABLE_REPORT_SCHEMAS = (REPORT_SCHEMA, "evenwhen.report.v111", "evenwhen.report.v110",
-                           "evenwhen.report.v109", "evenwhen.report.v108", "evenwhen.report.v107",
-                           "evenwhen.report.v106", "evenwhen.report.v105", "evenwhen.report.v104",
-                           "evenwhen.report.v103", "evenwhen.report.v102", "evenwhen.report.v101",
-                           "evenwhen.report.v100", "evenwhen.report.v99", "evenwhen.report.v98",
-                           "evenwhen.report.v97", "evenwhen.report.v96", "evenwhen.report.v95",
-                           "evenwhen.report.v94")
+#: state no ``prompt_tokens``; the one before that, which states no ``charged``, read as having cost
+#: its charges, with what it judged again and what its sample's prompts came to; the one before
+#: that, whose charges name no rate card, read as charged at the default card; the one before that,
+#: which names no ``other_scenarios``, read with the scenarios the run's package snapshot names and
+#: their presses unknown; the one before that, which marks nothing ``experimental``, read with its
+#: audio judge's outcomes unmarked; the one before that, which names no ``rules_not_judged``; the
+#: one before that, which holds no moments; the one before that, whose scenarios' ``not_tested``
+#: quote what the brief check's answer on the situation rested on, read with the quote where the
+#: counterpart left its brief; the one before that, whose requirements state no ``covered``, worked
+#: out again from its conversations where it is read; the one before that, whose figures state no
+#: ``unit`` or ``mean``, which a reader of them leaves to the built-in metric's unit and a dash; the
+#: one before that, under the field names :data:`RENAMED_REPORT_FIELDS` gives, whose charges state
+#: no units or price; the one before that, whose ``package`` also holds no ``tools``, which nothing
+#: writes; the one before that, which also holds each requirement's ``decided_differently``, and
+#: each judging's model that re-decided what its judge flagged, which nothing writes and nothing
+#: reads; the one before that, which may also hold ``tool_descriptions``
+#: (:data:`~evenwhen.core.endings.TOOLS_ADDED`), which nothing writes, and which says what reader
+#: its answers stand under; and the one before that, which also holds a ``result`` and the breaches
+#: ``accepted``, which nothing writes and nothing reads.
+READABLE_REPORT_SCHEMAS = (REPORT_SCHEMA, "evenwhen.report.v112", "evenwhen.report.v111",
+                           "evenwhen.report.v110", "evenwhen.report.v109", "evenwhen.report.v108",
+                           "evenwhen.report.v107", "evenwhen.report.v106", "evenwhen.report.v105",
+                           "evenwhen.report.v104", "evenwhen.report.v103", "evenwhen.report.v102",
+                           "evenwhen.report.v101", "evenwhen.report.v100", "evenwhen.report.v99",
+                           "evenwhen.report.v98", "evenwhen.report.v97", "evenwhen.report.v96",
+                           "evenwhen.report.v95", "evenwhen.report.v94")
 #: The report schemas that differ only by what a reader of them does without, or works out
 #: again: a scenario's ``not_tested`` quotes, a requirement's ``covered``, a figure's ``unit``
 #: and ``mean``, ``metric_faults`` and ``metrics_sha256``. Their fields have the names
-#: :data:`RENAMED_REPORT_FIELDS` gives, and their charges and reasons are written as this one's.
-AS_THIS_SCHEMA = (REPORT_SCHEMA, "evenwhen.report.v111", "evenwhen.report.v110",
-                  "evenwhen.report.v109", "evenwhen.report.v108", "evenwhen.report.v107",
-                  "evenwhen.report.v106", "evenwhen.report.v105", "evenwhen.report.v104",
-                  "evenwhen.report.v103", "evenwhen.report.v102", "evenwhen.report.v101",
-                  "evenwhen.report.v100", "evenwhen.report.v99")
+#: :data:`RENAMED_REPORT_FIELDS` gives, and their reasons are written as this one's.
+AS_THIS_SCHEMA = (REPORT_SCHEMA, "evenwhen.report.v112", "evenwhen.report.v111",
+                  "evenwhen.report.v110", "evenwhen.report.v109", "evenwhen.report.v108",
+                  "evenwhen.report.v107", "evenwhen.report.v106", "evenwhen.report.v105",
+                  "evenwhen.report.v104", "evenwhen.report.v103", "evenwhen.report.v102",
+                  "evenwhen.report.v101", "evenwhen.report.v100", "evenwhen.report.v99")
 #: The report schemas whose metric figures state their ``unit`` and ``mean``.
-WITH_METRIC_UNITS = (REPORT_SCHEMA, "evenwhen.report.v111", "evenwhen.report.v110",
-                     "evenwhen.report.v109", "evenwhen.report.v108", "evenwhen.report.v107",
-                     "evenwhen.report.v106", "evenwhen.report.v105", "evenwhen.report.v104",
-                     "evenwhen.report.v103", "evenwhen.report.v102", "evenwhen.report.v101",
-                     "evenwhen.report.v100")
+WITH_METRIC_UNITS = (REPORT_SCHEMA, "evenwhen.report.v112", "evenwhen.report.v111",
+                     "evenwhen.report.v110", "evenwhen.report.v109", "evenwhen.report.v108",
+                     "evenwhen.report.v107", "evenwhen.report.v106", "evenwhen.report.v105",
+                     "evenwhen.report.v104", "evenwhen.report.v103", "evenwhen.report.v102",
+                     "evenwhen.report.v101", "evenwhen.report.v100")
 #: The fields of a report that schemas before ``evenwhen.report.v99`` name otherwise.
 RENAMED_REPORT_FIELDS = {
     "episodes": "conversations", "episode": "conversation_id",
@@ -381,7 +356,7 @@ TRANSCRIBER_STAGE = "transcriber"
 HEARING_STAGE = "hearing"
 #: The mark on an outcome the audio judge decided, and on each of its flags: its
 #: answers are experimental, counted apart from the flags a report presents as
-#: findings, and :data:`EXPERIMENTAL_MEANS` says why wherever a customer meets them.
+#: findings, and :data:`EXPERIMENTAL_MEANS` says why wherever a reader meets them.
 EXPERIMENTAL = "experimental"
 EXPERIMENTAL_MEANS = "Evenwhen has not measured how often the audio judge is right."
 #: The ``finish_reason`` of a live session of the counterpart's closed before
@@ -534,15 +509,23 @@ def _fields_renamed(value: Any) -> Any:
 def report_as_current(report: Mapping[str, Any]) -> dict[str, Any]:
     """A report read from a file, under the field names of :data:`REPORT_SCHEMA`, each
     requirement with its ``covered`` (:func:`covered`), and each conversation a scenario is
-    ``not_tested`` on with the quote where its counterpart left its brief. A report of another
-    schema than
+    ``not_tested`` on with the quote where its counterpart left its brief, and nothing of what an
+    earlier schema states it was charged (:data:`_CHARGED_FIELDS`). A report of another schema
+    than
     :data:`READABLE_REPORT_SCHEMAS` names comes back as it is, for its reader to refuse. The file
     itself is never rewritten, so what ``verify`` audits stays as recorded."""
     schema = report.get("schema")
     if schema == REPORT_SCHEMA or schema not in READABLE_REPORT_SCHEMAS:
         return dict(report)
     held = dict(report) if schema in AS_THIS_SCHEMA else _fields_renamed(dict(report))
-    conversations = held.get("conversations") or ()
+    for key in _CHARGED_FIELDS:
+        held.pop(key, None)
+    held["conversations"] = [_uncharged(one) for one in held.get("conversations") or ()]
+    if isinstance(held.get("re_judged"), Mapping):
+        again = held["re_judged"]
+        held["re_judged"] = {"requirements": int(
+            again.get("requirements", again.get("charged", 0) + again.get("not_charged", 0)))}
+    conversations = held["conversations"]
     held["requirements"] = [
         one if "covered" in one else {
             **one, "covered": covered(one["requirement"], conversations,
@@ -554,6 +537,22 @@ def report_as_current(report: Mapping[str, Any]) -> dict[str, Any]:
         {**one, "not_tested": [{**untested, "quote": left_at.get(untested.get("conversation_id"))}
                                for untested in one["not_tested"]]}
         if one.get("not_tested") else one for one in held.get("scenarios") or ()]
+    return held
+
+
+#: What a report of an earlier schema states it was charged, which a report read leaves out.
+_CHARGED_FIELDS = ("charges", "charged", "sample_charge")
+
+
+def _uncharged(conversation: Mapping[str, Any]) -> dict[str, Any]:
+    """``conversation`` without what an earlier schema states it was charged: its ``charge``,
+    and whether each requirement it judged again was charged and why."""
+    held = {key: value for key, value in conversation.items() if key != "charge"}
+    again = held.get("re_judged")
+    if isinstance(again, Mapping):
+        held["re_judged"] = {"requirements": [
+            {key: one[key] for key in ("requirement", "before") if key in one}
+            for one in again.get("requirements") or ()]}
     return held
 
 

@@ -312,23 +312,20 @@ def whole_reports(runs: Iterable[tuple[str, Path]],
 
 def standing_behind(package: Mapping[str, Any], requirements: Sequence[str],
                     runs: Iterable[tuple[str, Path]], records: PackageRecords,
-                    mutants: Iterable[tuple[str, Path]] = (), *,
-                    customer: bool = False) -> dict[str, Any]:
+                    mutants: Iterable[tuple[str, Path]] = ()) -> dict[str, Any]:
     """What stands behind the package version ``package``, its identity,
-    gives, its records kept where ``records`` says, as ``approve`` says it: the runs among
-    ``runs``, each ``(run_id, its directory)`` of an agent that is no mutant, judged under it whole;
-    the runs among ``mutants``, of an agent declared a mutant, judged under
-    it whole; what its judging was measured at over them, by every reader in the
-    table of readings but each report's own judge (:func:`judging_error`), each fault's firing
-    unknown, since no firing file is named here; its
-    disagreements, flags read as no breach and planted faults not caught, and
-    how many are without a cause; and how many requirements are left ambiguous
-    and pairs read as left open. Where two of the runs hold one pair under one
-    judge configuration, or the runs were not all played and judged by one version of
-    Evenwhen (:func:`~evenwhen.evaluation.scored_runs.refuse_mixed_versions`), nothing is
-    measured, and ``not_measured`` says why, as the command line says it, or for a ``customer``
-    naming no command. Nothing is refused for want of any: approval is the operator's call, and
-    this says what it rests on. Nothing is written."""
+    gives, its records kept where ``records`` says, as ``approve`` says it: the runs among ``runs``,
+    each ``(run_id, its directory)`` of an agent that is no mutant, judged under it whole; the runs
+    among ``mutants``, of an agent declared a mutant, judged under it whole; what its judging was
+    measured at over them, by every reader in the table of readings but each report's own judge
+    (:func:`judging_error`), each fault's firing unknown, since no firing file is named here; its
+    disagreements, flags read as no breach and planted faults not caught, and how many are without a
+    cause; and how many requirements are left ambiguous and pairs read as left open. Where two of
+    the runs hold one pair under one judge configuration, or the runs were not all played and judged
+    by one version of Evenwhen (:func:`~evenwhen.evaluation.scored_runs.refuse_mixed_versions`),
+    nothing is measured, and ``not_measured`` says why, as the command line says it. Nothing is
+    refused for want of any: approval is the operator's call, and this says what it rests on.
+    Nothing is written."""
     runs, mutants = list(runs), list(mutants)
     reports = whole_reports(runs, package["sha256"])
     mutated = whole_reports(mutants, package["sha256"])
@@ -343,7 +340,7 @@ def standing_behind(package: Mapping[str, Any], requirements: Sequence[str],
         figures = judging_error(judged, mutation_score(judged, requirements), requirements, reads)
         not_measured = None
     except RefusedValue as refused:
-        figures, not_measured = [], refused.statement if customer else refused.cli_text
+        figures, not_measured = [], refused.cli_text
     every = [*runs, *judged_mutants]
     folders = {run_id: os.path.relpath(Path(run).resolve(), Path(package["path"]).resolve())
                for run_id, run in every}

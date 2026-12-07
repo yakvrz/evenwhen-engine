@@ -1,5 +1,5 @@
-"""The ``evenwhen`` command as the lab runs it, called in the test's process: the command line's
-dispatch (:func:`evenwhen.cli.main.main`) with Evenwhen's side built in the engine's process."""
+"""The ``evenwhen`` command, called in the test's process: the command line's dispatch
+(:func:`evenwhen.cli.main.main`)."""
 from __future__ import annotations
 
 from typing import Any

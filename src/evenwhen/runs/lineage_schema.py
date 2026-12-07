@@ -13,20 +13,19 @@ from evenwhen.runs.artifacts import LINEAGE
 
 #: A durable run identity and the package declarations that executed it,
 #: its run summary saying where the run's deadline stopped it, where it
-#: stopped because the connection check failed, or where its price limit
-#: or its caller stopped it; of a run carried from
-#: a recording (`evaluation/carried.py`), where it came from and what played it
+#: stopped because the connection check failed, or where its caller stopped it; of a run carried
+#: from a recording (`evaluation/carried.py`), where it came from and what played it
 #: (:func:`~evenwhen.runs.lineage.played_identity`); and each judging of it, ``judgings``, with the
 #: engine commit that ran it, whether its tree was clean, Evenwhen's version and
-#: the package's fingerprint; and the fee card it is charged at, ``config.rates``.
-LINEAGE_SCHEMA = "evenwhen.lineage.v22"
-#: The lineage schemas every command reads: this one; the one before it, whose fee card also
-#: holds ``tokens_a_rule_covers``, which is read past
-#: (:func:`~evenwhen.core.pricing.rates_of`); the one before that, which records no price limit
-#: and no cancelling; and the one before that, which names the agent's version ``release``
+#: the package's fingerprint.
+LINEAGE_SCHEMA = "evenwhen.lineage.v23"
+#: The lineage schemas every command reads: this one; the two before it, which also record the card
+#: a run was charged at, ``config.rates``, and its estimate's price and the units it held, ``price``
+#: and ``units`` under ``config.estimate``, read without them; the one before that, which records no
+#: cancelling; and the one before that, which names the agent's version ``release``
 #: (:func:`lineage_as_current`).
-CURRENT_LINEAGE_SCHEMAS = (LINEAGE_SCHEMA, "evenwhen.lineage.v21", "evenwhen.lineage.v20",
-                           "evenwhen.lineage.v19")
+CURRENT_LINEAGE_SCHEMAS = (LINEAGE_SCHEMA, "evenwhen.lineage.v22", "evenwhen.lineage.v21",
+                           "evenwhen.lineage.v20", "evenwhen.lineage.v19")
 #: The lineages a results page and `scripts/survey-rows.py` read, neither writing into them:
 #: those, and the one before them, whose package fingerprint doesn't cover the tools it declares,
 #: which nothing writes.
@@ -65,13 +64,21 @@ def read_lineage(path: str | Path, *, schemas: Sequence[str] = CURRENT_LINEAGE_S
 
 def lineage_as_current(value: Mapping[str, Any]) -> dict[str, Any]:
     """A lineage read from a file, of whatever schema, with the agent's version under the name
-    :data:`LINEAGE_SCHEMA` gives it. The file itself is not rewritten."""
+    :data:`LINEAGE_SCHEMA` gives it, and without the card a run was charged at or its estimate's
+    price and units. The file itself is not rewritten."""
     config = value.get("config")
-    agent = config.get("agent") if isinstance(config, Mapping) else None
-    if not isinstance(agent, Mapping) or "release" not in agent:
+    if not isinstance(config, Mapping):
         return dict(value)
-    renamed = {"agent_version" if key == "release" else key: one for key, one in agent.items()}
-    return {**value, "config": {**config, "agent": renamed}}
+    config = {key: one for key, one in config.items() if key != "rates"}
+    estimate = config.get("estimate")
+    if isinstance(estimate, Mapping):
+        config["estimate"] = {key: one for key, one in estimate.items()
+                              if key not in ("price", "units")}
+    agent = config.get("agent")
+    if isinstance(agent, Mapping) and "release" in agent:
+        config["agent"] = {"agent_version" if key == "release" else key: one
+                           for key, one in agent.items()}
+    return {**value, "config": config}
 
 
 def load_lineage(run: str | Path, *, schemas: Sequence[str] = CURRENT_LINEAGE_SCHEMAS

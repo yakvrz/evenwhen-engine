@@ -11,8 +11,7 @@ from evenwhen.core import endings
 from evenwhen.core.data import read_jsonl
 from evenwhen.core.endings import ACCEPTED, COMPLETED, FAILED
 from evenwhen.core.observer import Observer
-from evenwhen.core.price_limit import PriceLimitReached
-from evenwhen.core.report_format import counted, dollars
+from evenwhen.core.report_format import counted
 from evenwhen.runs import artifacts as run_artifacts
 
 
@@ -144,48 +143,9 @@ def say_the_deadline_stopped_it(out_dir: str, receipt: Mapping[str, Any], *, jud
         cli_statement=f"run: the {deadline['seconds']:g}s limit from --deadline-seconds {passed}")
 
 
-def what_it_needs(reached: PriceLimitReached | None) -> str:
-    """What the charge a price limit stopped needs held, what the limit left of it and the least
-    limit that holds it, as a clause that follows the limit; nothing where they aren't known."""
-    least = reached.least_limit_usd() if reached is not None else None
-    if reached is None or least is None:
-        return ""
-    return (f" (it needs ${reached.needs_usd:.2f} held, its fee and the most its model call can "
-            f"cost, the limit leaves ${max(reached.left_usd or 0.0, 0.0):.2f}, and a limit of at "
-            f"least ${least:.2f} holds it)")
-
-
-def say_the_price_limit_stopped_it(out_dir: str, receipt: Mapping[str, Any],
-                                   observer: Observer,
-                                   reached: PriceLimitReached | None = None) -> None:
-    """What happened when the next charge would have taken what this run is charged over its
-    limit, what that charge needs where ``reached`` says, and how to finish it."""
-    stopped = receipt["price_limit"]
-    needs = what_it_needs(reached)
-    set_at, printed = dollars(stopped["usd"]), f"${stopped['usd']:.2f}"
-    if stopped["during"] == "playing":
-        left = stopped["not_played"]
-        over = "the next charge would have taken what this run is charged over its"
-        rest = (f"limit{needs}, so the run stopped there. It didn't play {left} of the "
-                f"{counted(receipt['planned'], 'planned conversation')}, and any in progress were "
-                f"stopped and not kept. What finished is recorded in {out_dir}, and nothing was "
-                f"judged. Resuming the run with a higher limit plays the {left} left and judges "
-                "it.")
-        observer.status(f"{over} {set_at} {rest}", quotes=False,
-                        cli_statement=f"run: {over} {printed} {rest}")
-        return
-    over = "the next prompt would have taken what this run is charged over its"
-    rest = (f"limit{needs}, so judging stopped there: no more prompts were sent and no report was "
-            f"written. Every conversation is recorded in {out_dir}, and the answers so far are "
-            f"kept beside it in {run_artifacts.ANSWERS}. Judging it again with a higher limit "
-            "finishes the judging, paying only for prompts not answered yet.")
-    observer.status(f"{over} {set_at} {rest}", quotes=False,
-                    cli_statement=f"run: {over} {printed} {rest}")
-
-
 def say_it_was_cancelled(out_dir: str, receipt: Mapping[str, Any], observer: Observer) -> None:
-    """What happened when the run's caller cancelled it or Evenwhen's service failed, in the
-    words its summary records, and how to finish it."""
+    """What happened when the run's caller cancelled it, in the words its summary records, and
+    how to finish it."""
     stopped = receipt["cancelled"]
     if stopped["during"] == "playing":
         left = stopped["not_played"]

@@ -197,7 +197,7 @@ def render_reference(out_dir: str | Path = "docs/reference",
                      guides_dir: str | Path | None = None) -> None:
     """Regenerate this repository's authoring reference, its standards
     reference and the worked-package region of the init guide. A maintainer entry point (`python -m
-    evenwhen.cli.api_reference`), not a customer command: a package author
+    evenwhen.cli.api_reference`), not a user command: a package author
     reads the reference, they do not regenerate it. The docs-drift gate is what
     keeps it current; this is how the gate's fix is produced.
 

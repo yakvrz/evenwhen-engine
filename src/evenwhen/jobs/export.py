@@ -8,7 +8,7 @@
   and, if the run has a second pass, its report, rendering, label table and samples. A recording
   kept only in the record of the run's calls, where Evenwhen keeps it, isn't in the export. One
   record has both passes. The judge's prompts, its replies and the record of each model call
-  aren't the customer's results, and no export holds them: the manifest lists the run's files it
+  aren't results, and no export holds them: the manifest lists the run's files it
   leaves out under ``files_left_out``. Each file is copied byte for byte, but the conversations
   of a run whose rows hold the simulated user's reply as it came, which the export leaves out of
   each turn and the lineage then gives the sha256 of as the export holds it.
@@ -29,11 +29,6 @@
   applies endings the same way the judging did.
 - ``README.md``: what's in the folder and how to check it.
 
-**A customer's copy** leaves out what the run's model calls cost (:mod:`~evenwhen.runs.withheld`):
-its reports and their renderings and its lineage are rewritten without it
-(:mod:`~evenwhen.jobs.export_withheld`), and the manifest lists each field left out under
-``withheld``, which is empty in any other export.
-
 **What it refuses.** A run whose files don't verify, one a pass is working on and one whose last
 pass stopped while publishing, the same as ``recheck`` (:func:`~evenwhen.jobs.run_files.audited`);
 a run that wasn't judged; one with no package snapshot or no conversations; a report with another
@@ -46,7 +41,7 @@ import hashlib
 import json
 import shutil
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -60,7 +55,7 @@ from evenwhen.core.contracts import (
     label_file,
     report_as_current,
 )
-from evenwhen.core.data import read_jsonl, sha256_file
+from evenwhen.core.data import read_jsonl, sha256_file, write_json_object
 from evenwhen.core.json_contracts import load_json_object
 from evenwhen.core.observer import Observer
 from evenwhen.core.refusal import RefusedValue
@@ -68,7 +63,6 @@ from evenwhen.core.report_format import listed
 from evenwhen.evaluation import second_passes, selections
 from evenwhen.evaluation.report_readers import refuse_partial
 from evenwhen.jobs.export_readme import readme, rendered_name
-from evenwhen.jobs.export_withheld import withhold_cost, without_raw_replies
 from evenwhen.jobs.run_files import audited
 from evenwhen.package.layout import METRICS_FILE
 from evenwhen.package.loaded import refuse_stale_snapshot
@@ -103,15 +97,13 @@ class ExportRequest:
     """A judged run to export: ``run``, its directory, exported with its latest report, or a
     report in it; into ``out``, an empty folder or none; the package's files read from
     ``package``, None for the path the run's lineage records; the second pass by the annotator
-    ``second_pass``, None for the one the run has; and with ``customer``, the copy a customer
-    reads, which leaves out what the run's model calls cost."""
+    ``second_pass``, None for the one the run has."""
 
     run: str
     out: str
     observer: Observer
     package: str | None = None
     second_pass: str | None = None
-    customer: bool = False
 
 
 @dataclass(frozen=True)
@@ -119,8 +111,7 @@ class Exported:
     """What an export wrote: the folder, ``out``, as an absolute path; how many ``files``, the
     manifest among them; the manifest's sha256; the package files left out, not found with the
     bytes the report was judged under; the report exported, by its path in the export; the
-    annotator of the second pass it holds, None for none; and of a customer's copy, what it
-    leaves out, as its manifest lists it under ``withheld``."""
+    and the annotator of the second pass it holds, None for none."""
 
     out: str
     files: int
@@ -128,7 +119,6 @@ class Exported:
     package_left_out: list[str]
     report: str
     second_pass: str | None = None
-    withheld: Mapping[str, list[str]] = field(default_factory=dict)
 
 
 def export(request: ExportRequest) -> Exported:
@@ -156,15 +146,11 @@ def export(request: ExportRequest) -> Exported:
         target = out / EXPORTED_RUN / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(run / name, target)
-    without_raw_replies(out / EXPORTED_RUN)
-    withheld = (withhold_cost(run, out / EXPORTED_RUN, held,
-                              [report_at.name, *(Path(one).name for one in
-                                                 (second_pass or {}).get("reports") or ())])
-                if request.customer else None)
+    _without_raw_replies(out / EXPORTED_RUN)
     files = _package_files(judged_under.get("files") or {}, played_from, out)
     metrics = _metrics_file(judged_under.get("metrics_sha256"), played_from, out)
-    _write_checks(out, customer=request.customer)
-    (out / README).write_text(readme(report, report_at.name, rows, files, second_pass, withheld,
+    _write_checks(out)
+    (out / README).write_text(readme(report, report_at.name, rows, files, second_pass,
                                      recordings=bool(_recordings(recorded, rows))),
                               encoding="utf-8")
     held_files = {path.relative_to(out).as_posix(): sha256_file(path)
@@ -175,7 +161,7 @@ def export(request: ExportRequest) -> Exported:
                     "files": files, "standards": judged_under.get("standards") or [],
                     **({"metrics": metrics} if metrics is not None else {})},
                 **({"second_pass": second_pass} if second_pass is not None else {}),
-                "files_left_out": left_out, "withheld": withheld or {},
+                "files_left_out": left_out,
                 "files": held_files}
     text = json.dumps(manifest, indent=2, sort_keys=True) + "\n"
     (out / EXPORT_MANIFEST).write_text(text, encoding="utf-8")
@@ -186,8 +172,7 @@ def export(request: ExportRequest) -> Exported:
                     manifest_sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(),
                     package_left_out=sorted(name for name, at in files.items() if at is None),
                     report=f"{EXPORTED_RUN}/{report_at.name}",
-                    second_pass=second_pass["annotator"] if second_pass is not None else None,
-                    withheld=withheld or {})
+                    second_pass=second_pass["annotator"] if second_pass is not None else None)
 
 
 def _conversations(run: Path) -> list[dict[str, Any]]:
@@ -231,24 +216,36 @@ def _recordings(recorded: Collection[str], rows: Sequence[Mapping[str, Any]]) ->
                   & set(recorded))
 
 
-#: What ``check.py`` says that names one of Evenwhen's commands, how many times, and what a
-#: customer's copy says in its place.
-_WITHOUT_COMMANDS = ((b" (`evenwhen recheck`)", 2, b""),
-                     (b"the one `evenwhen export` printed", 1,
-                      b"the one given when the export was made"))
-
-
-def _write_checks(out: Path, *, customer: bool) -> None:
-    """The check of the record and the code it reads, beside it; in a ``customer``'s copy, the
-    check names no command of Evenwhen's (:data:`_WITHOUT_COMMANDS`)."""
-    source = _CHECK_SOURCE.read_bytes()
-    for said, times, instead in _WITHOUT_COMMANDS if customer else ():
-        if source.count(said) != times:
-            raise RuntimeError(f"check.py says {said!r} {source.count(said)} times, not {times}")
-        source = source.replace(said, instead)
-    (out / CHECK).write_bytes(source)
+def _write_checks(out: Path) -> None:
+    """The check of the record and the code it reads, beside it."""
+    (out / CHECK).write_bytes(_CHECK_SOURCE.read_bytes())
     shutil.copyfile(_QUOTES_SOURCE, out / QUOTES)
     shutil.copyfile(_ENDINGS_SOURCE, out / ENDINGS)
+
+
+#: What a turn of a conversation of an earlier schema holds of the simulated user's reply as it
+#: came, which no reader takes.
+_RAW = "raw_output"
+
+
+def _without_raw_replies(copied: Path) -> None:
+    """Rewrite the conversations copied into ``copied`` without the simulated user's reply as it
+    came, ``raw_output``, on each turn that holds it, and the lineage to give their sha256 as the
+    copy holds them; nothing where no turn holds one."""
+    episodes = copied / run_artifacts.EPISODES
+    rows = list(read_jsonl(episodes)) if episodes.is_file() else []
+    if not any(_RAW in turn for row in rows for turn in row.get("turns") or ()):
+        return
+    episodes.write_text("".join(json.dumps(
+        {**row, "turns": [{key: value for key, value in turn.items() if key != _RAW}
+                          for turn in row.get("turns") or ()]}, sort_keys=True) + "\n"
+        for row in rows), encoding="utf-8")
+    lineage = load_json_object(copied / run_artifacts.LINEAGE, "the lineage")
+    for entry in (lineage.get("artifacts") or {}).values():
+        if isinstance(entry, dict) and entry.get("path") == run_artifacts.EPISODES:
+            entry["sha256"] = hashlib.sha256(episodes.read_bytes()).hexdigest()
+            entry.pop("bytes", None)
+    write_json_object(copied / run_artifacts.LINEAGE, lineage)
 
 
 def _second_pass(run: Path, report: Mapping[str, Any], recorded: Collection[str],

@@ -10,9 +10,7 @@ from typing import Any
 
 from evenwhen.core import endings
 from evenwhen.core.data import read_jsonl
-from evenwhen.core.pricing import Rates
 from evenwhen.evaluation.carried import carried_from
-from evenwhen.evaluation.charged_so_far import charged_so_far
 from evenwhen.evaluation.estimate_interface import (
     JudgingToEstimate,
     PricedJudges,
@@ -106,18 +104,15 @@ def conversations_put(package: Package, rows: Sequence[tuple[Mapping[str, Any], 
 
 
 def judging_to_estimate(package: Mapping[str, Any], run: Path,
-                        conversations: tuple[ConversationToJudge, ...], judges: PricedJudges,
-                        rates: Rates, *, at_once: int, held: bool,
-                        tried: bool = False) -> JudgingToEstimate:
+                        conversations: tuple[ConversationToJudge, ...], judges: PricedJudges, *,
+                        at_once: int, tried: bool = False) -> JudgingToEstimate:
     """What a job asks the estimate of a judging pass over the run at ``run``: the run named by
-    its identifier, and by that of the run it was carried from; how many conversations it
-    holds; and, where ``held``, what it is charged so far, which a pass that writes the run's
-    report is charged beyond what its reports charged, and a sample's pass is not."""
+    its identifier, and by that of the run it was carried from; and how many conversations it
+    holds."""
     source = carried_from(run)
     played = run / run_artifacts.EPISODES
     return JudgingToEstimate(
         package, str(run_id_of(run)),
         sum(1 for _ in read_jsonl(played)) if played.is_file() else 0,
         run_id_of(source) if source is not None else None,
-        conversations, judges, rates, at_once=at_once,
-        so_far=charged_so_far(run, rates) if held else None, tried=tried)
+        conversations, judges, at_once=at_once, tried=tried)

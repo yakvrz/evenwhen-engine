@@ -40,11 +40,6 @@ check runs these checks and prints one line for each:
   rejected or not re-read follows from those labels. The report of a pass taken against another
   judging of the run isn't in the record, and the manifest lists it under ``left_out``.
 
-A record can leave out what the run's model calls cost, each field the manifest lists under
-``withheld`` by its file. The lineage in such a record gives the sha256 of each of those files as
-the record holds it, so they are checked against it, not against the files as the run recorded
-them, and what was withheld is printed with what this check can't establish.
-
 It exits 0 if every check passes, and 1 with a line for each problem otherwise.
 
 Finding a quote in a text comes from ``quotes.py`` beside it, the code the judge's quotes were
@@ -63,34 +58,34 @@ import sys
 from pathlib import Path
 
 #: The export schema this file reads.
-EXPORT_SCHEMA = "evenwhen.export.v8"
+EXPORT_SCHEMA = "evenwhen.export.v9"
 #: The report schema this file reads, and the older schemas it also accepts.
-REPORT_SCHEMA = "evenwhen.report.v112"
-READABLE_REPORT_SCHEMAS = (REPORT_SCHEMA, "evenwhen.report.v111", "evenwhen.report.v110",
-                           "evenwhen.report.v109", "evenwhen.report.v108", "evenwhen.report.v107",
-                           "evenwhen.report.v106", "evenwhen.report.v105", "evenwhen.report.v104",
-                           "evenwhen.report.v103", "evenwhen.report.v102", "evenwhen.report.v101",
-                           "evenwhen.report.v100", "evenwhen.report.v99", "evenwhen.report.v98",
-                           "evenwhen.report.v97", "evenwhen.report.v96", "evenwhen.report.v95",
-                           "evenwhen.report.v94")
+REPORT_SCHEMA = "evenwhen.report.v113"
+READABLE_REPORT_SCHEMAS = (REPORT_SCHEMA, "evenwhen.report.v112", "evenwhen.report.v111",
+                           "evenwhen.report.v110", "evenwhen.report.v109", "evenwhen.report.v108",
+                           "evenwhen.report.v107", "evenwhen.report.v106", "evenwhen.report.v105",
+                           "evenwhen.report.v104", "evenwhen.report.v103", "evenwhen.report.v102",
+                           "evenwhen.report.v101", "evenwhen.report.v100", "evenwhen.report.v99",
+                           "evenwhen.report.v98", "evenwhen.report.v97", "evenwhen.report.v96",
+                           "evenwhen.report.v95", "evenwhen.report.v94")
 #: The report schemas that differ only by what this file does without: their fields have the names
 #: :data:`RENAMED_REPORT_FIELDS` gives, and their reasons are written as this one's.
-AS_THIS_SCHEMA = (REPORT_SCHEMA, "evenwhen.report.v111", "evenwhen.report.v110",
-                  "evenwhen.report.v109", "evenwhen.report.v108", "evenwhen.report.v107",
-                  "evenwhen.report.v106", "evenwhen.report.v105", "evenwhen.report.v104",
-                  "evenwhen.report.v103", "evenwhen.report.v102", "evenwhen.report.v101",
-                  "evenwhen.report.v100", "evenwhen.report.v99")
+AS_THIS_SCHEMA = (REPORT_SCHEMA, "evenwhen.report.v112", "evenwhen.report.v111",
+                  "evenwhen.report.v110", "evenwhen.report.v109", "evenwhen.report.v108",
+                  "evenwhen.report.v107", "evenwhen.report.v106", "evenwhen.report.v105",
+                  "evenwhen.report.v104", "evenwhen.report.v103", "evenwhen.report.v102",
+                  "evenwhen.report.v101", "evenwhen.report.v100", "evenwhen.report.v99")
 #: The report schemas that mark the audio judge's answers experimental and state each rule's
 #: coverage of its scenarios' conversations.
-MARKED_SCHEMAS = (REPORT_SCHEMA, "evenwhen.report.v111", "evenwhen.report.v110",
-                  "evenwhen.report.v109", "evenwhen.report.v108", "evenwhen.report.v107",
-                  "evenwhen.report.v106", "evenwhen.report.v105")
+MARKED_SCHEMAS = (REPORT_SCHEMA, "evenwhen.report.v112", "evenwhen.report.v111",
+                  "evenwhen.report.v110", "evenwhen.report.v109", "evenwhen.report.v108",
+                  "evenwhen.report.v107", "evenwhen.report.v106", "evenwhen.report.v105")
 #: The report schemas whose metric figures state their unit and mean.
-WITH_METRIC_UNITS = (REPORT_SCHEMA, "evenwhen.report.v111", "evenwhen.report.v110",
-                     "evenwhen.report.v109", "evenwhen.report.v108", "evenwhen.report.v107",
-                     "evenwhen.report.v106", "evenwhen.report.v105", "evenwhen.report.v104",
-                     "evenwhen.report.v103", "evenwhen.report.v102", "evenwhen.report.v101",
-                     "evenwhen.report.v100")
+WITH_METRIC_UNITS = (REPORT_SCHEMA, "evenwhen.report.v112", "evenwhen.report.v111",
+                     "evenwhen.report.v110", "evenwhen.report.v109", "evenwhen.report.v108",
+                     "evenwhen.report.v107", "evenwhen.report.v106", "evenwhen.report.v105",
+                     "evenwhen.report.v104", "evenwhen.report.v103", "evenwhen.report.v102",
+                     "evenwhen.report.v101", "evenwhen.report.v100")
 #: Report fields named differently before ``evenwhen.report.v99``, and the parts of a report
 #: whose keys are the operator's own and stay as they are.
 RENAMED_REPORT_FIELDS = {
@@ -1091,11 +1086,6 @@ def _not_checked(manifest: dict, record: dict) -> "list[str]":
                     "code and a call's built-in metrics read its recording, so working them out "
                     "again needs Evenwhen (`evenwhen recheck`). Here, each figure is checked "
                     "against the values the report holds.")
-    said += [f"What Evenwhen's model calls cost: this record leaves out {', '.join(fields)} of "
-             f"{path}." for path, fields in sorted((manifest.get("withheld") or {}).items())]
-    if manifest.get("withheld"):
-        said.append("The sha256 the run's lineage recorded of each file this record leaves a field "
-                    "out of: the lineage here gives each as the record holds it.")
     if manifest.get("second_pass") is not None:
         said.append("Which conversation and rule a second-pass label's digests refer to: each "
                     "label is matched here to the flag whose prompt it answered.")

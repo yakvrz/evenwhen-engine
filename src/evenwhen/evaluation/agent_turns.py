@@ -1,4 +1,4 @@
-"""The agent's turns of a run, counted beside what its model calls cost Evenwhen: they run on the
+"""The agent's turns of a run, counted beside what Evenwhen's model calls cost: they run on the
 operator's infrastructure, unmetered here, so they are never in the figure. Beside them stand the
 model calls the agent's spans record (:func:`~evenwhen.core.model_rates.agent_spend`), the
 operator's spend."""

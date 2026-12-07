@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import pytest
 
-from evenwhen.core.pricing import charges
 from evenwhen.episodes.reported_system import system_under_test
 from evenwhen.episodes.run_messages import system_said
 from evenwhen.evaluation.results_head import agent_said
@@ -82,7 +81,7 @@ def _report(system):
     return {"package_name": "order_desk", "system_under_test": system,
             "result": "pass", "not_decided": [], "approval": None,
             "run_summary": {"requested": 1, "planned": 1, "played": 1},
-            "truncated": {"interrupted": 0, "invalid": 0}, "charges": charges(()),
+            "truncated": {"interrupted": 0, "invalid": 0},
             "cost": {"usd": 0.0, "calls": 0, "input_tokens": 0, "output_tokens": 0,
                      "models": []},
             "conversations": [], "requirements": [], "scenarios": []}

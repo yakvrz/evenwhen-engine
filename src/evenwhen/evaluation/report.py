@@ -1,6 +1,6 @@
 """The report of a run of scenarios as ``report.json``: two axes, and the quality metrics of a
-package that declares any or a spoken run, plus the run summary, the charges and the cost. What a
-customer reads, ``report.md`` and ``report.html``, is rendered from it by `evaluation/results.py`.
+package that declares any or a spoken run, plus the run summary and the cost. What the operator
+reads, ``report.md`` and ``report.html``, is rendered from it by `evaluation/results.py`.
 
 Two axes, and they answer two different questions. Folding them loses a
 distinction somebody has to act on:
@@ -46,21 +46,9 @@ gives each figure as a distribution over every episode that holds it, judged or 
 scenario and by manner. No figure is compared with a threshold, and none decides an outcome.
 ``compare`` reads the figures the two reports hold.
 
-Each conversation states what it is charged: its simulated user replies or
-seconds, its rules judged, their rule charges and its price, and why where it
-is not charged, by how the run recorded it ending, the brief check's reading of
-it, whether its judging is finished and the prompts its call logs record
-(:func:`~evenwhen.evaluation.report_readers.charge_of`); the report states the run's totals
-(:func:`~evenwhen.core.pricing.charges`). A charge describes its
-conversation's play and its first judging, so a report of a second pass states
-none, and one of a sample states what the prompts it asked come to
-(:func:`~evenwhen.core.pricing.sample_charge`). A report records each judging its
-rows stand from, ``judgings``; one that judges the run again states on
-each conversation each requirement it judged anew, whether it is charged and
-why, from its last judging on the conversation the run's reports record
-(:func:`~evenwhen.core.pricing.judged_again`), how many are charged, their rule
-charges and price (:func:`~evenwhen.core.pricing.judged_again_charge`), and the
-run's totals, as ``re_judged``.
+A report records each judging its rows stand from, ``judgings``; one that judges the run again
+states on each conversation each requirement it judged anew, with its last judging on the
+conversation the run's reports record, and how many in all, as ``re_judged``.
 
 Each requirement's roll-up stands beside its statement, as written, and
 names its section: the module of ``requirements/`` that declares it, empty
@@ -150,7 +138,6 @@ from evenwhen.core.contracts import (
 )
 from evenwhen.core.endings import OF_ITS_OWN_ACCORD
 from evenwhen.core.judge_protocol import PROTOCOL_VERSION
-from evenwhen.core.pricing import charges
 from evenwhen.core.quotes import of_a_turn
 from evenwhen.core.refusal import RefusedValue
 from evenwhen.core.stats import wilson_ci
@@ -335,14 +322,11 @@ def compose_report(*, package: Any, episodes: Sequence[Mapping[str, Any]],
     order of ``scenarios`` and by manner in the order the package declares them.
 
     ``episodes`` are ``{"scenario", "episode", "manner", "execution",
-    "truncated", "requirements", "charge"}``, each requirement's result as
+    "truncated", "requirements"}``, each requirement's result as
     :func:`requirement_result` makes it, given how the test cut the
     conversation off, ``cut_off``, where it did
     (:func:`~evenwhen.core.endings.as_cut_off`), ``manner`` the manner the
-    episode's counterpart wrote in, None where it drew none, and ``charge``
-    what it is charged (:func:`~evenwhen.evaluation.report_readers.charge_of`), the run's totals of
-    which the report states as ``charges``, and which a report of a sample or a second pass, whose
-    episodes hold no ``charge``, does not state; each may hold its ``metrics`` and
+    episode's counterpart wrote in, None where it drew none; each may hold its ``metrics`` and
     ``metric_faults`` (:func:`~evenwhen.package.metrics.measured`).
     ``judging_error`` is the entry of the figures beside the package for the
     judge configuration the report was judged under
@@ -396,16 +380,13 @@ def _what_was_played(package: Any, receipt: Mapping[str, Any], faults: Sequence[
                      episodes: Sequence[Mapping[str, Any]], played: Sequence[str],
                      manners: Sequence[str]) -> dict[str, Any]:
     """The report's run summary, its faults by conversation id, how many conversations were
-    truncated, the charges where every episode holds one, and the quality metrics pooled where
-    any episode holds them."""
+    truncated, and the quality metrics pooled where any episode holds them."""
     return {
         "run_summary": {**receipt, "faults": [
             {"conversation_id" if key == "episode" else key: value for key, value in one.items()}
             for one in faults]},
         "truncated": {state: sum(1 for one in episodes if one["execution"]["state"] == state)
                     for state in (INTERRUPTED, INVALID)},
-        **({"charges": charges(one["charge"] for one in episodes)}
-           if all("charge" in one for one in episodes) else {}),
         **({"metrics": quality_metrics.pooled(episodes, units=quality_metrics.declared(package),
                                               scenarios=played, manners=manners)}
            if any("metrics" in one for one in episodes) else {}),

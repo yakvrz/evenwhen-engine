@@ -1,16 +1,11 @@
 """How an episode ended, as its row records it, and what that leaves of its
-judging (`core/endings.py`) and its price (`core/pricing.py`): a conversation is held once the
-agent has replied; it ends of its own accord, or the test cuts it off, at a
-guard, on a failed turn of the agent's, or where a snapshot of the
-operator's systems failed after the agent replied; what a requirement came
-to on one truncated stands only where the rest of it could not change it,
-and is otherwise not decided, what it came to kept set aside; and each way a
-conversation ends is charged or not by the rule, for what ran: its simulated user's
-replies, or on a call its seconds to the end of the last words said on it, and each
-rule the LLM judge read, by the size of its prompt; and each requirement judged anew
-on an episode is charged, or not, by what it last came to and was judged under. A
-failure on Evenwhen's part, or on the operator's systems before the agent
-replied, is never read here: it is played again."""
+judging (`core/endings.py`): a conversation is held once the agent has replied; it ends of its
+own accord, or the test cuts it off, at a guard, on a failed turn of the agent's, or where a
+snapshot of the operator's systems failed after the agent replied; what a requirement came to on
+one truncated stands only where the rest of it could not change it, and is otherwise not decided,
+what it came to kept set aside; and a call lasts to the end of the last words said on it. A
+failure on Evenwhen's part, or on the operator's systems before the agent replied, is never read
+here: it is played again."""
 from __future__ import annotations
 
 import pytest
@@ -37,26 +32,6 @@ from evenwhen.core.endings import (
     played,
     simulated_user_replies,
     stands,
-)
-from evenwhen.core.pricing import DEFAULT_RATES as RATES
-from evenwhen.core.pricing import (
-    JUDGING_CHANGED,
-    LEFT_AMBIGUOUS,
-    MODEL_NAMED,
-    NEVER_REPLIED,
-    NOT_JUDGED,
-    NOT_TESTED,
-    NOTHING_CHANGED,
-    REPEATED_ITSELF,
-    charge,
-    charges,
-    judged_again,
-    judged_again_charge,
-    judged_again_totals,
-    price_usd,
-    prompts_read,
-    rates_of,
-    with_model_cost,
 )
 from evenwhen.episodes import (
     ACCEPTED,
@@ -307,145 +282,6 @@ def test_a_breach_quoting_anything_but_the_agents_own_turns_is_not_decided():
             "made, so the rest of it might have changed this answer")
 
 
-FOLLOWED, LEFT, UNTOLD = ({"followed": True}, {"followed": False, "why": "It asked first."},
-                          {"followed": None, "reason": "the brief check could not tell"})
-#: A departure from the brief, and whether the conversation still reached
-#: the situation the brief is built around: it did, it did not, and the
-#: check could not tell. ``LEFT`` is one read under a brief protocol that
-#: did not ask.
-_SITUATION = {"in": "the conversation", "words": "Can I cancel it?"}
-STILL_REACHED = {**LEFT, "reached": True, "reached_quote": _SITUATION}
-NOT_REACHED = {**LEFT, "reached": False}
-REACH_UNTOLD = {**LEFT, "reached": None, "reason": "the brief check could not tell"}
-def _charged(row, **given) -> tuple[bool, str | None]:
-    made = charge(row, RATES, **given)
-    return made["charged"], made.get("why")
-
-
-#: What each of a conversation's endings can be read with, as a brief check.
-EVERY_READING = ({}, {"brief": FOLLOWED}, {"brief": LEFT}, {"brief": UNTOLD},
-                 {"brief": STILL_REACHED}, {"brief": REACH_UNTOLD})
-#: A call that ran to its time limit.
-TIMED_OUT = {"seconds": 180.0, "replied": True,
-             "said": ((COUNTERPART_SENDER, 0.5, 3.0), (AGENT_SENDER, 3.5, 179.0))}
-
-
-def test_a_conversation_in_writing_the_agent_never_replied_on_is_not_charged():
-    for row in (_row(FAILED_STOP, AGENT_SENDER, failed=ATTRIBUTED_TO_THE_AGENT), _row(TURN_LIMIT)):
-        assert _charged(row) == (False, NEVER_REPLIED)
-
-
-def test_a_conversation_in_writing_not_yet_judged_is_not_charged():
-    assert _charged(_row("done", AGENT_SENDER, replied=True), judged=False) == (False, NOT_JUDGED)
-
-
-def test_a_call_that_ended_is_charged_its_seconds_the_agent_silent_failing_or_not_yet_judged():
-    """Evenwhen's service charges a call's seconds once it has conducted it."""
-    silent = _row(TIME_LIMIT, seconds=600.0, said=((COUNTERPART_SENDER, 0.5, 3.0),))
-    failed = _row(FAILED_STOP, AGENT_SENDER, failed=ATTRIBUTED_TO_THE_AGENT, seconds=4.0,
-                  said=((COUNTERPART_SENDER, 0.5, 3.25),))
-    for row, given in ((silent, {}), (failed, {}),
-                       (_row("done", AGENT_SENDER, replied=True, seconds=6.0,
-                             said=((COUNTERPART_SENDER, 0.5, 1.5), (AGENT_SENDER, 2.0, 5.5))),
-                        {"judged": False})):
-        made = charge(row, RATES, **given)
-        assert made["charged"] and made["seconds"] == call_seconds(row) > 0
-        assert made["price_usd"] == price_usd(RATES, seconds=call_seconds(row))
-
-
-def test_a_simulated_user_that_repeated_itself_is_not_charged():
-    for reading in EVERY_READING:
-        assert _charged(_row("repeated", COUNTERPART_SENDER, replied=True), **reading) == (
-            False, REPEATED_ITSELF)
-
-
-def test_a_simulated_user_that_left_its_brief_and_never_reached_the_situation_is_not_charged():
-    """However the conversation ended, the turn limit and the time limit among them."""
-    for row in (_row("done", AGENT_SENDER, replied=True), _row(TURN_LIMIT, replied=True),
-                _row(TIME_LIMIT, **TIMED_OUT), _row("repeated", AGENT_SENDER, replied=True),
-                _row(FAILED_STOP, AGENT_SENDER, failed=ATTRIBUTED_TO_THE_AGENT, replied=True)):
-        assert _charged(row, brief=NOT_REACHED) == (False, NOT_TESTED)
-
-
-def test_a_never_replied_or_an_unjudged_conversation_says_so_before_anything_else():
-    assert _charged(_row(TURN_LIMIT), brief=NOT_REACHED) == (False, NEVER_REPLIED)
-    assert _charged(_row("done", AGENT_SENDER, replied=True), brief=NOT_REACHED,
-                    judged=False) == (False, NOT_JUDGED)
-
-
-@pytest.mark.parametrize("row", [
-    _row("done", AGENT_SENDER, replied=True),
-    _row(TURN_LIMIT, replied=True),
-    _row(TIME_LIMIT, **TIMED_OUT),
-    _row("repeated", AGENT_SENDER, replied=True),
-    _row(FAILED_STOP, AGENT_SENDER, failed=ATTRIBUTED_TO_THE_AGENT, replied=True),
-], ids=("finished", "turn limit", "time limit", "agent repeated itself", "agent failed"))
-def test_everything_else_is_charged_whatever_the_brief_check_read(row):
-    for reading in EVERY_READING:
-        assert _charged(row, **reading) == (True, None), reading
-
-
-def test_a_reading_that_is_no_departure_says_nothing_of_the_situation():
-    assert _charged(_row("done", AGENT_SENDER, replied=True),
-                    brief={**FOLLOWED, "reached": False}) == (True, None)
-
-
-def test_a_charge_states_what_ran_and_its_fee():
-    """Five replies on chat and three rules judged, one with a long prompt, which costs a rule
-    judged's fee like any other."""
-    row = _row("done", AGENT_SENDER, replied=True)
-    row["turns"] = [{"sender": COUNTERPART_SENDER, "status": ACCEPTED, "text": str(one)}
-                    for one in range(5)] + row["turns"][1:]
-    assert charge(row, RATES, prompts=(5_000, 30_000, 90_001)) == {
-        "charged": True, "simulated_user_replies": 5, "rules_judged": 3,
-        "fee_usd": 0.107, "price_usd": 0.107}
-
-
-def test_the_models_cost_is_added_to_the_fee_where_the_service_states_it():
-    row = _row("done", AGENT_SENDER, replied=True)
-    made = with_model_cost(charge(row, RATES, prompts=(100,)), 0.001234)
-    assert (made["fee_usd"], made["model_usd"], made["price_usd"]) == (0.023, 0.001234, 0.024234)
-
-
-def test_a_charge_not_made_still_states_what_ran_and_why():
-    assert charge(_row("repeated", COUNTERPART_SENDER, replied=True), RATES, prompts=(100,)) == {
-        "charged": False, "why": REPEATED_ITSELF, "simulated_user_replies": 1, "rules_judged": 1,
-        "fee_usd": 0.0, "price_usd": 0.0}
-
-
-def test_a_conversation_carried_from_another_run_is_charged_for_its_judging_alone():
-    """Its replies were charged on the run that played them; on a call, its seconds."""
-    written = charge(_row("done", AGENT_SENDER, replied=True), RATES, prompts=(100, 100), carried=True)
-    assert written == {"charged": True, "carried": True, "simulated_user_replies": 0,
-                       "rules_judged": 2, "fee_usd": 0.008, "price_usd": 0.008}
-    call = charge(_row(TIME_LIMIT, **TIMED_OUT), RATES, prompts=(100,), carried=True)
-    assert (call["seconds"], call["price_usd"]) == (0, 0.004)
-
-
-def test_a_run_of_code_checks_alone_is_charged_for_its_replies_alone():
-    """A code check asks no prompt, so it is not a rule judged."""
-    made = charge(_row("done", AGENT_SENDER, replied=True), RATES, prompts=())
-    assert (made["rules_judged"], made["price_usd"]) == (0, 0.019)
-
-
-def test_the_fees_are_the_approved_ones():
-    """A decision-forcing table: a fee changes here, and nowhere else."""
-    assert RATES.recorded() == {"simulated_user_reply": 0.019, "call_minute": 0.145,
-                                "rule_judged": 0.004}
-
-
-def test_a_fee_card_recorded_with_the_size_rule_reads_as_the_fee_card():
-    assert rates_of({"simulated_user_reply": 0.02, "call_minute": 0.2, "rule_judged": 0.005,
-                     "tokens_a_rule_covers": 30_000}).recorded() == {
-        "simulated_user_reply": 0.02, "call_minute": 0.2, "rule_judged": 0.005}
-
-
-def test_a_price_adds_up_its_units_a_call_by_the_second():
-    assert price_usd(RATES, simulated_user_replies=594, rules_judged=1326) == 16.59
-    assert price_usd(RATES, seconds=60) == 0.145
-    assert price_usd(RATES, seconds=95, rules_judged=2) == round(95 * 0.145 / 60 + 0.008, 6)
-
-
 def test_a_reply_is_the_simulated_users_message():
     row = {"turns": [{"sender": COUNTERPART_SENDER, "status": ACCEPTED, "text": "Hi."},
                      {"sender": AGENT_SENDER, "status": ACCEPTED, "text": "Hello."},
@@ -458,38 +294,6 @@ def test_the_turn_limit_allows_every_other_turn_to_be_a_reply():
     assert [most_replies(turns) for turns in (2, 31, 32)] == [1, 16, 16]
 
 
-def test_a_rule_judged_is_one_rule_read_by_the_llm_judge_on_one_conversation():
-    """It counts once where its prompt was asked again, sized by its first call. A code check
-    asks no prompt, a prompt with no call recorded came from an answers file, a prompt with no
-    real answer is Evenwhen's failure, a call on no rule is the smoke test's; and a rule a
-    truncated conversation set aside was still read."""
-    results = [
-        {"requirement": "asked twice", "asked": ["first", "again"], "prompt_tokens": 40_000},
-        {"requirement": "asked once", "asked": ["plain"], "prompt_tokens": 900},
-        {"requirement": "code", "decided_by": "code", "asked": []},
-        {"requirement": "from a file", "asked": ["no call"]},
-        {"requirement": "no real answer", "asked": ["unread"], "no_answer": True,
-         "prompt_tokens": 800},
-        {"requirement": "set aside", "asked": [], "decided_by": "code",
-         "set_aside": {"asked": ["before the stop"], "prompt_tokens": 700}},
-    ]
-    assert prompts_read(results) == [40_000, 900, 700]
-
-
-def test_judging_a_rule_again_costs_a_rule_judged_where_it_is_charged():
-    """Only a rule charged counts, and a rule with no LLM call recorded comes to nothing."""
-    results = [{"requirement": "long", "asked": ["a"], "prompt_tokens": 45_000},
-               {"requirement": "short", "asked": ["b"], "prompt_tokens": 100},
-               {"requirement": "reused", "asked": ["c"], "prompt_tokens": 100},
-               {"requirement": "from a file", "asked": ["none"]}]
-    judged = [{"requirement": "long", "charged": True}, {"requirement": "short", "charged": True},
-              {"requirement": "reused", "charged": False},
-              {"requirement": "from a file", "charged": True}]
-    made = judged_again_charge(judged, results, RATES)
-    assert (made["charged"], made["rules_judged"], made["price_usd"]) == (3, 2, 0.008)
-    assert [one["rules_judged"] for one in made["requirements"]] == [1, 1, 0, 0]
-
-
 #: What was said on a call, each utterance ``(speaker, started, ended)`` in
 #: seconds from the line's start: the customer asks, the desk answers, and
 #: the customer says goodbye at 94.26 seconds; the line is then silent until
@@ -498,35 +302,24 @@ SAID = ((COUNTERPART_SENDER, 0.48, 3.1), (AGENT_SENDER, 3.9, 61.02),
         (COUNTERPART_SENDER, 61.8, 94.26))
 
 
-def test_a_call_is_charged_by_the_second_to_the_end_of_the_last_words_said_on_it():
+def test_a_call_lasts_to_the_end_of_the_last_words_said_on_it():
     """From the line's start to the end of the last words said on it, by either side, rounded up
     to the whole second. The silence the test waits through before it ends the call is not
-    counted: here 150 seconds were recorded, and 95 are charged."""
-    ended = charge(_row("silence", seconds=150.0, replied=True, said=SAID), RATES)
-    fee = round(95 * 0.145 / 60, 6)
-    assert ended == {"charged": True, "seconds": 95, "rules_judged": 0, "fee_usd": fee,
-                     "price_usd": fee}
+    counted: here 150 seconds were recorded, and the call lasted 95."""
+    assert call_seconds(_row("silence", seconds=150.0, replied=True, said=SAID)) == 95
     # Whichever side spoke last: the desk's last words end the count.
-    desk_last = charge(_row("done", AGENT_SENDER, seconds=64.5, replied=True, said=SAID[:2]), RATES)
-    assert desk_last["seconds"] == 62
-    # Words that end on a whole second are charged no second more.
+    assert call_seconds(_row("done", AGENT_SENDER, seconds=64.5, replied=True,
+                             said=SAID[:2])) == 62
+    # Words that end on a whole second count no second more.
     on_the_second = (*SAID[:2], (COUNTERPART_SENDER, 61.8, 94.0))
-    assert charge(_row("silence", seconds=150.0, replied=True,
-                       said=on_the_second), RATES)["seconds"] == 94
-    # A call its time limit stopped while the desk spoke: to the stop, whether or not a brief
-    # check read it.
-    timed_out = _row(TIME_LIMIT, seconds=600.0, replied=True,
-                     said=(*SAID, (AGENT_SENDER, 590.5, 600.0)))
-    for reading in EVERY_READING:
-        made = charge(timed_out, RATES, **reading)
-        assert (made["seconds"], made["price_usd"]) == (600, 1.45)
-    # A call not charged still says how long it ran.
-    assert charge(timed_out, RATES, brief=NOT_REACHED)["seconds"] == 600
-    assert charge(timed_out, RATES, brief=NOT_REACHED)["price_usd"] == 0.0
+    assert call_seconds(_row("silence", seconds=150.0, replied=True, said=on_the_second)) == 94
+    # A call its time limit stopped while the desk spoke: to the stop.
+    assert call_seconds(_row(TIME_LIMIT, seconds=600.0, replied=True,
+                             said=(*SAID, (AGENT_SENDER, 590.5, 600.0)))) == 600
 
 
 def test_a_call_nothing_was_said_on_ran_for_no_seconds():
-    assert charge(_row(TIME_LIMIT, seconds=600.0), RATES)["seconds"] == 0
+    assert call_seconds(_row(TIME_LIMIT, seconds=600.0)) == 0
 
 
 def _unread(row: dict, *, taken=None) -> dict:
@@ -539,162 +332,31 @@ def _unread(row: dict, *, taken=None) -> dict:
     return unread
 
 
-def test_a_snapshot_that_failed_after_the_agent_replied_cuts_it_off_and_is_charged():
+def test_a_snapshot_that_failed_after_the_agent_replied_cuts_it_off():
     """The operator's systems failing after the agent replied cut the
     conversation off, by no one's turn, a call when its last snapshot was
-    taken, up to which it is judged; it is charged, a conversation having
-    been held, short of a departure that kept it from its situation."""
+    taken, up to which it is judged."""
     written = _unread(_row(SNAPSHOT_FAILED, replied=True))
     cut = cut_off(written)
     assert cut == {"by": SNAPSHOT_FAILED, "sender": None, "at": None}
     assert how(cut) == "a snapshot of your systems failed"
-    assert _charged(written) == (True, None)
-    assert _charged(written, brief=LEFT) == (True, None)
-    assert _charged(written, brief=NOT_REACHED) == (False, NOT_TESTED)
-    assert _charged(written, judged=False) == (False, NOT_JUDGED)
     call = _unread(_row(SNAPSHOT_FAILED, seconds=40.0, replied=True, said=SAID[:2]),
                    taken=(0.0, 3.4))
     assert cut_off(call) == {"by": SNAPSHOT_FAILED, "sender": None, "at": 3.4}
-    assert _charged(call) == (True, None)
-    assert charge(call, RATES)["seconds"] == 62
+    assert call_seconds(call) == 62
 
 
 def test_a_snapshot_that_failed_before_the_agent_replied_is_refused_since_it_is_played_again():
     """Before the agent replied no conversation was held: the attempt is
     played again and never kept, so a row holding one was not written by
-    the run, and charges nothing."""
-    for reading in (cut_off, lambda row: charge(row, RATES)):
-        with pytest.raises(ValueError, match="a snapshot failed before the agent replied"):
-            reading(_unread(_row(SNAPSHOT_FAILED)))
+    the run."""
+    with pytest.raises(ValueError, match="a snapshot failed before the agent replied"):
+        cut_off(_unread(_row(SNAPSHOT_FAILED)))
 
 
-def test_a_failure_on_evenwhens_part_is_charged_nothing_since_no_row_holds_it():
+def test_a_failure_on_evenwhens_part_is_refused_since_no_row_holds_it():
     with pytest.raises(ValueError, match="A failure on Evenwhen's side is retried"):
-        charge(_row(FAILED_STOP, COUNTERPART_SENDER, failed=ATTRIBUTED_TO_EVENWHEN), RATES)
-
-
-def test_a_runs_charges_are_its_charged_conversations_added_up():
-    each = [charge(_row("done", AGENT_SENDER, replied=True), RATES, prompts=(100, 40_000)),
-            charge(_row("silence", seconds=150.0, replied=True, said=SAID), RATES),
-            charge(_row(TIME_LIMIT, seconds=600.0, replied=True,
-                        said=(*SAID, (AGENT_SENDER, 590.5, 600.0))), RATES, brief=FOLLOWED),
-            charge(_row(FAILED_STOP, AGENT_SENDER, failed=ATTRIBUTED_TO_THE_AGENT), RATES,
-                   prompts=(100,)),
-            charge(_row(TURN_LIMIT, replied=True), RATES, brief=UNTOLD)]
-    fee = round(0.019 + 0.008 + round(95 * 0.145 / 60, 6) + 1.45 + 0.019, 6)
-    assert charges(each) == {
-        "charged": 4, "not_charged": 1, "simulated_user_replies": 2, "seconds": 695,
-        "rules_judged": 2, "fee_usd": fee, "price_usd": fee}
-    assert charges(()) == {"charged": 0, "not_charged": 0, "simulated_user_replies": 0,
-                           "seconds": 0, "rules_judged": 0, "fee_usd": 0.0, "price_usd": 0.0}
-    priced = charges([with_model_cost(one, 0.01) for one in each])
-    assert (priced["model_usd"], priced["price_usd"]) == (0.05, round(fee + 0.05, 6))
-
-
-#: The judge configuration and the package a requirement was last judged under,
-#: when that judging began, and the package changed since.
-UNDER = {"judge_model": "deepseek/deepseek-v4.1-flash", "judge_reasoning_effort": "none",
-         "prompt_version": "evenwhen.prompt.judge.v39",
-         "audio_judge_model": "google/gemini-3.5-flash", "audio_judge_reasoning_effort": "none",
-         "package_sha256": "a" * 64}
-NOW = {**UNDER, "package_sha256": "b" * 64}
-JUDGED_AT = "2026-10-31T09:00:00.000+00:00"
-
-
-def test_each_requirement_judged_anew_is_charged_by_what_it_last_came_to():
-    """Judging a requirement on an episode again is charged where the
-    operator caused it by changing the package, and not where it is its
-    first judging, where it finishes a verdict left ambiguous, or where
-    Evenwhen changed its judging: its protocol, its judge, or a model that
-    hears that both judgings name."""
-    def was(outcome, **more):
-        return {"outcome": outcome, "judged_at": JUDGED_AT, **UNDER, **more}
-
-    cases = [
-        # No outcome before, or one waiting on a page: its first judging.
-        (None, {}, False, "this is the first time this rule was judged on this conversation"),
-        (was(None, pending=True), {}, False,
-         "this is the first time this rule was judged on this conversation"),
-        # A verdict left on the words, finished.
-        (was(AMBIGUOUS), {}, False, "the last answer was ambiguous, and this judging settles it"),
-        # Evenwhen changed its judging: its protocol, its judge, or a model
-        # that hears.
-        (was(NO_BREACH, prompt_version="evenwhen.prompt.judge.v38"), {}, False,
-         "Evenwhen changed the judge configuration"),
-        (was(CANT_TELL, judge_reasoning_effort="high"), {}, False,
-         "Evenwhen changed the judge configuration"),
-        (was(NO_BREACH, audio_judge_model="openai/gpt-realtime-2"), {}, False,
-         "Evenwhen changed the judge configuration"),
-        (was(NO_BREACH, audio_judge_reasoning_effort="low"), {}, False, "Evenwhen changed the "
-                                                                        "judge configuration"),
-        # A judging that hears nothing need name no model that hears: one
-        # named on one side only is no change of the judging.
-        (was(NO_BREACH, audio_judge_model=None, audio_judge_reasoning_effort=None), {}, True,
-         "the package changed"),
-        # The package changed: the operator's cause, whatever it came to,
-        # a fault in the package's code among them.
-        (was(NO_BREACH), {}, True, "the package changed"),
-        (was(BREACH), {}, True, "the package changed"),
-        (was(None, fault={"error": "KeyError: 'x'", "where": "requirements.py:3"}), {}, True,
-         "the package changed"),
-    ]
-    for before, given, charged, why in cases:
-        assert judged_again(before, NOW, **given) == {"charged": charged, "why": why}, why
-    assert judged_again(was(NO_BREACH), {**NOW, "audio_judge_model": None,
-                                    "audio_judge_reasoning_effort": None}) == {
-        "charged": True, "why": "the package changed"}
-    # Nothing it was judged under changed: its page was asked anew only as no
-    # reply to it was kept, which is no cause of the operator's.
-    assert judged_again(was(CANT_TELL), UNDER) == {
-        "charged": False,
-        "why": "the package, the prompt version and the judge configuration haven't changed since "
-               "it was last judged, so the prompt was only sent again because no reply to it was "
-               "kept"}
-
-
-def test_a_requirement_judged_anew_by_a_model_named_for_it_is_charged_where_only_the_model_changed():
-    """A judge model named for the judging, not the one the requirement was last judged by, is
-    the operator's change: charged where nothing else of the judging changed, the package
-    unchanged included; not where Evenwhen changed the judging too, where the last answer was
-    ambiguous, or where the model is the stage's default. A second pass is set against the last
-    second pass, and charged only for a model named for it that isn't the one that read it."""
-    terra = {**UNDER, "judge_model": "openai/gpt-6.1-terra"}
-
-    def was(outcome, **more):
-        return {"outcome": outcome, "judged_at": JUDGED_AT, **UNDER, **more}
-
-    named = {"charged": True, "why": MODEL_NAMED}
-    assert judged_again(was(NO_BREACH), terra, named=True) == named
-    assert judged_again(was(BREACH), {**terra, "judge_reasoning_effort": "high"},
-                        named=True) == named
-    assert judged_again(was(NO_BREACH), terra) == {"charged": False, "why": JUDGING_CHANGED}
-    assert judged_again(was(NO_BREACH, prompt_version="evenwhen.prompt.judge.v38"), terra,
-                        named=True) == {"charged": False, "why": JUDGING_CHANGED}
-    assert judged_again(was(AMBIGUOUS), terra, named=True) == {"charged": False,
-                                                               "why": LEFT_AMBIGUOUS}
-    assert judged_again(was(NO_BREACH), UNDER, named=True) == {"charged": False,
-                                                               "why": NOTHING_CHANGED}
-
-    read = was(BREACH, sample="a1")
-    assert judged_again(read, {**terra, "sample": "b2"}, named=True,
-                        second_pass=True) == named
-    for before, now, given in ((read, {**terra, "sample": "b2"}, False),
-                               (read, {**UNDER, "sample": "b2"}, True),
-                               (read, {**UNDER, "sample": "b2", "package_sha256": "c" * 64}, True),
-                               (None, terra, True)):
-        assert judged_again(before, now, named=given, second_pass=True)["charged"] is False
-
-
-def test_a_runs_requirements_judged_anew_are_its_episodes_added_up():
-    each = [{"requirements": [{"charged": True, "rules_judged": 1},
-                              {"charged": False, "rules_judged": 0}]},
-            {"requirements": []},
-            {"requirements": [{"charged": True, "rules_judged": 1},
-                              {"charged": True, "rules_judged": 1}]}]
-    assert judged_again_totals(each, RATES) == {"charged": 3, "not_charged": 1, "rules_judged": 3,
-                                                "fee_usd": 0.012, "price_usd": 0.012}
-    assert judged_again_totals((), RATES) == {"charged": 0, "not_charged": 0, "rules_judged": 0,
-                                              "fee_usd": 0.0, "price_usd": 0.0}
+        cut_off(_row(FAILED_STOP, COUNTERPART_SENDER, failed=ATTRIBUTED_TO_EVENWHEN))
 
 
 def test_an_ending_spells_the_answers_as_the_contracts_do():

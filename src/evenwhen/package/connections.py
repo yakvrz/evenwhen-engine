@@ -4,7 +4,7 @@ connections opened under it.
 
 The policy says which addresses a connection may go to and what TLS verifies a host's
 certificate with. By default a connection goes to a public address, or to this machine for a
-system on the developer's own machine (:func:`address_allowed`), and TLS verifies the
+system that runs on it (:func:`address_allowed`), and TLS verifies the
 certificate against the system's trusted roots.
 
 Every connection resolves its host, refuses it where any address the name resolves to is not

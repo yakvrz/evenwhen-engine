@@ -1,6 +1,6 @@
-"""What a rule's code reads from a call's recording, on the developer's side: fetched from the
-record of the run's calls (`package/call_record.py`) the first time a rule's code reads any of it,
-and held as the same values Evenwhen's side reads (`package/call_readings.py`).
+"""What a package's own rule code reads from a call's recording: fetched from the record of the
+run's calls (`package/call_record.py`) the first time a rule's code reads any of it, and held as
+the same values read from the recording itself (`package/call_readings.py`).
 
 Where the command reaches no record of calls, nothing is at hand, and a read stops as it does on
 a conversation whose recording is gone. A package whose code runs in a child process

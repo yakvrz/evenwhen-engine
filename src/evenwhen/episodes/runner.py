@@ -70,7 +70,7 @@ from evenwhen.episodes.run_messages import (
 )
 from evenwhen.episodes.settings import Players, PlayingLimits, Spans
 from evenwhen.episodes.start_checks import FirstConversation, Reaching
-from evenwhen.episodes.stops import ServiceFailed, Stops
+from evenwhen.episodes.stops import Stops
 from evenwhen.package.loaded import Package
 from evenwhen.runs import artifacts as run_artifacts
 
@@ -119,11 +119,9 @@ def play_episodes(
     ``not_played`` and why the connection check failed as ``unreachable``,
     ``""`` where nothing stopped the pass so.
 
-    Where the caller cancels the pass through the limits' deadline, or the limits' price limit
-    stops it, before a conversation starts or a simulated user's reply or call
-    (:class:`~evenwhen.episodes.stops.Stops`), or Evenwhen's service fails as the simulated user
-    is begun or asked (:class:`~evenwhen.episodes.stops.ServiceFailed`), it finishes as at its
-    deadline, and what stopped it is returned as ``stopped_by``, None where nothing did.
+    Where the caller cancels the pass through the limits' deadline before a conversation starts
+    or a simulated user's reply or call (:class:`~evenwhen.episodes.stops.Stops`), it finishes
+    as at its deadline, and what stopped it is returned as ``stopped_by``, None where nothing did.
 
     Where ``spans`` say to stop without them and the package declares tools, the pass
     plays one conversation at a time until a span of the agent's reaches their
@@ -277,11 +275,8 @@ class _Pass:
         # Set where a worker raises or the deadline passes: no episode starts
         # after it, and one in flight stops at its next turn.
         self.stop = threading.Event()
-        self.stops = Stops(self.stop, limits.deadline, limits.price)
-        try:
-            players.counterpart.begin(str(out_path), resume=resume)
-        except ServiceFailed as failed:
-            self.stops.stop(failed)
+        self.stops = Stops(self.stop, limits.deadline)
+        players.counterpart.begin(str(out_path), resume=resume)
         self.reaching = Reaching(reach, self.stop, observer) if reach is not None else None
         self.first_conversation = (
             FirstConversation(self.stop, spans.receiver.heard if spans.receiver is not None

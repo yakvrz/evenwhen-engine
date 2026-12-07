@@ -1,5 +1,4 @@
-"""The skills a coding agent uses, and the standards beside them, written to a directory. The
-engine ships the lab's own skills; the developer's install writes its own, from its own folder."""
+"""The skills a coding agent uses, and the standards beside them, written to a directory."""
 from __future__ import annotations
 
 from dataclasses import dataclass

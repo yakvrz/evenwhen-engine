@@ -2,25 +2,20 @@
 
 A pass runs every rule's code on every conversation it judges. What code leaves open, the judge
 reads against the conversation, and where a brief check is set it reads each conversation
-against the simulated user's brief. The request is plain data that is JSON as it stands: the
+against the simulated user's brief. The request is plain data: the
 package's declarations the judge reads, and for each conversation its row and snapshots,
 whether each tool call succeeded, the rules still open with the moments their code handed on,
-and whether its brief is checked. The rules the package takes from a standard by name go up by
+and whether its brief is checked. The rules the package takes from a standard by name are sent by
 name with the values it sets them (:attr:`PackageFacts.taken`), and their code runs behind the
 judge, on the conversation, its calls and its records as the request carries them: what each
 met comes back beside the judge's results (:attr:`ConversationJudged.taken`). The judge gives
 back each conversation's results as soon as they are all in, so the pass records them as they
 come and a stopped pass keeps what came.
 
-No prompt, and nothing of how one is written, crosses: the judge writes and asks its prompts,
-finds each quote, and keeps its own record of the run, which the developer's side never reads,
-found by the run's identifier (`evaluation/run_records.py`). A stop the developer's side asks
-for crosses as data: the deadline and what the calls may bill go up with the request, and a
-caller's cancelling, as a message (:meth:`Judging.stop`). A judge that reaches Evenwhen's service
-raises :class:`~evenwhen.episodes.stops.ServiceFailed` where the service could not be reached or
-broke off the pass, which stops it to be judged again. The judge in the engine's process is
-:class:`~evenwhen.evaluation.judge_in_process.InProcessJudge`, and every value has a JSON form
-(`evaluation/judging_json.py`).
+The judge writes and asks its prompts, finds each quote, and keeps its own record of the run,
+found by the run's identifier (`evaluation/run_records.py`). The deadline and what the calls may
+bill go with the request, and a caller's cancelling is sent as a message (:meth:`Judging.stop`).
+The judge is :class:`~evenwhen.evaluation.judge_in_process.InProcessJudge`.
 """
 from __future__ import annotations
 
@@ -28,7 +23,6 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from evenwhen.core.pricing import Rates
 from evenwhen.core.quotes import Quote
 from evenwhen.package.library import TakenRule
 from evenwhen.package.running import Fault, Run, stated_with
@@ -78,8 +72,8 @@ class RuleToJudge:
     """A rule its code left open on a conversation: its name and statement, the names of the
     documents it is given, whether it is given the agent's instructions and a spoken
     conversation's recording, and the moments its code handed on, in order. A rule taken from a
-    standard by name, whose code the developer's side doesn't run, is put with none, and
-    ``taken`` says how the judge's side runs its code first (:data:`TAKEN_CODE_FIRST`,
+    standard by name, whose code the judge runs, is put with none, and
+    ``taken`` says how the judge runs its code first (:data:`TAKEN_CODE_FIRST`,
     :data:`TAKEN_READ_ALONE`); it is empty for a rule of the package's own."""
 
     name: str
@@ -112,31 +106,6 @@ class ConversationToJudge:
 
 
 @dataclass(frozen=True)
-class ChargedSoFar:
-    """What a run is charged before a pass, as the developer's side reads it from the run: what
-    its played conversations come to at the rate card, its simulated user's replies or its
-    calls' seconds, nothing where the run was carried from another, which charged them
-    (:func:`~evenwhen.evaluation.charged_so_far.played_usd`); and what the run's reports have
-    charged in all."""
-
-    played_usd: float
-    charged_usd: float
-
-
-@dataclass(frozen=True)
-class PriceCeiling:
-    """The most the run may be charged, in dollars, the rate card it is charged at, and what it
-    is charged so far, None for a sample's pass, which counts nothing from before it. What the
-    run holds beyond what its reports charged counts toward the limit: its played conversations,
-    and each rule's prompt the judge has answered on it. A rule's first prompt on a conversation
-    whose charge would take it over the limit is not asked."""
-
-    limit_usd: float
-    rates: Rates
-    so_far: ChargedSoFar | None
-
-
-@dataclass(frozen=True)
 class DeadlineLeft:
     """The deadline a pass is asked under: the seconds it has from when the request is sent, and
     the seconds after them a stopped pass has to give back what it judged."""
@@ -158,8 +127,8 @@ class SpendLimit:
 class JudgingRequest:
     """One judging pass's conversations, in the order they were played, under the package's
     ``facts``: ``run`` the run's identifier, which names Evenwhen's record of it;
-    ``asked_in`` when the pass began; the price ``ceiling`` it is held to, the ``deadline`` it
-    is asked under and the ``spend`` its calls may bill, each None for none; and the labelling
+    ``asked_in`` when the pass began; the ``deadline`` it is asked under and the ``spend`` its
+    calls may bill, each None for none; and the labelling
     sample it judges, by its identifier, None for a pass of the run's own judging or its second
     pass. A rule judged again is set against its last judging in passes of the same kind: the
     run's own, or the same sample's."""
@@ -168,7 +137,6 @@ class JudgingRequest:
     conversations: tuple[ConversationToJudge, ...]
     run: str
     asked_in: str
-    ceiling: PriceCeiling | None = None
     deadline: DeadlineLeft | None = None
     spend: SpendLimit | None = None
     sample: str | None = None

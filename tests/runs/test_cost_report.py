@@ -377,9 +377,9 @@ def test_payer_split_excludes_the_agents_turns_from_our_side(tmp_path):
     rows = {r["stage"]: r["evenwhen_side"] for r in d["stages"]}
     assert rows == {"agent": False, "counterpart": True,
                     "some_future_judging_stage": True}
-    # The markdown headline leads with the model cost, split by whose key paid.
+    # The markdown headline leads with the model cost, Evenwhen's calls apart from the agent's.
     md = to_markdown(report)
-    assert "Evenwhen's calls $" in md and "Evenwhen's key" in md
+    assert "Evenwhen's calls $" in md and "your provider keys" in md
 
 
 def test_token_intensity_is_stamped_per_stage_and_averaged_per_call(tmp_path):

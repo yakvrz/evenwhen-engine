@@ -1,7 +1,6 @@
 """What a run is played and judged under, as a caller names it, and what playing it comes to."""
 from __future__ import annotations
 
-import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,7 +9,6 @@ from typing import Any
 from evenwhen.authoring.reply import Variables
 from evenwhen.core.model_clients import DEFAULT_VOICE, ModelClients
 from evenwhen.core.observer import Observer
-from evenwhen.core.pricing import Rates
 from evenwhen.core.refusal import Refusal
 from evenwhen.core.unfinished import Unfinished
 from evenwhen.episodes.deadline import Deadline
@@ -96,29 +94,6 @@ class PlaySettings(Judges):
 
 
 @dataclass(frozen=True)
-class RunControls:
-    """What a caller holds a run to as it is played and judged, or judged again: the most the
-    job may be charged, in dollars, what it adds to the customer's price of the run
-    (:func:`~evenwhen.core.pricing.charged_by_the_pass`), None for no limit; and the rate card it
-    is charged at, None for the one the run records, or for a new run the default card; and what
-    is called with the run's directory, the run's lock held, each time the directory holds a run
-    that can be finished from it: once its conversations are recorded, before they are judged,
-    and once the job is over, however it ended. A job whose fee can come to more than its
-    limit is refused before any model is called, and one whose next charge would take it over
-    the limit stops before it, to be resumed (`core/price_limit.py`)."""
-
-    price_limit_usd: float | None = None
-    rates: Rates | None = None
-    checkpoint: Callable[[Path], None] | None = None
-
-    def __post_init__(self) -> None:
-        limit = self.price_limit_usd
-        if limit is not None and not (isinstance(limit, int | float) and math.isfinite(limit)
-                                      and limit >= 0):
-            raise Refusal(f"a price limit is a finite number of dollars, 0 or more, not {limit!r}")
-
-
-@dataclass(frozen=True)
 class PlayRequest:
     """A run to play and judge: its settings; its directory; where the package's records are
     kept, the table of readings its judging appends its answers to among them, given the
@@ -128,8 +103,8 @@ class PlayRequest:
     for none; the clients of every model it calls; where it says what it does; what starts the
     receiver of the agent's spans, given how long it waits for a conversation's spans; its
     deadline; whether it only says what it would cost; how the package is loaded
-    (:class:`~evenwhen.package.loader.PackageLoading`); what the caller holds it to; and what
-    the caller supplies of Evenwhen's side (:class:`~evenwhen.jobs.services.Services`)."""
+    (:class:`~evenwhen.package.loader.PackageLoading`); and the services it uses
+    (:class:`~evenwhen.jobs.services.Services`)."""
 
     settings: PlaySettings
     run_dir: Path
@@ -143,22 +118,19 @@ class PlayRequest:
     deadline: Deadline
     estimate_only: bool = False
     loading: PackageLoading = DEFAULT_LOADING
-    controls: RunControls = RunControls()
     services: Services = field(kw_only=True)
 
     @property
     def grants(self) -> Grants:
-        """The grants it is held to (:meth:`~evenwhen.jobs.services.Services.grants_for`)."""
-        return self.services.grants_for(self.grant)
+        """The budgets it is held to (:attr:`~evenwhen.jobs.services.Services.grants`)."""
+        return self.services.grants
 
 
 @dataclass(frozen=True)
 class PlayResult:
     """What a run came to: its directory; its estimate, and where its grant stands for it,
     where only that was asked; its summary, where it played; whether it stopped short or
-    measured nothing; and what this job is charged, in dollars, as its report and its second
-    pass's state it under ``charged`` (:func:`~evenwhen.core.pricing.charged_by_the_pass`),
-    nothing where it wrote no report; the report files it wrote, by their paths, its second
+    measured nothing; the report files it wrote, by their paths, its second
     pass's among them, none where it wrote none; and, where it stopped short of its report and
     can be finished from its files, what stopped it and how it is finished, None where it didn't
     stop short or can't be finished."""
@@ -168,7 +140,6 @@ class PlayResult:
     standing: tuple[Mapping[str, Any], str] | None = None
     summary: Mapping[str, Any] | None = field(default=None)
     failed: bool = False
-    charged_usd: float = 0.0
     reports: tuple[Path, ...] = ()
     unfinished: Unfinished | None = None
 

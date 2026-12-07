@@ -3,13 +3,10 @@
 The play loop hands it plain data and takes plain data back, every value one JSON holds as it
 stands: what it is asked (:class:`Asked`), and the message it sends (:class:`Message`), or
 :class:`NoMessage` where it could give no usable one. A model provider that refuses its calls
-raises :class:`~evenwhen.core.provider_errors.ProviderRefusedError`, which stops the run; an
-implementation that reaches Evenwhen's service raises
-:class:`~evenwhen.episodes.stops.ServiceFailed` where the service could not be reached or broke
-off, which stops the pass to be resumed.
+raises :class:`~evenwhen.core.provider_errors.ProviderRefusedError`, which stops the run.
 
 How the simulated user is played, its prompts, the model it calls and the log of those calls,
-belongs to the implementation, which may run in another process. A pass over a run's
+belongs to the implementation. A pass over a run's
 conversations begins it before its first conversation and ends it once the pass ends. It keeps
 whatever it holds across a conversation's messages by the conversation's identifier, and lets it
 go when the play loop ends the conversation. The play loop never hands out a conversation's

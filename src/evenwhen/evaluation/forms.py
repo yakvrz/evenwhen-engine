@@ -79,13 +79,12 @@ def _reading_question(number: int, item: Mapping[str, Any]) -> str:
 
 
 def reading_page(selection: str, items: Sequence[Mapping[str, Any]], *,
-                 record_with: str | None) -> str:
+                 record_with: str) -> str:
     """The pairs ``items`` of the selection ``selection`` as one offline page a
     person reads (:func:`~evenwhen.evaluation.reader_batches.reader_items`): the
     one text judge and reader read; each opening the evidence shares, once; each
     conversation once, its requirements under it; and a save that writes the
-    readings given, which ``record_with`` records, or, where it is None, which the reader hands
-    back to whoever sent the page."""
+    readings given, which ``record_with`` records."""
     openings = list(dict.fromkeys(item["opening"] for item in items if item["opening"]))
     grouped: dict[tuple[str, str], list[tuple[int, Mapping[str, Any]]]] = {}
     for number, item in enumerate(items):
@@ -114,9 +113,7 @@ def reading_page(selection: str, items: Sequence[Mapping[str, Any]], *,
         "<p>A page opened from disk can't write to the package folder. <b>Save</b> downloads "
         f"<code>{GIVEN_FILE}</code> to your browser's downloads folder, renamed if a file with "
         "that name is already there. "
-        + (f"Record it from there:</p><pre>{escaped(record_with)}</pre></section>"
-           if record_with is not None else
-           "Hand it back to whoever sent you this page.</p></section>"))
+        + f"Record it from there:</p><pre>{escaped(record_with)}</pre></section>")
     bar = ('<span id="progress">0 answered</span><span class="meter"><span id="meter">'
            "</span></span>")
     data = {"schema": GIVEN_SCHEMA, "selection": selection, "instructions": SYSTEM_SHA256,

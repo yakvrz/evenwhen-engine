@@ -1,7 +1,6 @@
-"""What of the judge's protocol a verdict carries onto the developer's machine: the version
-of the text a judge's answer was given under, the verdict of an answer moment by moment, and an
-ambiguous answer's readings. How a page asks the judge and how its reply is read back is on
-Evenwhen's side (`evaluation/judge_reply.py`).
+"""What of the judge's protocol a verdict carries: the version of the text a judge's answer
+was given under, the verdict of an answer moment by moment, and an ambiguous answer's readings.
+How a page asks the judge and how its reply is read back is in `evaluation/judge_reply.py`.
 """
 from __future__ import annotations
 

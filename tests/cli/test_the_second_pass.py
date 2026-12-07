@@ -17,11 +17,9 @@ from unittest import mock
 
 import pytest
 
-import lab_command
 import order_desk_run as desk
 from deadline_run import price_and_shorten, resume, stopped_by_its_deadline
 from evenwhen.core.data import read_jsonl
-from evenwhen.core.price_limit import PriceLimitReached
 from evenwhen.core.refusal import Refusal
 from evenwhen.episodes.model_simulated_user import ModelSimulatedUser
 from evenwhen.estimates import second_pass as estimate_second_pass
@@ -33,7 +31,6 @@ from evenwhen.runs import lineage_schema, verification
 from order_desk import Judge, no_breach, omitted, trial_reply
 from order_desk_run import CONFIRMS, FIRST, TELLS, Customer
 from scripted_models import judging_models
-from test_a_run_charged_by_use import CARD, stating_the_models
 from test_reading_and_judging_are_one import Reader
 
 STRONGER = "stronger-model"
@@ -198,16 +195,6 @@ def test_the_command_counts_the_flags_the_report_counts_after_the_second_pass(re
     """Code's two flags and the one the second pass confirmed, as the report counts them, not the
     six the first pass raised."""
     assert "report: 3 flags, after the second pass rejected 3; " in read_again["stderr"]
-
-
-def test_the_second_pass_of_a_run_charged_by_use_states_the_runs_rate_card(tmp_path):
-    out = desk.runs_of(tmp_path) / "first"
-    with mock.patch.object(lab_command, "services", lambda: stating_the_models(out)):
-        played = _played(tmp_path, "first", *SECOND_PASS)
-    assert played["code"] == 0, played["stderr"]
-    written = json.loads((out / _summary(played)["second_pass"]["report"]).read_text(
-        encoding="utf-8"))
-    assert written["sample_charge"]["rates"] == CARD.recorded()
 
 
 def test_the_runs_own_report_stands_as_its_judge_left_it(tmp_path):
@@ -410,11 +397,6 @@ def test_what_stops_it_part_way_warns_and_keeps_what_it_answered(tmp_path):
 @pytest.mark.parametrize("stop, said", [
     (DeadlinePassed(), "the 1800s deadline passed"),
     (SpendReached(0.5), "the $0.5000 its budget had left"),
-    (PriceLimitReached(2.5), "the next prompt would take what the run is charged over its $2.50 "
-                             "limit"),
-    (PriceLimitReached(2.5, needs_usd=0.384, left_usd=0.12),
-     "over its $2.50 limit (it needs $0.38 held, its fee and the most its model call can cost, "
-     "the limit leaves $0.12, and a limit of at least $2.77 holds it)"),
     (Refusal("no key"), "no key"),
     (ValueError("anything"), "anything"),
 ])
@@ -430,7 +412,7 @@ def test_nothing_that_stops_it_fails_the_command(tmp_path, monkeypatch, stop, sa
     assert f"warning: the second pass by {ANNOTATOR} stopped" in played["stderr"]
 
 
-def test_a_judging_whose_second_pass_reaches_its_price_limit_says_so_and_judging_again_finishes_it(
+def test_a_judging_whose_second_pass_reaches_its_budget_says_so_and_judging_again_finishes_it(
         tmp_path, monkeypatch):
     played = _played(tmp_path, "limited", *NONE)
     assert played["code"] == 0, played["stderr"]
@@ -439,17 +421,15 @@ def test_a_judging_whose_second_pass_reaches_its_price_limit_says_so_and_judging
                "--env-file", tmp_path / "absent.env", *SECOND_PASS]
 
     def limited(*_args: Any, **_kept: Any) -> None:
-        raise PriceLimitReached(1.0, needs_usd=0.5, left_usd=0.25)
+        raise SpendReached(0.25)
 
     with monkeypatch.context() as patched:
         patched.setattr(second_pass_job, "judging_pass", limited)
         stopped = _ran(judging)
     assert stopped["code"] == 0, stopped["stderr"]
     assert "Traceback" not in stopped["stderr"]
-    assert (f"warning: the second pass by {ANNOTATOR} stopped before it finished: the next prompt "
-            "would take what the run is charged over its $1.00 limit (it needs $0.50 held"
-            in stopped["stderr"])
-    assert "a limit of at least $1.25 holds it" in stopped["stderr"]
+    assert f"warning: the second pass by {ANNOTATOR} stopped before it finished" in stopped["stderr"]
+    assert "the $0.2500 its budget had left" in stopped["stderr"]
     assert _came_to(_summary(stopped)) == ("stopped", 4, 0, 0, 4)
 
     again = _ran(judging)

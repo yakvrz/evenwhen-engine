@@ -25,7 +25,7 @@ from evenwhen.cli.model_args import (
     add_speaking_args,
 )
 from evenwhen.cli.printed import PRINTED
-from evenwhen.cli.printed_estimate import print_the_estimate, print_the_price
+from evenwhen.cli.printed_estimate import print_the_estimate
 from evenwhen.cli.provider_defaults import (
     default_max_parallelism,
     network_attempts,
@@ -40,7 +40,6 @@ from evenwhen.episodes.receiver import DEFAULT_WAIT_SECONDS as DEFAULT_SPANS_WAI
 from evenwhen.episodes.receiver import Receiver
 from evenwhen.episodes.settings import DEFAULT_COUNTERPART_ATTEMPTS
 from evenwhen.evaluation.judging import JUDGED_AT_ONCE
-from evenwhen.jobs.direct_clients import clients_of
 from evenwhen.jobs.models import DEFAULT_MODEL
 from evenwhen.jobs.play import play
 from evenwhen.jobs.play_settings import NoAgentVersion, PlayRequest, PlaySettings
@@ -76,7 +75,7 @@ def play_request(args: argparse.Namespace) -> PlayRequest:
     return PlayRequest(settings=settings, run_dir=run_dir, records=the_records_of(args.readings),
                        recorded_runs=recorded_runs_of(run_dir), variables=os.environ.get,
                        grant=getattr(args, "grant", None),
-                       clients=clients_of(services_of(args), network_attempts), observer=PRINTED,
+                       clients=services_of(args).clients(network_attempts), observer=PRINTED,
                        spans=lambda wait: _receiver(args.otlp_port, wait),
                        deadline=args.deadline, estimate_only=args.estimate,
                        loading=package_loading(), services=services_of(args))
@@ -225,9 +224,7 @@ def run(args: argparse.Namespace) -> None:
         result = play(request)
     except NoAgentVersion as missing:
         raise SystemExit(missing.cli_text) from None
-    if result.estimate is not None and request.services.rate_card is not None:
-        print_the_price(result.estimate)
-    elif result.estimate is not None:
+    if result.estimate is not None:
         print_the_estimate(result.estimate, result.standing)
     if result.failed:
         raise SystemExit(1)

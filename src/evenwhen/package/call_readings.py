@@ -1,4 +1,4 @@
-"""What Evenwhen's side reads from a call's recording for a rule's code, as plain data, and its
+"""What is read from a call's recording for a rule's code, as plain data, and its
 JSON form: the agent's voice by utterance (`package/speakers.py`), the language of each window of
 its speech (`package/languages.py`), the stretches where the person's track holds sound, and the
 words the agent spoke where it said a number of four or more digits (`package/spoken_numbers.py`).

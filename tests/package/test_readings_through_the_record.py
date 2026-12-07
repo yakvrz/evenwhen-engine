@@ -1,8 +1,7 @@
-"""A rule in the developer's package that reads the agent's voice, run on a call whose recording
-Evenwhen's side keeps, is decided from the readings fetched through the record of calls: the same
-outcome where the record is in this process, reached through JSON, or reached from a package run
-in a child process; and can't tell where the record doesn't have the recording. The readings cross as JSON and
-back as they were."""
+"""A rule in the package that reads the agent's voice is decided from the readings fetched through
+the record of the run's calls: the same outcome where the record is in this process or reached
+from a package run in a child process; and can't tell where the record doesn't have the
+recording. The readings cross to the child process as JSON and back as they were."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -18,7 +17,7 @@ from evenwhen.core.data import read_jsonl
 from evenwhen.episodes.runner import play_episodes
 from evenwhen.episodes.settings import Players, PlayingLimits, Spans
 from evenwhen.episodes.sources import AgentSource
-from evenwhen.evaluation.call_record_in_process import InProcessCallRecord
+from evenwhen.evaluation.call_record_in_process import InProcessCallRecord, call_record
 from evenwhen.package import languages, speakers, spoken_numbers
 from evenwhen.package.call_readings import (
     CallReadings,
@@ -36,7 +35,6 @@ from evenwhen.package.loader import load
 from evenwhen.package.outcomes import by_code
 from evenwhen.runs import artifacts as run_artifacts
 from evenwhen.runs.evidence import episode_snapshots
-from loopback import call_record_over_json, caller_over_json
 
 #: A rule the developer copied into the package that reads the agent's voice.
 KEEPS_ONE_VOICE = '''
@@ -73,8 +71,8 @@ class _English:
 
 @pytest.fixture(scope="module")
 def played(tmp_path_factory):
-    """One call of the order desk played through JSON, so the run's folder holds no recording
-    and the caller's record, under ``service``, does; and the package with the copied rule."""
+    """One call of the order desk played, its recording kept in the run's folder; and the package
+    with the copied rule."""
     root = tmp_path_factory.mktemp("readings")
     directory = voice_desk.package(root)
     with (directory / "requirements.py").open("a", encoding="utf-8") as written:
@@ -85,19 +83,16 @@ def played(tmp_path_factory):
         scenario="asks_to_cancel_a_shipped_order", episode="episode_001", number=1)])
     with pytest.MonkeyPatch.context() as monkeypatch, \
             voice_desk.the_desk(accounts, monkeypatch) as (_desk, live, transcription):
-        caller, _kept = caller_over_json(live.counterpart(transcription.transcriber()),
-                                         root / "service")
+        caller = live.counterpart(transcription.transcriber())
         play_episodes(observer=PRINTED, package=package, planned_path=planned,
                       run_dir=root / "run", players=Players(
                           AgentSource(None, agent_version="desk-v1"), caller, spoken=True),
                       limits=PlayingLimits(max_parallelism=1), spans=Spans(None))
     run = root / "run"
     [row] = read_jsonl(run / run_artifacts.EPISODES)
-    assert not list((run / run_artifacts.RECORDINGS_DIR).glob("*.wav"))
     return SimpleNamespace(directory=directory, package=package, run=run, row=row,
                            snapshots=episode_snapshots(run, [row])[row["episode"]],
-                           record=InProcessCallRecord(
-                               SimpleNamespace(of=lambda run_id: root / "service")))
+                           record=call_record(run))
 
 
 @pytest.fixture
@@ -120,24 +115,19 @@ def _came_to(package, played, record) -> str:
         return getattr(found, "outcome", found)
 
 
-def test_a_rule_reading_the_agents_voice_is_decided_through_the_record_as_in_process(
-        played, stand_ins, tmp_path):
-    over_json, kept = call_record_over_json(played.record)
+def test_a_rule_reading_the_agents_voice_is_decided_through_the_record(played, stand_ins,
+                                                                       tmp_path):
     assert _came_to(played.package, played, played.record) == NO_BREACH
-    assert _came_to(played.package, played, over_json) == NO_BREACH
-    assert [call for call, _ in kept.requests] == ["call_record.readings"]
     assert _came_to(played.package, played, _nothing_kept(tmp_path)) == CANT_TELL
 
 
 def test_a_package_run_in_a_child_process_asks_its_parent_for_the_readings(played, stand_ins,
                                                                           tmp_path):
-    over_json, kept = call_record_over_json(played.record)
     package = ChildProcess.loaded(played.directory, with_dry_run=False, copied=(), origin=None,
                                   launcher=start_child, plays=False,
                                   connections=ConnectionPolicy(allowed=lambda address: False))
     try:
-        assert _came_to(package, played, over_json) == NO_BREACH
-        assert [call for call, _ in kept.requests] == ["call_record.readings"]
+        assert _came_to(package, played, played.record) == NO_BREACH
         assert _came_to(package, played, _nothing_kept(tmp_path)) == CANT_TELL
     finally:
         package.host.close()

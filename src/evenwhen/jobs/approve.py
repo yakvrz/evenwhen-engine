@@ -15,7 +15,6 @@ from evenwhen.jobs.loading import say_what_the_load_said
 from evenwhen.package.loader import DEFAULT_LOADING, PackageLoading, load
 from evenwhen.runs import discovery
 from evenwhen.runs.lineage_schema import discovered_lineage
-from evenwhen.runs.withheld import CustomerCopy
 
 
 @dataclass(frozen=True)
@@ -24,9 +23,7 @@ class ApproveRequest:
     package at ``package`` as it stands, loaded as ``loading`` says
     (:class:`~evenwhen.package.loader.PackageLoading`); the evidence behind it found among the
     runs under ``root``. With ``withdraw``, the approval of that version that
-    stands is withdrawn instead, because of ``reason``. As a customer's copy, ``customer``, None
-    for the operator's own, what comes back names each run and the package as the copy says
-    (:class:`~evenwhen.runs.withheld.CustomerCopy`)."""
+    stands is withdrawn instead, because of ``reason``."""
 
     package: str
     fingerprint: str
@@ -36,7 +33,6 @@ class ApproveRequest:
     reason: str | None = None
     root: str = "."
     loading: PackageLoading = DEFAULT_LOADING
-    customer: CustomerCopy | None = None
 
 
 @dataclass(frozen=True)
@@ -55,17 +51,7 @@ def approve(request: ApproveRequest) -> Approved:
     stands is another version; or withdraw it. What stands behind the version is worked out
     before the approval is written, so a refusal on the way writes nothing; approving is the
     operator's call and is never refused for want of evidence. A package the load refuses raises
-    :class:`~evenwhen.package.loaded.Refused`. What comes back is the customer's copy where the
-    request asks for one."""
-    approved = _approved(request)
-    customer = request.customer
-    if customer is None:
-        return approved
-    return Approved(customer.named(approved.approval), Path(customer.named(str(approved.kept))),
-                    customer.named(approved.behind))
-
-
-def _approved(request: ApproveRequest) -> Approved:
+    :class:`~evenwhen.package.loaded.Refused`."""
     if request.reason is not None and not request.withdraw:
         raise RefusedValue("a reason is given, and it says why an approval is withdrawn, but "
                            "nothing is withdrawn", ": pass --withdraw",
@@ -84,8 +70,7 @@ def _approved(request: ApproveRequest) -> Approved:
     identity = package.identity()
     runs, mutants = _judged_runs_under(request.root)
     behind = validation.standing_behind(
-        identity, [one.name for one in package.requirements], runs, records, mutants,
-        customer=request.customer is not None)
+        identity, [one.name for one in package.requirements], runs, records, mutants)
     approval = approvals.approve(kept, identity, request.fingerprint, request.by)
     return Approved(approval, kept, behind)
 

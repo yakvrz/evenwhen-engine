@@ -90,7 +90,6 @@ from evenwhen.package.speech_figures import FIGURES, refuse_stale
 from evenwhen.package.spoken import spoken_turns
 from evenwhen.runs import artifacts as run_artifacts
 from evenwhen.runs.evidence import episode_snapshots
-from evenwhen.runs.withheld import CustomerCopy
 
 PASSED = "passed"
 FAILED = "failed"
@@ -99,21 +98,18 @@ FAILED = "failed"
 NOT_CHECKED = ("each model's answer on the conversation, and each quote of a call, a tool's "
                "result, the records or a document")
 NOT_HEARD = "the transcriber's accuracy on each recording, and the audio judge's answer on it"
-NOT_RUN = ("what the code of each rule taken from a standard by name met, which runs on "
-           "Evenwhen's side")
+NOT_RUN = "what the code of each rule taken from a standard by name met"
 
 
 @dataclass(frozen=True)
 class RecheckRequest:
     """A judged run to recheck, by its directory, against the package at ``package``, loaded as
-    ``loading`` says (:class:`~evenwhen.package.loader.PackageLoading`); as a customer's copy,
-    ``customer``, None for the operator's own (:class:`~evenwhen.runs.withheld.CustomerCopy`)."""
+    ``loading`` says (:class:`~evenwhen.package.loader.PackageLoading`)."""
 
     run: str
     package: str
     observer: Observer
     loading: PackageLoading = DEFAULT_LOADING
-    customer: CustomerCopy | None = None
 
 
 def recheck(request: RecheckRequest) -> dict[str, Any]:
@@ -194,7 +190,7 @@ def recheck(request: RecheckRequest) -> dict[str, Any]:
                                           *([NOT_RUN] if any(one.taken is not None
                                                              for one in package.requirements)
                                             else ())])}
-    return rechecked if request.customer is None else request.customer.named(rechecked)
+    return rechecked
 
 
 def _code_checked(checks: dict[str, dict[str, Any]], where: Mapping[str, str],

@@ -12,7 +12,6 @@ from evenwhen.core.observer import Observer
 from evenwhen.core.report_format import counted, listed
 from evenwhen.episodes.reported_system import (
     NO_SPANS_EXPORTED,
-    NO_SPANS_EXPORTED_TO_A_CUSTOMER,
     reported_itself,
     system_under_test,
 )
@@ -21,6 +20,10 @@ from evenwhen.episodes.reported_system import (
 #: records at the start whole and, of those at the end, what changed. This is about 5,000 input
 #: tokens at four bytes a token, more than the rest of a prompt on a short conversation.
 _LARGE_RECORDS_BYTES = 20_000
+
+#: :data:`NO_SPANS_EXPORTED` said without an option of a command.
+_NO_SPANS_EXPORTED_STATED = ("the agent exported no spans, and the version named for the run "
+                             "records what you say it runs")
 
 
 def system_said(system: Mapping[str, Any]) -> str:
@@ -61,7 +64,7 @@ def say_the_system_under_test(row: Mapping[str, Any], observer: Observer) -> Non
     said = system_said(system)
     agent = [turn for turn in row["turns"] if turn["sender"] == AGENT_SENDER]
     if system["spans"] == 0 and reported_itself(agent):
-        stated = (system_said({**system, "why": NO_SPANS_EXPORTED_TO_A_CUSTOMER})
+        stated = (system_said({**system, "why": _NO_SPANS_EXPORTED_STATED})
                   if system["why"] == NO_SPANS_EXPORTED else said)
         observer.status(f"note: on the first conversation played, {stated}.", quotes=True,
                         cli_statement=f"note: on the first conversation played, {said}.")

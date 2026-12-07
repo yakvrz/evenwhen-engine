@@ -1,6 +1,6 @@
 """The results report's flags by rule: each rule that has something to read, in the order to read
 them, the rules with the most flags and second-pass rejections first, since reading a rule's flags
-is how a customer tells a problem in the agent from a problem in the rule; each flag's evidence, and
+is how a reader tells a problem in the agent from a problem in the rule; each flag's evidence, and
 each ambiguous answer's two interpretations."""
 from __future__ import annotations
 

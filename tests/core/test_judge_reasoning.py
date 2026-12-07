@@ -406,7 +406,6 @@ def test_a_usage_block_without_reasoning_records_none():
 
 def _run_estimate(model, out_dir, *, counterpart_reasoning_effort="none",
                   judge_reasoning_effort=contracts.DEFAULT_JUDGE_REASONING_EFFORT):
-    from evenwhen.core.pricing import DEFAULT_RATES
     from evenwhen.estimates.run_total import run_estimate
     from evenwhen.package.loader import load
 
@@ -417,13 +416,12 @@ def _run_estimate(model, out_dir, *, counterpart_reasoning_effort="none",
                                                         contracts.DEFAULT_JUDGE_MAX_TOKENS)),
                         limits=(8, PlayingLimits().max_call_seconds),
                         synthetic=synthetic_conversations(package, spoken=False, max_turns=8),
-                        runs_root=recorded_runs_of(out_dir),
-                        rates=DEFAULT_RATES)["estimate"]
+                        runs_root=recorded_runs_of(out_dir))["estimate"]
 
 
 def test_a_runs_estimate_states_the_token_cap_in_its_cost_alone(tmp_path, tabled):
     estimate = _run_estimate(SMALL, tmp_path, judge_reasoning_effort="medium")
-    assert set(estimate) == {"price", "conversations", "playing", "judging", "cost_usd"}
+    assert set(estimate) == {"conversations", "playing", "judging", "cost_usd"}
     priced = estimate["cost_usd"]
     assert priced["usd_at_the_token_cap"] == pytest.approx(
         estimate["playing"]["usd_at_the_token_cap"]

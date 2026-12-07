@@ -1,8 +1,8 @@
-"""What Evenwhen's side reads from a spoken conversation's recording for a rule's code, worked
-out once each: the agent's voice compared across the call (`package/speakers.py`), the language
+"""What the engine reads from a spoken conversation's recording for a rule's code, worked out
+once each: the agent's voice compared across the call (`package/speakers.py`), the language
 of each window of its speech (`package/languages.py`), where the person's track holds sound, and
 the words the agent spoke where it said a number of four or more digits
-(`package/spoken_numbers.py`). The developer's side reads them through the record of calls, all
+(`package/spoken_numbers.py`). A package's own code reads them through the record of calls, all
 four at once (:func:`call_readings`, `package/fetched_readings.py`).
 """
 from __future__ import annotations

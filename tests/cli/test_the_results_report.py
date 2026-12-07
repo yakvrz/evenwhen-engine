@@ -470,21 +470,12 @@ def test_a_lineage_older_than_the_last_is_still_refused(judged, tmp_path):
         results_run.run_and_report(run)
 
 
-def test_the_report_of_a_second_pass_records_no_price(read_again):
-    """A second pass's report is of what it re-read: the price of a rule judged includes it."""
+def test_each_pass_reports_its_model_cost(read_again):
     run = read_again["out"]
     [beside] = run.glob("report.*selection*.json")
     written = json.loads(beside.read_text(encoding="utf-8"))
-    assert "charges" not in written and all("charge" not in one
-                                            for one in written["conversations"])
-    assert "| Model cost |" in beside.with_suffix(".md").read_text(encoding="utf-8")
-    # The first pass's price counts each rule once, whatever the second pass re-read, and its cost
-    # in model calls is in each report.
     first = desk.report(run)
-    assert first["charges"]["rules_judged"] == sum(
-        1 for episode in first["conversations"] for row in episode["requirements"]
-        if row.get("asked") and not row.get("no_answer"))
-    assert first["charges"]["rules_judged"] > 0
+    assert "| Model cost |" in beside.with_suffix(".md").read_text(encoding="utf-8")
     assert "usd" in written["cost"] and "usd" in first["cost"]
 
 

@@ -3,7 +3,7 @@ reads for them, or, for flags, the page a person confirms or rejects each on; th
 annotator returned, recorded; and one flag marked confirmed or false. No model is called."""
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -23,11 +23,11 @@ from evenwhen.evaluation import (
     selections,
     versions,
 )
+from evenwhen.jobs import reading_pages
 from evenwhen.jobs.loading import say_what_the_load_said
 from evenwhen.package.loader import DEFAULT_LOADING, PackageLoading, load
 from evenwhen.runs import artifacts as run_artifacts
 from evenwhen.runs.lineage_schema import package_of_run
-from evenwhen.runs.withheld import CustomerCopy
 
 #: The flags page's file, in the folder ``label --out`` names.
 FLAGS_PAGE = "flags.html"
@@ -68,11 +68,7 @@ class ChooseRequest:
     """Pairs to choose over the conversations of the runs ``runs`` names and the rules of the
     package at ``package``, as it is now, loaded as ``loading`` says
     (:class:`~evenwhen.package.loader.PackageLoading`); the sample recorded beside the table at
-    ``table``; with ``out``, what an annotator reads for them written there; and as a customer's
-    copy, ``customer``, None for the operator's own
-    (:class:`~evenwhen.runs.withheld.CustomerCopy`), whose page names no command to record what
-    the annotator saves; and what writes the pages an annotator reads the pairs on, None where
-    the caller writes none (:attr:`~evenwhen.jobs.services.Services.reading_pages`)."""
+    ``table``; and with ``out``, what an annotator reads for them written there."""
 
     package: str
     runs: Sequence[str]
@@ -81,8 +77,6 @@ class ChooseRequest:
     choice: PairChoice = field(default_factory=PairChoice)
     out: str | None = None
     loading: PackageLoading = DEFAULT_LOADING
-    customer: CustomerCopy | None = None
-    reading_pages: Callable[..., dict[str, Any]] | None = None
 
 
 @dataclass(frozen=True)
@@ -134,19 +128,14 @@ def choose_pairs(request: ChooseRequest) -> dict[str, Any]:
     if not selections.drawn_pairs(selection):
         raise RefusedValue("this sample has no pairs")
     selections.record_selection(request.table, selection)
-    customer = request.customer
     if request.out is None:
-        chosen = {"sample": selection["id"], "chosen": selection["chosen"],
-                  "pairs": len(selections.drawn_pairs(selection)), "table": str(request.table)}
-        return chosen if customer is None else customer.named(chosen)
+        return {"sample": selection["id"], "chosen": selection["chosen"],
+                "pairs": len(selections.drawn_pairs(selection)), "table": str(request.table)}
     out = Path(request.out)
     out.mkdir(parents=True, exist_ok=True)
     if request.choice.flags or request.choice.kept:
         return _write_the_flags_page(request, selection, runs, out)
-    if request.reading_pages is None:
-        raise RefusedValue("this install writes no pages for an annotator to read pairs on",
-                           ": choose flags with --flags or --all-flags, whose page marks each")
-    return request.reading_pages(request, selection, package, held, out)
+    return reading_pages.written(request.table, selection, package, held, out)
 
 
 def _write_the_flags_page(request: ChooseRequest, selection: Mapping[str, Any],
@@ -156,12 +145,9 @@ def _write_the_flags_page(request: ChooseRequest, selection: Mapping[str, Any],
     written, as the command prints it."""
     flags = _flags_shown(selection, runs, request.choice.report)
     page = out / FLAGS_PAGE
-    customer = request.customer
-    text = flag_page.flags_page(flags, labels=str(request.table))
-    page.write_text(text if customer is None else customer.named(text), encoding="utf-8")
-    written = {"sample": selection["id"], "chosen": selection["chosen"], "pairs": len(flags),
-               "page": str(page), "table": str(request.table)}
-    return written if customer is None else customer.named(written)
+    page.write_text(flag_page.flags_page(flags, labels=str(request.table)), encoding="utf-8")
+    return {"sample": selection["id"], "chosen": selection["chosen"], "pairs": len(flags),
+            "page": str(page), "table": str(request.table)}
 
 
 def _flags_shown(selection: Mapping[str, Any], runs: Sequence[Path],

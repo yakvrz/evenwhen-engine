@@ -2,20 +2,15 @@
 
 A job asks what a run will cost before it is played, and what judging the conversations a run
 holds will cost, before any model is called. The request is plain data: the package as JSON
-holds it (:meth:`~evenwhen.package.loaded.Package.as_json`), the models of each stage, the rate
-card, and what each rule's code met on the conversations to price, run on the job's side, as a
-judging pass sends it to the judge: the dry run's synthetic conversations for a run, the
-conversations the run holds for a judging. What comes back is the figures the job shows, holds
-the run to a price limit by, and reserves under a grant.
+holds it (:meth:`~evenwhen.package.loaded.Package.as_json`), the models of each stage, and what
+each rule's code met on the conversations to estimate: the dry run's synthetic conversations for
+a run, the conversations the run holds for a judging. What comes back is the figures the job
+shows and reserves under a budget.
 
-No prompt crosses: the estimate writes the judge's prompts to count and size them, behind this
-interface, and reads Evenwhen's record of the package's earlier runs there: their model calls,
-the replies saved for their prompts and the projections of their passes. A run is named by its
-identifier. An estimate that reaches Evenwhen's service raises
-:class:`~evenwhen.episodes.stops.ServiceFailed` where the service could not be reached or broke
-off. The estimate in the engine's process is
-:class:`~evenwhen.estimates.in_process.InProcessEstimates`, and every value has a JSON form
-(`evaluation/estimate_json.py`).
+The estimate writes the judge's prompts to count and size them, and reads the record of the
+package's earlier runs: their model calls, the replies saved for their prompts and the
+projections of their passes. A run is named by its identifier. The estimate is
+:class:`~evenwhen.estimates.in_process.InProcessEstimates`.
 """
 from __future__ import annotations
 
@@ -24,8 +19,7 @@ from dataclasses import dataclass
 from typing import Any, NamedTuple, Protocol
 
 from evenwhen.core.contracts import BRIEF_CHECK_STAGE, HEARING_STAGE, JUDGE_STAGE
-from evenwhen.core.pricing import Rates
-from evenwhen.evaluation.judge_interface import ChargedSoFar, ConversationToJudge, RuleToJudge
+from evenwhen.evaluation.judge_interface import ConversationToJudge, RuleToJudge
 from evenwhen.package.running import Fault
 
 
@@ -75,9 +69,9 @@ class SyntheticConversation:
 @dataclass(frozen=True)
 class RunToEstimate:
     """A run of one conversation of each of ``scenarios``, before it is played: the package as
-    JSON holds it, the simulated user's model and the judging models, the turn limit of a
-    written conversation and the time limit of a call, the rate card, the dry run's synthetic
-    conversations, and the transcriber's model of a spoken run, None for a written one."""
+    JSON holds it, the simulated user's model and the judging models, the turn limit of a written
+    conversation and the time limit of a call, the dry run's synthetic conversations, and the
+    transcriber's model of a spoken run, None for a written one."""
 
     package: Mapping[str, Any]
     scenarios: tuple[str, ...]
@@ -85,7 +79,6 @@ class RunToEstimate:
     judges: PricedJudges
     max_turns: int
     max_call_seconds: float
-    rates: Rates
     synthetic: tuple[SyntheticConversation, ...]
     transcriber: str | None = None
 
@@ -94,14 +87,11 @@ class RunToEstimate:
 class JudgingToEstimate:
     """A judging pass over the conversations a run holds, each as the judge is asked it, with
     the rules the pass puts to the judge on it: the package as JSON holds it; ``run`` the run's
-    identifier, which names Evenwhen's record of it, its calls' recordings among it; how many
-    conversations the run holds, ``played``; the identifier of the run it was carried from, whose
-    record alone measures it, None where it was not carried; the judging models, the rate card and
-    how many calls the pass makes at once. ``so_far`` is what the run is charged before the pass, as
-    the developer's side reads it, so that what the run holds that its reports have not charged yet
-    counts into the price, as a pass that writes the run's report is charged it; None for a sample's
-    pass, which is not. ``tried`` where another part of the same estimate prices the smoke test's
-    calls already."""
+    identifier, which names the record of it, its calls' recordings among it; how many conversations
+    the run holds, ``played``; the identifier of the run it was carried from, whose record alone
+    measures it, None where it was not carried; the judging models and how many calls the pass makes
+    at once. ``tried`` where another part of the same estimate prices the smoke test's calls
+    already."""
 
     package: Mapping[str, Any]
     run: str
@@ -109,9 +99,7 @@ class JudgingToEstimate:
     carried_from: str | None
     conversations: tuple[ConversationToJudge, ...]
     judges: PricedJudges
-    rates: Rates
     at_once: int = 1
-    so_far: ChargedSoFar | None = None
     tried: bool = False
 
 
@@ -119,19 +107,11 @@ class Estimating(Protocol):
     """The estimate a job asks."""
 
     def run(self, request: RunToEstimate) -> dict[str, Any]:
-        """What the run will cost: ``{"estimate": {...}}``, with its ``price`` at the rate card
-        and what its model calls cost Evenwhen, by stage."""
+        """What the run's model calls will cost, by stage: ``{"estimate": {...}}``."""
         ...
 
     def judging(self, request: JudgingToEstimate) -> dict[str, Any]:
-        """What the judging pass will cost Evenwhen, by stage: ``{"estimate": {...}}``."""
-        ...
-
-    def price(self, request: JudgingToEstimate) -> dict[str, Any]:
-        """What the judging pass can add to the run's price at the rate card: Evenwhen's fee,
-        ``usd_likely`` and ``usd_upper_bound`` under ``fee``, each from what the run holds that no
-        report has charged where the request says what it is charged so far; and the models'
-        likely cost under ``models``."""
+        """What the judging pass's model calls will cost, by stage: ``{"estimate": {...}}``."""
         ...
 
     def passed(self, run: str, asked_in: str, estimate: Mapping[str, Any]) -> None:

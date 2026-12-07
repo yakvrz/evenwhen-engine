@@ -548,7 +548,7 @@ class Registration:
                           {})
 
     def tear_down(self, episode: str, account: Any) -> None:
-        """Have the customer's systems remove the account."""
+        """Have the operator's systems remove the account."""
         self._hook("tear_down", {"conversation_id": episode, "account": dict(account)}, {})
 
     def _hook(self, name: str, body: Mapping[str, Any],

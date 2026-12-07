@@ -63,8 +63,8 @@ def _rates_declared_in_the_environment():
 
 @pytest.fixture(autouse=True, scope="session")
 def _the_library_in_this_process():
-    """A test below a job reaches the library of standards in this process, as the lab's
-    command line has every command do."""
+    """A test below a job reaches the library of standards in this process, as the command line
+    has every command do."""
     from evenwhen.evaluation.library_in_process import InProcessLibrary
     from evenwhen.package.library import used
 
@@ -74,8 +74,8 @@ def _the_library_in_this_process():
 
 @pytest.fixture(autouse=True, scope="session")
 def _the_record_of_calls_in_this_process():
-    """A test below a job reaches the record of a run's calls kept beside the run, as the lab's
-    command line has every command do."""
+    """A test below a job reaches the record of a run's calls kept beside the run, as the command
+    line has every command do."""
     from evenwhen.evaluation.call_record_in_process import call_record
     from evenwhen.package.call_record import used
 
@@ -291,9 +291,6 @@ GATE_TEST_PATHS = frozenset({
     "tests/test_sizes.py",
     "tests/test_parameters.py",
     "tests/test_package_code_boundary.py",
-    "tests/test_simulated_user_boundary.py",
-    "tests/test_judge_boundary.py",
-    "tests/test_sides.py",
     "tests/test_statements_name_no_command.py",
 })
 

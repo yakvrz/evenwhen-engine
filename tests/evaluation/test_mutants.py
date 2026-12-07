@@ -20,17 +20,12 @@ import shutil
 import pytest
 
 import order_desk_run as desk
-from collected import Collected
 from evenwhen.core import model_rates
 from evenwhen.core.completion import ProviderCompletion
 from evenwhen.core.endings import as_cut_off
-from evenwhen.evaluation.package_records import PackageRecords
 from evenwhen.evaluation.run_conversations import digests_of
 from evenwhen.evaluation.undecided import mutant_flagged
-from evenwhen.jobs import in_process
-from evenwhen.jobs.calibrate import CalibrateRequest, calibrate
 from evenwhen.package.loader import load
-from evenwhen.runs.withheld import CustomerCopy
 from four_files import with_requirements
 from order_desk import Judge, no_breach, trial_reply, written
 from scripted_models import judging_models
@@ -288,19 +283,6 @@ def test_a_firing_row_on_no_pair_is_said(played, tmp_path):
     assert code in (0, None), err
     assert "1 row matching no pair of a fault's rule" in err
     assert "The --triggered file has 1 row matching no pair" in out
-
-
-def test_a_customers_copy_says_it_without_naming_the_option(played, tmp_path):
-    run = played["runs"]["desk-v1-cancels-shipped"]["out"]
-    path = tmp_path / "firing.jsonl"
-    path.write_text(json.dumps({"conversation": "no-such-conversation", "requirement": A,
-                                "triggered": True, "read_from": "the log"}) + "\n")
-    rendered = calibrate(CalibrateRequest(judging_cost=in_process.judging_took,
-        runs=[str(run)], package=str(played["package"]), tables=[],
-        records=PackageRecords.beside(played["package"]), observer=Collected(),
-        firing=str(path), customer=CustomerCopy())).rendered
-    assert "The file of where each fault triggered has 1 row matching no pair" in rendered
-    assert "--triggered" not in rendered
 
 
 @pytest.mark.parametrize("line, refused", [

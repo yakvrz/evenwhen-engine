@@ -1,6 +1,6 @@
 """What the rest of the code reads off a report: each requirement's result on a conversation and
-whether it is pending, came up or failed, the pages the judge answered, what each conversation is
-charged, the rules that applied to no conversation, and the refusal of a partial report."""
+whether it is pending, came up or failed, the pages the judge answered, the rules that applied to
+no conversation, and the refusal of a partial report."""
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -11,11 +11,6 @@ from evenwhen.core.contracts import (
     CAME_UP,
     DID_NOT_COME_UP,
 )
-from evenwhen.core.pricing import (
-    Rates,
-    charge,
-    prompts_read,
-)
 from evenwhen.core.refusal import RefusedValue
 from evenwhen.core.report_format import counted
 
@@ -23,16 +18,6 @@ from evenwhen.core.report_format import counted
 def judge_pages(row: Mapping[str, Any]) -> list[str]:
     """The pages the judge was asked for one requirement on one episode."""
     return list(reading_of(row).get("asked") or ())
-
-
-def charge_of(episode: Mapping[str, Any], row: Mapping[str, Any], rates: Rates, *,
-              carried: bool) -> dict[str, Any]:
-    """What the conversation ``row`` holds is charged at ``rates``, ``episode`` as a report
-    judged it; ``carried`` whether its run was carried from another
-    (:func:`~evenwhen.core.pricing.charge`)."""
-    return charge(row, rates, brief=episode.get("brief"),
-                  judged=not any(is_pending(one) for one in episode["requirements"]),
-                  prompts=prompts_read(episode["requirements"]), carried=carried)
 
 
 def judge_answered(report: Mapping[str, Any]) -> bool:

@@ -1,9 +1,8 @@
-"""The record of a run's calls, as the developer's side reads it back: the recording, fetched to be
-played, the built-in measures read from it, its timing read again, what a rule's code reads from
-it (`package/call_readings.py`), and the row of a call recorded under an earlier episode schema
-read again. The record stays with whoever conducted the calls
-(`episodes/call_interface.py`), which keeps it by run; every value here is plain data, with a JSON
-form (`episodes/call_json.py`, `package/call_readings.py`). The record in the engine's process is
+"""The record of a run's calls, as it is read back: the recording, fetched to be played, the
+built-in measures read from it, its timing read again, what a rule's code reads from it
+(`package/call_readings.py`), and the row of a call recorded under an earlier episode schema read
+again. The record stays with whoever conducted the calls (`episodes/call_interface.py`), which
+keeps it by run; every value here is plain data. The record in the engine's process is
 :class:`~evenwhen.evaluation.call_record_in_process.InProcessCallRecord`. While a command runs,
 the engine reaches the record its caller supplies (:func:`used`, :func:`call_record`).
 """
@@ -66,8 +65,7 @@ class CallRecord(Protocol):
 CallRecordOf = Callable[[Path], CallRecord]
 
 _RECORD: Supplied[CallRecordOf] = Supplied(
-    "this install reaches no record of calls, which Evenwhen's service holds, so it can't read "
-    "a call's recording")
+    "no record of calls is reached, so a call's recording can't be read")
 
 #: Reach the record of calls a function gives while a block runs; the one reached before where
 #: it is None.

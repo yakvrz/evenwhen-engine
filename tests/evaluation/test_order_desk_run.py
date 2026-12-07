@@ -322,8 +322,6 @@ def test_a_conversation_cut_off_is_judged_on_what_came_before_the_stop(tmp_path)
     section = page[page.index("Truncated conversations\n"):page.index("## 3. How far")]
     assert section.count("The test stopped it at its turn limit") == 4
     assert "left undecided: the test stopped it at its turn limit" in page
-    assert all(episode["charge"]["charged"] for episode in written["conversations"])
-    assert (written["charges"]["charged"], written["charges"]["not_charged"]) == (4, 0)
 
 
 def test_a_cancellation_stopped_by_the_repeated_message_guard_keeps_its_flag(tmp_path):

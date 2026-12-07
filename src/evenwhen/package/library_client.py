@@ -3,8 +3,8 @@ calls of a name and a JSON text, whatever carries them (:class:`LibraryClient`),
 call answered from a library at the other end (:func:`answered`).
 
 The calls are ``library.listing``, ``library.copied`` and ``library.dry_run``; their JSON is in
-`package/library_json.py`. Evenwhen's service answers them, and so does a command for the child
-process a package's code is loaded in (`package/child_process.py`).
+`package/library_json.py`. A command answers them for the child process a package's code is
+loaded in (`package/child_process.py`).
 """
 from __future__ import annotations
 

@@ -26,7 +26,6 @@ from evenwhen.evaluation.judge_interface import (
     Judging,
     JudgingFinished,
     JudgingRequest,
-    PriceCeiling,
     RuleJudged,
     SpendLimit,
 )
@@ -77,10 +76,9 @@ class PlayedEpisodes:
 
 
 class Held(NamedTuple):
-    """What a pass is held to: the price ceiling, the deadline, with what its caller asks to
-    stop it sooner, and what its model calls may bill, each None for none."""
+    """What a pass is held to: the deadline, with what its caller asks to stop it sooner, and
+    what its model calls may bill, each None for none."""
 
-    ceiling: PriceCeiling | None = None
     deadline: Deadline | None = None
     spend: SpendLimit | None = None
 
@@ -133,8 +131,8 @@ def judged(package: Package, played: PlayedEpisodes, requirements: Sequence[Requ
 
     Every requirement's code runs on every episode before the judge is asked anything, and the
     judge is asked once for the pass (:meth:`~evenwhen.evaluation.judge_interface.Judging.judged`),
-    ``asked_in`` when the pass began, held to what ``held`` holds it to: the price ceiling and
-    what its calls may bill go up with the request, and so do the seconds left before its
+    ``asked_in`` when the pass began, held to what ``held`` holds it to: what its calls may bill
+    goes with the request, and so do the seconds left before its
     deadline; where the deadline passes or its caller cancels the run while the judge is asked,
     the judge is told to stop (:func:`~evenwhen.evaluation.stop_watcher.watched`). A pass of a
     labelling sample names it, ``sample``, by its identifier. What stops the judge is raised."""
@@ -145,7 +143,6 @@ def judged(package: Package, played: PlayedEpisodes, requirements: Sequence[Requ
     deadline = held.deadline
     request = JudgingRequest(
         package_facts(package), tuple(asking.conversations), played.run_id, asked_in,
-        held.ceiling,
         DeadlineLeft(max(0.0, deadline.at - time.monotonic()), deadline.grace)
         if deadline is not None else None, held.spend, sample)
     pending = 0

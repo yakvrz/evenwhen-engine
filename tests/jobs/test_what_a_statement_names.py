@@ -1,6 +1,6 @@
 """What a job tells a caller other than the command line: each refusal it raises and each line
-it says, its statement alone, the runs and the package named by the caller's names
-(:class:`~evenwhen.runs.withheld.CustomerCopy`). Played and judged through the library on the
+it says, its statement alone, the runs and the package named by the caller's names. Played and
+judged through the library on the
 scripted order desk, every refusal and stop these jobs reach says what happened, and none holds
 a command line, an option of one or a path of the folder the jobs work in; the command line's
 own text of each still names the command or the option where it did."""
@@ -22,11 +22,12 @@ from evenwhen.core.refusal import Refusal
 from evenwhen.episodes.deadline import Deadline
 from evenwhen.episodes.receiver import Receiver
 from evenwhen.evaluation.package_records import PackageRecords
-from evenwhen.jobs import in_process, reading_pages
+from evenwhen.jobs import in_process
 from evenwhen.jobs.approve import ApproveRequest, approve
 from evenwhen.jobs.calibrate import CalibrateRequest, calibrate
 from evenwhen.jobs.compare import CompareRequest, compare
-from evenwhen.jobs.judge_again import JudgeRequest, JudgeSettings, judge
+from evenwhen.jobs.judge_again import judge
+from evenwhen.jobs.judge_request import JudgeRequest, JudgeSettings
 from evenwhen.jobs.label import (
     ChooseRequest,
     MarkRequest,
@@ -38,7 +39,6 @@ from evenwhen.jobs.label import (
 from evenwhen.jobs.play import play
 from evenwhen.jobs.play_settings import PlayRequest, PlaySettings
 from evenwhen.jobs.show import ShowRequest, show
-from evenwhen.runs.withheld import CustomerCopy
 from test_library_jobs import ScriptedClients
 from test_statements_name_no_command import COMMAND, OPTION
 
@@ -68,11 +68,21 @@ def desk_runs(tmp_path_factory) -> dict[str, Any]:
     assert not play(_request(found, found["unjudged"], unjudged,
                              settings={"no_judge": True})).failed, unjudged.statuses()
     found["told"] = [told, unjudged]
-    found["customer"] = CustomerCopy({
-        str(package): "the order desk", str(runs): "the runs",
-        str(found["judged"]): "the judged run", str(found["unjudged"]): "the unjudged run",
-        str(work): "the work"})
+    found["names"] = {str(package): "the order desk", str(runs): "the runs",
+                      str(found["judged"]): "the judged run",
+                      str(found["unjudged"]): "the unjudged run", str(work): "the work"}
     return found
+
+
+def _named(found: dict[str, Any], statement: str) -> str:
+    """``statement`` with each path the caller named, as given or resolved, in its name's place,
+    the longest first."""
+    swaps = sorted({(str(form), name) for given, name in found["names"].items()
+                    for form in (Path(given), Path(given).resolve())},
+                   key=lambda one: -len(one[0]))
+    for path, name in swaps:
+        statement = statement.replace(path, name)
+    return statement
 
 
 def _request(found: dict[str, Any], run: Path, observer: Collected, *,
@@ -109,7 +119,7 @@ def _passed() -> Deadline:
 def _check(found: dict[str, Any], statement: str, said: str) -> None:
     """``statement``, named by the caller's names, says ``said`` and holds no command line, no
     option and no path of the folder the jobs work in."""
-    named = found["customer"].named(statement)
+    named = _named(found, statement)
     work = found["work"]
     assert said in named, named
     assert not COMMAND.search(named), named
@@ -237,7 +247,7 @@ REFUSALS: list[tuple[str, Callable[[dict[str, Any]], Any], str]] = [
      lambda f: mark_flag(_marking(f, conversation="zzz")),
      "the judged run has no conversation with the ID or digest 'zzz'"),
     ("pairs chosen two ways",
-     lambda f: choose_pairs(ChooseRequest(reading_pages=reading_pages.written, package=str(f["package"]), runs=[str(f["judged"])],
+     lambda f: choose_pairs(ChooseRequest(package=str(f["package"]), runs=[str(f["judged"])],
                                           table=f["runs"] / "labels.jsonl", observer=Collected(),
                                           choice=PairChoice(every=True, flags=True))),
      "2 ways were asked for"),
@@ -308,7 +318,7 @@ def _stops(found: dict[str, Any]) -> dict[str, tuple[Collected, str]]:
 
 def test_each_stop_and_note_says_what_happened_without_a_command_or_a_path(desk_runs):
     for provoked, (observer, said) in _stops(desk_runs).items():
-        assert any(said in desk_runs["customer"].named(one) for one in observer.stated), (
+        assert any(said in _named(desk_runs, one) for one in observer.stated), (
             provoked, observer.stated)
         for statement in observer.stated:
             _check(desk_runs, statement, "")

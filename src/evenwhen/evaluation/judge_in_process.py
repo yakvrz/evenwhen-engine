@@ -1,5 +1,5 @@
-"""The judge in the engine's process: the judging models' providers, called from here, with the
-prompts written, asked and read here (:class:`~evenwhen.evaluation.judge_interface.Judging`).
+"""The judge: the judging models' providers, with the prompts written, asked and read here
+(:class:`~evenwhen.evaluation.judge_interface.Judging`).
 
 It keeps its record of each run where its run records say (`evaluation/run_records.py`): every
 call each model makes, logged with its prompt, and the replies each model gives, under the page
@@ -29,7 +29,6 @@ from evenwhen.core.contracts import (
 )
 from evenwhen.core.data import read_jsonl
 from evenwhen.core.json_contracts import sha256_text
-from evenwhen.core.price_limit import PriceLimit
 from evenwhen.core.provider_routing import routing_session
 from evenwhen.episodes.deadline import Cancelled, Deadline
 from evenwhen.evaluation.answered import Answers, write_pages
@@ -42,7 +41,6 @@ from evenwhen.evaluation.judge_interface import (
     JudgingRequest,
     PackageFacts,
     PageRead,
-    PriceCeiling,
     TakenRun,
 )
 from evenwhen.evaluation.judge_names import judge_name
@@ -52,12 +50,10 @@ from evenwhen.evaluation.kept_replies import Kept
 from evenwhen.evaluation.logged_provider import (
     Guarded,
     LoggedProvider,
-    Priced,
     SpendStop,
     refuse_past,
 )
 from evenwhen.evaluation.page import SYSTEM
-from evenwhen.evaluation.price_so_far import not_charged_yet
 from evenwhen.evaluation.run_cost import cost as run_cost
 from evenwhen.evaluation.run_cost import pages_held
 from evenwhen.evaluation.run_records import RunRecords
@@ -99,29 +95,17 @@ class _Stopped:
             refuse_past(deadline)
 
 
-#: What holds a pass to its request's price ceiling: from the ceiling and what the run holds
-#: beyond what its reports charged, the price limit each page's charge is held against.
-PriceLimitOf = Callable[[PriceCeiling, float], PriceLimit]
-
-
-def price_limit(ceiling: PriceCeiling, spent: float) -> PriceLimit:
-    """The price limit of a pass in this process alone: the ceiling, with what the run holds
-    beyond what its reports charged spent already."""
-    return PriceLimit(ceiling.limit_usd, ceiling.rates, spent)
-
-
 class InProcessJudge:
     """The judge whose models are ``judge``, and the brief check and the audio judge where they
     are given, each a provider, its record of each run kept where ``records`` says; asking up to
-    ``at_once`` calls at once. A pass with a price ceiling holds each page's charge against the
-    limit ``limit_of`` gives, by default one in this process alone (:func:`price_limit`)."""
+    ``at_once`` calls at once."""
 
     def __init__(self, judge: Any, *, at_once: int, records: RunRecords, brief_check: Any = None,
-                 hearing: Any = None, limit_of: PriceLimitOf = price_limit) -> None:
+                 hearing: Any = None) -> None:
         self.providers = {stage: provider for stage, provider in (
             (JUDGE_STAGE, judge), (BRIEF_CHECK_STAGE, brief_check), (HEARING_STAGE, hearing))
             if provider is not None}
-        self.at_once, self.records, self.limit_of = at_once, records, limit_of
+        self.at_once, self.records = at_once, records
         self._logged: dict[str, dict[str, Any]] = {}
         self._stopped: dict[tuple[str, str], _Stopped] = {}
         self._stopping = threading.Lock()
@@ -172,7 +156,7 @@ class InProcessJudge:
         logged = self._logged[request.run] = self._logged_in(record, request, answered)
         deadline = (Deadline(time.monotonic(), request.deadline.seconds, request.deadline.grace)
                     if request.deadline is not None else None)
-        providers = self._guarded(request, record, logged, deadline, answered)
+        providers = self._guarded(request, logged, deadline, answered)
         models = [Model(stage, names[stage], provider, kept.answers[stage])
                   for stage, provider in providers.items()]
         first = _FirstCalls(record, logged)
@@ -215,25 +199,14 @@ class InProcessJudge:
             session=pass_session(stage, request.run, request.asked_in))
             for stage, provider in self.providers.items()}
 
-    def _guarded(self, request: JudgingRequest, record: Path, logged: Mapping[str, Any],
+    def _guarded(self, request: JudgingRequest, logged: Mapping[str, Any],
                  deadline: Deadline | None, answered: bool) -> dict[str, Any]:
         """Each model's provider, stopped before a page that would carry the pass past what its
         calls may bill, after its deadline and once a message stops it, where the replies are
-        not an answers file's; and the judge and the audio judge before a page whose charge
-        would take what the run is charged over the request's price ceiling, where there is
-        one."""
+        not an answers file's."""
         guarded = dict(logged)
         if answered:
             return guarded
-        ceiling = request.ceiling
-        if ceiling is not None:
-            spent = (0.0 if ceiling.so_far is None
-                     else not_charged_yet(record, ceiling.rates, ceiling.so_far))
-            limit = self.limit_of(ceiling, spent)
-            answered_pages: set[str] = set()
-            for stage in (JUDGE_STAGE, HEARING_STAGE):
-                if stage in guarded:
-                    guarded[stage] = Priced(guarded[stage], limit, answered_pages)
         if request.spend is not None:
             spend = SpendStop(request.spend.limit_usd, request.spend.reserves)
             guarded = {stage: spend.guarded(stage, provider)

@@ -8,7 +8,7 @@ import json
 import shlex
 import sys
 
-from evenwhen.cli.args import add_json_arg, services_of
+from evenwhen.cli.args import add_json_arg
 from evenwhen.cli.loading import package_loading
 from evenwhen.cli.printed import PRINTED
 from evenwhen.core.contracts import READINGS_FILE
@@ -29,7 +29,7 @@ def run(args: argparse.Namespace) -> None:
         resamples=args.resamples, seed=args.seed, compare=args.compare,
         causes_page=args.causes_page, cause_of=args.cause_of, cause=args.cause, why=args.why,
         fixed_in=args.fixed_in, command=shlex.join(["evenwhen", *sys.argv[1:]]),
-        loading=package_loading(), judging_cost=services_of(args).judging_cost))
+        loading=package_loading()))
     if args.json:
         print(json.dumps({"measurement": result.measured, "judging_error": result.figures,
                           "validation": result.validated, **result.untested},

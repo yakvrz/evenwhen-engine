@@ -1,13 +1,11 @@
-"""Evenwhen's side built in the engine's process, as the lab runs it: the simulated user played
-by a model, the simulated caller of a spoken run on a live session, the judge whose models are
-reached through the job's clients, the estimate measured by the runs recorded beside the package,
-what a run's model calls cost, the grants a run is held to, judging from an answers file, the
-pages a reader labels on, the library of standards and the record of a run's calls
-(:class:`~evenwhen.jobs.services.Services`). Each keeps its record of a run in the run's own
-folder."""
+"""The services the jobs use (:class:`~evenwhen.jobs.services.Services`): the simulated user
+played by a model, the simulated caller of a spoken run on a live session, the judge whose models
+are reached through the job's clients, the estimate measured by the runs recorded beside the
+package, what a run's model calls cost, the budgets a run is held to, judging from an answers
+file, the pages a reader labels on, the library of standards and the record of a run's calls. Each
+keeps its record of a run in the run's own folder."""
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +15,7 @@ from evenwhen.core.provider_errors import NotSent
 from evenwhen.episodes.call_in_process import InProcessCaller
 from evenwhen.episodes.model_simulated_user import ModelSimulatedUser
 from evenwhen.estimates.in_process import InProcessEstimates
-from evenwhen.evaluation import judging_cost, run_cost
+from evenwhen.evaluation import run_cost
 from evenwhen.evaluation.agent_turns import with_agent_turns
 from evenwhen.evaluation.call_record_in_process import call_record
 from evenwhen.evaluation.estimate_interface import Estimating
@@ -25,8 +23,8 @@ from evenwhen.evaluation.judge_in_process import InProcessJudge
 from evenwhen.evaluation.library_in_process import InProcessLibrary
 from evenwhen.evaluation.logged_provider import Guarded
 from evenwhen.evaluation.run_records import RunRecords
-from evenwhen.jobs import grant_gate, judge_from_answers, reading_pages
-from evenwhen.jobs.calling_clients import CallingClients
+from evenwhen.jobs import grant_gate
+from evenwhen.jobs.direct_clients import DirectClients
 from evenwhen.jobs.models import (
     AUDIO_JUDGE,
     BRIEF_CHECK,
@@ -118,23 +116,14 @@ def estimates(runs_root: Path | None, run: Path) -> Estimating:
 
 
 def model_cost(run: Path) -> dict[str, Any]:
-    """What the model calls of the run at ``run`` cost Evenwhen, every call of its simulated
+    """What the model calls of the run at ``run`` cost, every call of its simulated
     user and of each judging, as a report states it under ``cost``."""
     return with_agent_turns(run_cost.cost(run), run)
 
 
-def judging_took(reports: Sequence[tuple[Path, Mapping[str, Any]]]) -> dict[str, Any] | None:
-    """What judging ``reports``, each ``(its run's directory, the report)``, took: dollars per
-    hundred conversations, tokens per pair, the latency of a call and the share of the prompt
-    read from the cache; None where they hold no model's cost."""
-    return judging_cost.cost(reports)
-
-
 def services() -> Services:
-    """Every service a job asks of Evenwhen's side, built in the engine's process."""
+    """Every service a job uses."""
     return Services(simulated_user=counterpart_source, judge=judge, estimates=estimates,
                     model_cost=model_cost, simulated_caller=simulated_caller,
-                    judging_cost=judging_took, grants=grant_gate,
-                    answers=judge_from_answers.judged, reading_pages=reading_pages.written,
-                    library=InProcessLibrary(), call_record=call_record,
-                    clients=CallingClients)
+                    grants=grant_gate, library=InProcessLibrary(), call_record=call_record,
+                    clients=DirectClients)

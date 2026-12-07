@@ -33,8 +33,8 @@ them, so a change to a standard's code is a change to every package version that
 adopts it, whether or not its text changed.
 
 A package takes rules from a standard by name with ``standard(...)``
-(`authoring/words.py`), and the developer's side checks what it takes against the standard as
-plain data (`standards/listed.py`). Its code runs here, on Evenwhen's side:
+(`authoring/words.py`), and the package's load checks what it takes against the standard as
+plain data (`standards/listed.py`). Its code runs here, in the engine's process:
 :meth:`Standard.adopted` makes the rules a package keeps requirements whose function is the
 rule's code bound to the values the package sets, each statement the rule's sentence as the
 package names the agent and the person, with the values set, and each section the standard's

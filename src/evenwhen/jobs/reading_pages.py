@@ -9,31 +9,24 @@ from pathlib import Path
 from typing import Any
 
 from evenwhen.evaluation import forms, reader_batches, readings, record_readings
-from evenwhen.jobs.label import ChooseRequest
 from evenwhen.package.loaded import Package
 
 
-def written(request: ChooseRequest, selection: Mapping[str, Any], package: Package,
+def written(table: Path, selection: Mapping[str, Any], package: Package,
             held: Mapping[str, Any], out: Path) -> dict[str, Any]:
     """Write the pages of ``selection``'s pairs into ``out``, each conversation as ``held``
-    holds it, by its digest. What was chosen and written, as the command prints it."""
-    customer = request.customer
+    holds it, by its digest, the readings going to the label table ``table``. What was chosen
+    and written, as the command prints it."""
     items = reader_batches.reader_items(selection, package, held)
     batches = reader_batches.write_batches(out, reader_batches.batches(selection, items))
     recordings = reader_batches.write_recordings(out, package, items, held)
     page = out / reader_batches.PAGE_FILE
-    place = f"--labels {shlex.quote(str(request.table))}"
+    place = f"--labels {shlex.quote(str(table))}"
     page.write_text(forms.reading_page(
         selection["id"], items,
         record_with=(f"evenwhen label --record ~/Downloads/{record_readings.GIVEN_FILE} {place} "
-                     f"--by <your name> --annotator {readings.PERSON}")
-        if customer is None else None), encoding="utf-8")
-    chosen = {"sample": selection["id"], "chosen": selection["chosen"],
-              "pairs": len(items), "page": str(page),
-              "batches": [str(one) for one in batches],
-              "recordings": [str(one) for one in recordings], "table": str(request.table)}
-    if customer is None:
-        return chosen
-    for path in (page, *batches):
-        path.write_text(customer.named(path.read_text(encoding="utf-8")), encoding="utf-8")
-    return customer.named(chosen)
+                     f"--by <your name> --annotator {readings.PERSON}")), encoding="utf-8")
+    return {"sample": selection["id"], "chosen": selection["chosen"],
+            "pairs": len(items), "page": str(page),
+            "batches": [str(one) for one in batches],
+            "recordings": [str(one) for one in recordings], "table": str(table)}

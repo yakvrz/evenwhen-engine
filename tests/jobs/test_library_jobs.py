@@ -32,7 +32,8 @@ from evenwhen.evaluation.package_records import PackageRecords
 from evenwhen.jobs import in_process
 from evenwhen.jobs.calibrate import CalibrateRequest, calibrate
 from evenwhen.jobs.compare import CompareRequest, compare
-from evenwhen.jobs.judge_again import JudgeRequest, JudgeSettings, judge
+from evenwhen.jobs.judge_again import judge
+from evenwhen.jobs.judge_request import JudgeRequest, JudgeSettings
 from evenwhen.jobs.play import play
 from evenwhen.jobs.play_settings import NoAgentVersion, PlayRequest, PlaySettings
 from evenwhen.jobs.validate import ValidateRequest, validate
@@ -251,7 +252,7 @@ def test_a_job_that_reaches_no_agent_loads_a_package_whose_registration_names_a_
         with pytest.raises(Refused, match="agent.url names 127.0.0.1, which a run isn't allowed "
                                           "to reach"):
             load(package, loading=loading)
-        measured = calibrate(CalibrateRequest(judging_cost=in_process.judging_took,
+        measured = calibrate(CalibrateRequest(
             runs=[str(run)], package=str(package), tables=[],
             records=PackageRecords.beside(package), observer=Collected(), loading=loading))
         assert measured.rendered.startswith("# Calibration")

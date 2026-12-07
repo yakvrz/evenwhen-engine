@@ -1,8 +1,7 @@
 """What a spoken episode's recording gives once the call has ended: the words
 the transcriber heard on each track, the words its turns read, each cue with
 when the counterpart next spoke, and the session's transcripts on the call's
-clock. The turns are made from them on the developer's side
-(`episodes/call_spans.py`).
+clock. The turns are made from them in `episodes/call_spans.py`.
 """
 from __future__ import annotations
 

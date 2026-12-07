@@ -11,11 +11,10 @@ from typing import Any
 
 from evenwhen.authoring.reply import AGENT_SENDER
 from evenwhen.authoring.values import records_misfits
-from evenwhen.core.contracts import CITATIONS_FILE, DEFAULT_JUDGE_MODEL
+from evenwhen.core.contracts import CITATIONS_FILE
 from evenwhen.core.data import read_jsonl
 from evenwhen.core.model_clients import ModelClients
 from evenwhen.core.observer import Observer
-from evenwhen.core.pricing import DEFAULT_RATES, Rates
 from evenwhen.core.refusal import as_refusal
 from evenwhen.core.report_format import counted
 from evenwhen.episodes.deadline import Deadline
@@ -28,7 +27,6 @@ from evenwhen.evaluation.package_records import PackageRecords
 from evenwhen.evaluation.results_figures import answers_undecided, not_played_planned
 from evenwhen.evaluation.results_run import read_run, second_pass_held
 from evenwhen.jobs.models import (
-    DEFAULT_SECOND_PASS_MODEL,
     Judges,
     JudgingModels,
 )
@@ -47,9 +45,8 @@ class PassSetup:
     answers go to among them, the folder of recorded runs its estimate learns from, None for
     none, the grant it is reserved under,
     None for none, how many calls it makes at a time, its deadline, the rules it judges, None
-    for every one, the sample it asks, None for none, the rate card the run is charged at, and
-    the most the pass may be charged, None for no limit; and what its caller supplies of
-    Evenwhen's side (:class:`~evenwhen.jobs.services.Services`)."""
+    for every one, the sample it asks, None for none; and the services it uses
+    (:class:`~evenwhen.jobs.services.Services`)."""
 
     settings: Judges
     clients: ModelClients
@@ -61,14 +58,12 @@ class PassSetup:
     deadline: Deadline | None = None
     only: Sequence[str] | None = None
     sample: str | None = None
-    rates: Rates = DEFAULT_RATES
-    price_limit_usd: float | None = None
     services: Services = field(kw_only=True)
 
     @property
     def grants(self) -> Grants:
-        """The grants it is held to (:meth:`~evenwhen.jobs.services.Services.grants_for`)."""
-        return self.services.grants_for(self.grant)
+        """The budgets it is held to (:attr:`~evenwhen.jobs.services.Services.grants`)."""
+        return self.services.grants
 
 
 def what_the_report_states(run: str | Path, result: Mapping[str, Any]
@@ -170,14 +165,9 @@ def judging_pass(setup: PassSetup, package: Package, run_path: Path, models: Jud
             try:
                 result = judge_run(package=package, run_dir=run_path,
                                    settings=JudgingSettings(
-                                       judge, records=setup.records, rates=setup.rates,
-                                       price_limit_usd=setup.price_limit_usd,
+                                       judge, records=setup.records,
                                        deadline=setup.deadline,
-                                       spend=_spend_limit(reservation, estimate),
-                                       charged=setup.services.charged,
-                                       model_named=judge_model != (
-                                           DEFAULT_SECOND_PASS_MODEL if second_pass
-                                           else DEFAULT_JUDGE_MODEL)),
+                                       spend=_spend_limit(reservation, estimate)),
                                    only=setup.only, selection=selection,
                                    second_pass=second_pass,
                                    recorded_episodes={str(row["episode"]): recorded

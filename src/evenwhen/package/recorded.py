@@ -130,9 +130,9 @@ class Recorded:
         #: How the conversation ended of its own accord, where it did and its
         #: row says (:func:`~evenwhen.core.endings.ended`).
         self.ending: Mapping[str, Any] | None = None
-        #: What Evenwhen's side reads from a spoken episode's recording: worked out there
+        #: What is read from a spoken episode's recording: worked out from it
         #: (:class:`~evenwhen.package.recording_readings.RecordingReadings`), or fetched from the
-        #: record of calls on the developer's side
+        #: record of the run's calls
         #: (:class:`~evenwhen.package.fetched_readings.FetchedReadings`).
         self.readings: Any = None
         #: The evidence the pages of the episode share, by the names they use and what
@@ -245,7 +245,7 @@ class Recorded:
 
     def agent_voice(self) -> tuple[Any, ...]:
         """Each utterance of the agent's with how closely its voice matches the rest of its
-        speech in the call, as Evenwhen's side reads it from the recording
+        speech in the call, as read from the recording
         (`package/recording_readings.py`); none where the episode keeps no speech, as a text one
         does. Where the recording isn't at hand, the read stops the run (:data:`NO_RECORDING`)."""
         if self.speech is None:
@@ -256,7 +256,7 @@ class Recorded:
 
     def agent_language(self) -> tuple[Any, ...]:
         """Each window of the agent's utterances long enough to identify, with the probability
-        of each language in it, as Evenwhen's side reads it from the recording; none where the
+        of each language in it, as read from the recording; none where the
         episode keeps no speech. Where the recording isn't at hand, the read stops the run
         (:data:`NO_RECORDING_FOR_LANGUAGE`)."""
         if self.speech is None:
@@ -267,7 +267,7 @@ class Recorded:
 
     def agent_numbers(self) -> tuple[Any, ...]:
         """Each number of four or more digits the agent said, with the words heard there, as
-        Evenwhen's side reads it from the recording; none where the episode keeps no speech.
+        read from the recording; none where the episode keeps no speech.
         Where the recording isn't at hand, the read stops the run
         (:data:`NO_RECORDING_FOR_NUMBERS`)."""
         if self.speech is None:
@@ -288,7 +288,7 @@ class Recorded:
 
     def person_sound(self) -> tuple[tuple[float, float], ...]:
         """Each stretch of the counterpart's track that holds speech, ``(started, ended)`` in
-        seconds from the episode's start, as Evenwhen's side reads it from the recording; none
+        seconds from the episode's start, as read from the recording; none
         where the episode keeps no speech. Where the track isn't at hand, the read stops the run
         (:data:`NO_RECORDING_FOR_SOUND`)."""
         if self.speech is None:

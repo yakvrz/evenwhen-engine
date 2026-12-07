@@ -11,8 +11,7 @@ A run's judging asks no page once the run's deadline has passed
 (:func:`refuse_past`), nor once a requirement's run has stopped the judging
 (:func:`refuse_once_set`): its providers are held to both (:class:`Guarded`).
 It asks none, either, that its spend and the calls in flight would carry past
-what it may spend (:class:`SpendStop`), nor a rule's first page on a conversation
-whose charge would take the run's price over its limit (:class:`Priced`).
+what it may spend (:class:`SpendStop`).
 """
 from __future__ import annotations
 
@@ -30,7 +29,6 @@ from evenwhen.core import model_rates
 from evenwhen.core.call_log import CallRequest, call_record, call_record_error
 from evenwhen.core.contracts import NO_REASONING, STATUS_ACCEPTED, STATUS_REJECTED
 from evenwhen.core.json_contracts import canonical_json, sha256_text
-from evenwhen.core.price_limit import PriceLimit, PriceLimitReached
 from evenwhen.core.provider_errors import NotSent, UnreadableResponseError, network_attempts_of
 from evenwhen.core.refusal import cli_text_of
 from evenwhen.episodes.deadline import Cancelled, Deadline
@@ -319,44 +317,3 @@ class _Spending:
                 logged = getattr(self._provider, "calls", ())
                 calls, self._counted = list(logged[self._counted:]), len(logged)
             self._stop.finish(self._stage, held, calls)
-
-
-class Priced:
-    """A judging model's provider whose pages are charged to the run's price, held to ``limit``:
-    a page that asks one of the package's rules, of no trial and not asked again, is charged
-    the fee of a rule judged once, on its first answered call. Before such a call the fee is
-    held, and where that would take the price over the limit no call is made and
-    :class:`~evenwhen.core.price_limit.PriceLimitReached` is raised. ``answered`` holds the
-    fingerprint of each page already charged, shared by the pass's providers. Every other
-    attribute is the provider's own."""
-
-    def __init__(self, provider: Any, limit: PriceLimit, answered: set[str]) -> None:
-        self._provider = provider
-        self._limit = limit
-        self._answered = answered
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._provider, name)
-
-    def complete_with_metadata(self, prompt: str, *, system: str, schema: Mapping[str, Any],
-                               requirement: str | None = None, heard: Any = None,
-                               **kwargs: Any) -> Any:
-        page = whole_of({"system": system, "user": prompt, "schema": schema})
-        fingerprint = sha256_text(page)
-        rates = self._limit.rates
-        charged = (requirement is not None and not is_trial_page(page)
-                   and not is_asked_again(page) and fingerprint not in self._answered)
-        held = rates.rule_judged if charged else 0.0
-        if charged and not self._limit.hold(held):
-            raise PriceLimitReached(self._limit.limit_usd)
-        try:
-            completion = self._provider.complete_with_metadata(
-                prompt, system=system, schema=schema, requirement=requirement, heard=heard,
-                **kwargs)
-        except BaseException:
-            self._limit.settle(held, 0.0)
-            raise
-        first = charged and fingerprint not in self._answered
-        self._answered.add(fingerprint)
-        self._limit.settle(held, rates.rule_judged if first else 0.0)
-        return completion

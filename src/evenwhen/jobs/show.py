@@ -29,7 +29,6 @@ from evenwhen.package.speech_figures import FIGURES, refuse_stale
 from evenwhen.package.transcript import transcript
 from evenwhen.runs import artifacts as run_artifacts
 from evenwhen.runs import code_revision, discovery, lineage, lineage_schema, verification
-from evenwhen.runs.withheld import CustomerCopy
 
 
 class NotShown(Refusal):
@@ -41,8 +40,7 @@ class ShowRequest:
     """A run to show, by its directory: with ``conversation``, the one conversation whose ID
     starts so; with ``metrics``, its quality metrics; otherwise its summary, with its flags by
     rule read through the second pass by ``second_pass`` whose labels are in ``labels``, or the
-    one its directory holds; as a customer's copy, ``customer``, None for the operator's own
-    (:class:`~evenwhen.runs.withheld.CustomerCopy`)."""
+    one its directory holds."""
 
     run: str
     observer: Observer
@@ -50,7 +48,6 @@ class ShowRequest:
     metrics: bool = False
     second_pass: str | None = None
     labels: Sequence[str] = ()
-    customer: CustomerCopy | None = None
 
 
 @dataclass(frozen=True)
@@ -62,16 +59,8 @@ class Shown:
 
 
 def show(request: ShowRequest) -> Shown:
-    """The run shown as the request asks, as the customer's copy names it where the request
-    asks for one. A conversation the run doesn't hold, a run with no conversations and metrics
-    a run can't give raise :class:`NotShown`."""
-    shown = _shown(request)
-    if request.customer is None:
-        return shown
-    return Shown(request.customer.named(shown.data), request.customer.named(shown.text))
-
-
-def _shown(request: ShowRequest) -> Shown:
+    """The run shown as the request asks. A conversation the run doesn't hold, a run with no
+    conversations and metrics a run can't give raise :class:`NotShown`."""
     read_again = _flags_read_again(request)
     if request.conversation is not None:
         return _conversation(Path(request.run), request.conversation)
@@ -82,8 +71,7 @@ def _shown(request: ShowRequest) -> Shown:
         held = discovery.reports_said(request.run, Path(request.run) / summary["report"])
         if held is not None:
             request.observer.status(f"note: show {held}", quotes=False)
-    return Shown(summary, show_text.summary_text(summary, left, read_again,
-                                                 customer=request.customer is not None))
+    return Shown(summary, show_text.summary_text(summary, left, read_again))
 
 
 def _flags_read_again(request: ShowRequest) -> dict[str, Any] | None:

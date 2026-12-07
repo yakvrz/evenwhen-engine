@@ -14,7 +14,6 @@ import pytest
 
 import order_desk_run as desk
 from deadline_run import command, package_of, price_and_shorten
-from evenwhen.core import pricing
 from evenwhen.core.completion import ProviderCompletion
 from evenwhen.core.contracts import THE_REQUIREMENT
 from evenwhen.core.quotes import Quote
@@ -490,7 +489,7 @@ def test_an_episode_whose_departure_kept_it_from_the_situation_marks_its_scenari
     conversation from the situation its brief is built around, the
     scenario's roll-up marks it not tested on that episode, with the quote
     where it left its brief, and so does the rendered report; the episode's
-    outcomes stand, and it is not charged."""
+    outcomes stand."""
     out, ran = _played(tmp_path, *SCRIPTED, the_judge=_Departs(not_reached=(FIRST[3],)))
     assert desk.concluded(ran), ran["stderr"]
     report = desk.report(out)
@@ -503,9 +502,6 @@ def test_an_episode_whose_departure_kept_it_from_the_situation_marks_its_scenari
     tells = {row["statement"]: row["requirement"] for row in report["requirements"]}[TELLS]
     assert {row["requirement"]: row["outcome"]
             for row in untested["requirements"]}[tells] == "breach"
-    assert (untested["charge"]["charged"], untested["charge"]["why"]) == (False, pricing.NOT_TESTED)
-    assert untested["charge"]["price_usd"] == 0.0
-    assert report["charges"]["not_charged"] == 1
     rendered = (out / "report.md").read_text(encoding="utf-8")
     assert "Brief check: left it, not tested. It asked first." in rendered
     # The list of what the run didn't test names it, with the command that plays it again.

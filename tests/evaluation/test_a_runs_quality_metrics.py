@@ -112,14 +112,13 @@ def test_the_report_states_them_and_says_none_changes_a_flag(played):
     assert "`agent_words`" in written and "| Mean |" in written
 
 
-def test_metrics_change_no_flag_or_outcome_and_no_charge(tmp_path, played):
+def test_metrics_change_no_flag_or_outcome(tmp_path, played):
     plain_out = desk.runs_of(tmp_path / "none") / "first"
     desk.run(tmp_path / "none", plain_out)
     plain, measured = desk.report(plain_out), desk.report(played["out"])
     assert "metrics" not in plain
     assert _results(plain) == _results(measured)
     assert plain["not_decided"] == measured["not_decided"]
-    assert plain["charges"] == measured["charges"]
     assert plain["package"]["sha256"] == measured["package"]["sha256"]
 
 
@@ -178,8 +177,7 @@ def test_a_metric_added_after_a_run_is_worked_out_by_judging_again_with_no_model
     assert _figure(after["metrics"], "tool_calls")["conversations"] == 4
     assert ([one["requirements"] for one in after["conversations"]]
             == [one["requirements"] for one in before["conversations"]])
-    assert after["charges"] == before["charges"]
-    assert "re_judged" not in after or after["re_judged"]["charged"] == 0
+    assert "re_judged" not in after or after["re_judged"] == {"requirements": 0}
 
 
 def test_compare_sets_two_versions_metrics_side_by_side(played, tmp_path):

@@ -19,7 +19,7 @@ from evenwhen.evaluation.judge_in_process import InProcessJudge
 from evenwhen.evaluation.judge_reply import LAYOUTS
 from evenwhen.evaluation.judging import JudgingSettings, judge_run
 from evenwhen.evaluation.run_records import RunRecords
-from evenwhen.jobs.judge_again import (
+from evenwhen.jobs.judge_request import (
     JudgeRequest,
     JudgeResult,
     JudgeSettings,
@@ -28,7 +28,6 @@ from evenwhen.jobs.judge_again import (
 )
 from evenwhen.jobs.judging_pass import judging_recorded, say_judged, say_what_was_set_aside
 from evenwhen.jobs.run_files import reports_written
-from evenwhen.jobs.run_price import charged_by, run_rates
 from evenwhen.package.loaded import Package
 from evenwhen.runs import artifacts as run_artifacts
 from evenwhen.runs import lineage
@@ -74,10 +73,10 @@ def _judged(request: JudgeRequest, package: Package, run_path: Path) -> JudgeRes
         observer.output(json.dumps({"run_dir": str(run_path),
                                     "pending": result["prompts"]["pending"],
                                     "prompts": str(pages), "artifacts": written}, sort_keys=True))
-        return JudgeResult(run_dir=run_path, pending=True, charged_usd=charged_by(result),
+        return JudgeResult(run_dir=run_path, pending=True,
                            reports=reports_written(run_path, result))
     say_judged(run_path, result, observer)
-    return JudgeResult(run_dir=run_path, charged_usd=charged_by(result),
+    return JudgeResult(run_dir=run_path,
                        reports=reports_written(run_path, result))
 
 
@@ -116,7 +115,6 @@ def _answered(request: JudgeRequest, package: Package,
                               settings=JudgingSettings(
                                   InProcessJudge(answers, at_once=settings.max_parallelism,
                                                  records=RunRecords.beside(run_path)),
-                                  rates=request.controls.rates or run_rates(run_path),
                                   records=request.records),
                               only=settings.requirements, selection=selection_named(request),
                               observer=request.observer)

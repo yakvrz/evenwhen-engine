@@ -32,7 +32,6 @@ report of a second pass re-reads flags only, and its list is left to the run's o
 """
 from __future__ import annotations
 
-import dataclasses
 import shlex
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -113,13 +112,6 @@ class Untested:
         of its own."""
         held = self.lines()
         return [*held[:-1], "", held[-1]] if self.played else held
-
-    def without_commands(self) -> Untested:
-        """The list as a customer's copy holds it: what deals with each item said without a
-        command (:data:`DO_WITHOUT_A_COMMAND`)."""
-        return dataclasses.replace(self, items=[
-            {**one, "do": _without_a_command(one)} if "do" in one else dict(one)
-            for one in self.items])
 
     def as_json(self) -> dict[str, Any]:
         """The list as the commands' JSON holds it: ``untested``, and ``scenarios_played`` where

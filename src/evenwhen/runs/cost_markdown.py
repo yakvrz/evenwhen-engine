@@ -68,7 +68,7 @@ def _summary_lines(report: CostReport) -> list[str]:
     run_usd = report.run_usd
     lines += [
         f"**Model cost {'not known' if run_usd is None else f'${run_usd:.4f}'}**: "
-        f"Evenwhen's calls {_usd_text(ours)} (Evenwhen's key, {BASIS_METERED}, "
+        f"Evenwhen's calls {_usd_text(ours)} (your provider keys, {BASIS_METERED}, "
         f"{counted(ours.calls, 'call')}) and {_agent_model_calls_said(report)}",
         "",
         f"{counted(theirs.calls, 'agent turn')} on your infrastructure · ~{cmin:.1f} min "
@@ -115,12 +115,11 @@ def _charge_lines(report: CostReport) -> list[str]:
 
 
 def _stage_row(s: StageCost) -> tuple[Any, ...]:
-    payer = ("" if s.stage == "TOTAL"
-             else "Evenwhen" if s.evenwhen_side else "your key")
+    side = "" if s.stage == "TOTAL" else "Evenwhen" if s.evenwhen_side else "the agent"
     usd_cell = ("unmetered" if not s.evenwhen_side
                 else "UNKNOWN" if s.metering == METERING_UNMETERED else f"{s.usd:.4f}")
     return (
-        stage_label(s.stage), s.model or "-", payer, s.calls, s.error_calls,
+        stage_label(s.stage), s.model or "-", side, s.calls, s.error_calls,
         f"{s.input_tokens:,}",
         f"{s.cache_hit_fraction * 100:.0f}%", f"{s.output_tokens:,}",
         usd_cell, f"{s.compute_seconds:.0f}",
@@ -130,7 +129,7 @@ def _stage_row(s: StageCost) -> tuple[Any, ...]:
 def _stage_lines(report: CostReport) -> list[str]:
     """The table of stages and their total, and each stage's reasoning tokens."""
     lines = markdown_table(
-        ["stage", "model", "payer", "calls", "errored", "in_tok", "cache_hit%",
+        ["stage", "model", "calls by", "calls", "errored", "in_tok", "cache_hit%",
          "out_tok", "USD", "compute_s"],
         ["l", "l", "l", "r", "r", "r", "r", "r", "r", "r"],
         (_stage_row(s) for s in (*report.stages, report.total)),

@@ -18,10 +18,6 @@ from typing import Any
 SOURCE_TREE = "(source tree)"
 #: The engine's distribution, which this source tree's pyproject.toml declares.
 ENGINE_DISTRIBUTION = "evenwhen-engine"
-#: The distributions that install the engine, in the order its version is read from them: the
-#: engine's own, and ``evenwhen``, the developer's install, which holds the engine's developer
-#: side.
-DISTRIBUTIONS = (ENGINE_DISTRIBUTION, "evenwhen")
 
 
 def _find_repo_root(start: Path) -> Path | None:
@@ -142,8 +138,7 @@ def capture_environment() -> dict[str, str]:
         # distribution happens to own the metadata on this machine.
         package = f"{source_version(tree)} {SOURCE_TREE}"
     else:
-        package = next(
-            (one for one in map(_installed, DISTRIBUTIONS) if one is not None), "unavailable")
+        package = _installed(ENGINE_DISTRIBUTION) or "unavailable"
     return {"python": platform.python_version(), "evenwhen": package, "code_dir": str(code_dir)}
 
 

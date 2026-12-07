@@ -1,5 +1,5 @@
-"""What a command's caller supplies of Evenwhen's side and the engine reaches while the command
-runs, such as the library of standards or the record of a run's calls: the one put in use last."""
+"""What a command's caller supplies and the engine reaches while the command runs, such as the
+library of standards or the record of a run's calls: the one put in use last."""
 from __future__ import annotations
 
 import contextlib

@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 
-from evenwhen.cli.args import services_of
 from evenwhen.cli.loading import package_loading
 from evenwhen.cli.printed import PRINTED
 from evenwhen.cli.run_dir import the_table
@@ -56,8 +55,7 @@ def run(args: argparse.Namespace) -> None:
     try:
         chosen = choose_pairs(ChooseRequest(package=args.package, runs=args.runs, table=table,
                                             observer=PRINTED, choice=choice, out=args.out,
-                                            loading=package_loading(),
-                                            reading_pages=services_of(args).reading_pages))
+                                            loading=package_loading()))
     except Refused as refused:
         raise SystemExit(f"error: {refused.cli_text}") from refused
     print(json.dumps(chosen, sort_keys=True))

@@ -26,10 +26,8 @@ arrived, whichever is earlier, an ``at`` more than
 arrived failing as out of the protocol, and end the episode; the agent closing the channel with a
 normal close, 1000, ends it as ``done`` does.
 
-**A phone number or a SIP address** in the endpoint's variable, ``tel:+<E.164 number>`` or
-``sip:user@host``, is no channel: Evenwhen's service calls it through the telephone network,
-and nothing here opens it (:func:`telephone_address`). A call to a phone number carries no
-header; a SIP call carries each in its INVITE.
+**A phone number or a SIP address** in the endpoint's variable, ``tel:`` or ``sip:``, is no
+channel, and a run refuses it (:func:`channel_address`).
 
 A channel with secret headers
 follows no redirect, which fails it as the agent's, so the headers reach no
@@ -49,7 +47,6 @@ import contextlib
 import json
 import logging
 import math
-import re
 import threading
 import time
 from collections.abc import Mapping, Sequence
@@ -68,10 +65,10 @@ from websockets.uri import parse_uri
 
 from evenwhen.authoring.reply import redacted, secret_values, unfollowed, variable
 from evenwhen.authoring.voice import VoiceEndpoint
+from evenwhen.core.refusal import Refusal
 from evenwhen.core.report_format import counted
 from evenwhen.episodes.agent_audio import AgentAudio
 from evenwhen.episodes.agent_line import Closed, Connected, Received, Sent
-from evenwhen.episodes.call_interface import by_telephone
 from evenwhen.package.connections import ConnectionPolicy, connection_to
 
 #: How long the player waits for the channel to open and the agent's first
@@ -84,14 +81,9 @@ OPEN_SECONDS = 10.0
 CHANNEL_WAIT_SECONDS = 2 * OPEN_SECONDS
 
 
-#: An E.164 number: a plus, then at most 15 digits, the first not 0.
-E164 = re.compile(r"\+[1-9][0-9]{1,14}")
-#: A SIP address: its user, its host and any parameters.
-_SIP = re.compile(r"sips?:[^@\s;]+@[^@\s;]+(;\S*)?", re.IGNORECASE)
-#: What the name of a header a SIP call carries begins with: a custom SIP header's.
-SIP_HEADER_PREFIX = "X-"
-#: The custom SIP header a SIP call carries its trace context in.
-SIP_TRACEPARENT = "X-Traceparent"
+#: The schemes of an address reached through the telephone network: a phone number, ``tel:``,
+#: and a SIP address, ``sip:`` or ``sips:``.
+TELEPHONE_SCHEMES = ("tel", "sip", "sips")
 
 #: Why the agent's channel failed where the agent closed it other than by a
 #: normal close, and before its ``done``.
@@ -192,7 +184,8 @@ def channel_address(endpoint: VoiceEndpoint, session: str, account: Any, sent_tr
     websockets parses as it would to connect, any it cannot parse failing,
     its scheme, host, port or brackets, the headers it is opened with, the
     start message, None where the endpoint names no parameters, and the
-    secret headers' values among the headers; or why it cannot be opened."""
+    secret headers' values among the headers; or why it cannot be opened. A phone number or a
+    SIP address is refused: the engine calls an agent only at a WebSocket address."""
     headers = {"traceparent": sent_trace}
     if endpoint.session_id_header is not None:
         headers[endpoint.session_id_header] = session
@@ -211,8 +204,11 @@ def channel_address(endpoint: VoiceEndpoint, session: str, account: Any, sent_tr
     url = endpoint.url or (variable(endpoint.url_env_var) if endpoint.url_env_var else None)
     if not url:
         return f"set {endpoint.url_env_var} to the agent's voice endpoint"
-    if by_telephone(url):
-        return telephone_address(url, endpoint, headers, start)
+    scheme, colon, _ = url.partition(":")
+    if colon and scheme.lower() in TELEPHONE_SCHEMES:
+        raise Refusal(f"the agent is at {url}, a phone number or SIP address, and the engine "
+                      "calls an agent only at a WebSocket address",
+                      ": give the agent's WebSocket address, ws:// or wss://")
     try:
         parse_uri(url)
     except (InvalidURI, ValueError) as invalid:
@@ -223,41 +219,6 @@ def channel_address(endpoint: VoiceEndpoint, session: str, account: Any, sent_tr
     except RuntimeError as unset:
         return str(unset)
     return url, {**headers, **secrets}, start, tuple(secrets.values())
-
-
-def telephone_address(url: str, endpoint: VoiceEndpoint, headers: Mapping[str, str],
-                      start: str | None) -> tuple[str, dict[str, str], None, tuple[str, ...]] | str:
-    """What a call to the agent at a phone number or SIP address is placed with, as
-    :func:`channel_address` gives it, or why it cannot be. A phone number is ``tel:`` and an
-    E.164 number, and the call carries no header. A SIP address carries every header in its
-    INVITE as a custom SIP header, which begins with :data:`SIP_HEADER_PREFIX`, the trace
-    context as :data:`SIP_TRACEPARENT`. Neither carries a start message."""
-    if start is not None:
-        return (f"a call to a phone number or SIP address carries no start message, and the "
-                f"endpoint names the parameters {', '.join(sorted(endpoint.account_parameters))}")
-    if url.partition(":")[0].lower() == "tel":
-        if not E164.fullmatch(url[4:]):
-            return (f"the agent's address {url} is no phone number: a phone number is tel: and an "
-                    "E.164 number, such as tel:+12025550123")
-        named = [*endpoint.account_headers, *endpoint.secret_headers]
-        if named:
-            return (f"a call to a phone number carries no headers, and the endpoint names "
-                    f"{', '.join(named)}; reach the agent at a SIP address to send them")
-        return url, {}, None, ()
-    if not _SIP.fullmatch(url):
-        return f"the agent's address {url} is no SIP address, such as sip:agent@example.com"
-    try:
-        secrets = secret_values(endpoint.secret_headers)
-    except RuntimeError as unset:
-        return str(unset)
-    sent = {SIP_TRACEPARENT: headers["traceparent"],
-            **{name: value for name, value in headers.items() if name != "traceparent"},
-            **secrets}
-    unnamed = [name for name in sent if not name.lower().startswith(SIP_HEADER_PREFIX.lower())]
-    if unnamed:
-        return (f"a SIP call carries each header in its INVITE as a custom SIP header, whose name "
-                f"begins with {SIP_HEADER_PREFIX}, and the endpoint names {', '.join(unnamed)}")
-    return url, sent, None, tuple(secrets.values())
 
 
 def open_channel(held: contextlib.ExitStack, url: str, headers: Mapping[str, str],
@@ -278,9 +239,6 @@ def open_channel(held: contextlib.ExitStack, url: str, headers: Mapping[str, str
     It takes in every frame the agent sends however many wait unread, so that
     once the call ends and the line stops reading, the agent's answer to the
     close is still read and the channel closes at once."""
-    if by_telephone(url):
-        return (f"the agent is at {url}, a phone number or SIP address, which only Evenwhen's "
-                "service calls, through the telephone network")
     opened = time.time()
     connection = None
     tls = {}

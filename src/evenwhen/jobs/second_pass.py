@@ -7,14 +7,11 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core.command_line import spelled
 from evenwhen.core.contracts import EXPERIMENTAL, label_file
-from evenwhen.core.json_contracts import load_json_object
 from evenwhen.core.judge_protocol import PROTOCOL_VERSION
 from evenwhen.core.observer import Message, Observer
-from evenwhen.core.price_limit import PriceLimitReached
 from evenwhen.core.refusal import cli_text_of
-from evenwhen.core.report_format import counted, dollars
+from evenwhen.core.report_format import counted
 from evenwhen.episodes.deadline import Cancelled
 from evenwhen.evaluation import (
     judge_setup,
@@ -37,8 +34,6 @@ from evenwhen.jobs.models import (
     priced_judges,
     the_hearing_model,
 )
-from evenwhen.jobs.play_stops import what_it_needs
-from evenwhen.jobs.run_price import charged_by
 from evenwhen.package.loaded import Package
 from evenwhen.runs import artifacts as run_artifacts
 from evenwhen.runs import lineage
@@ -67,14 +62,6 @@ def the_second_pass(setup: PassSetup, package: Package, run_path: Path, report_n
         return {"annotator": annotator, "state": "stopped", "why": cli_why}
 
 
-def _in_all(run_path: Path, finished: Mapping[str, Any]) -> float:
-    """What the run has cost in all, as the report of its second pass, ``finished``, states
-    it; nothing where it states nothing charged."""
-    path = run_path / finished["artifacts"]["report"]
-    written = load_json_object(path, str(path))
-    return float((written.get("charged") or {}).get("in_all_usd") or 0.0)
-
-
 def _flags_re_read(setup: PassSetup, package: Package, run_path: Path, report_name: str,
                    annotator: str, deadline_seconds: float) -> dict[str, Any]:
     """What :func:`the_second_pass` does, and what it came to, by ``annotator``."""
@@ -92,17 +79,13 @@ def _flags_re_read(setup: PassSetup, package: Package, run_path: Path, report_na
                             records=dataclasses.replace(setup.records, readings=table),
                             only=None, sample=selection["id"]),
         package, run_path, selection, deadline_seconds)
-    # The run's report states what the run has cost in all, this pass included; it and the
-    # pass's own are rendered again now that the pass's answers are in the table: what counts as
-    # a flag, and what the pass kept and dropped.
-    totalled = (results.with_the_total(run_path, report_name, _in_all(run_path, finished))
-                if finished is not None else None)
+    # The run's report and the pass's own are rendered again now that the pass's answers are in
+    # the table: what counts as a flag, and what the pass kept and dropped.
     files = run_artifacts.report_files(run_path)
     rendered = {next(name for name, path in files.items() if path == written): written
-                for written in (*([totalled] if totalled is not None else []),
-                                *(results.rewrite_markdown(run_path, one) for one in
-                                  (report_name, *([finished["artifacts"]["report"]]
-                                                  if finished is not None else []))))}
+                for written in (results.rewrite_markdown(run_path, one) for one in
+                                (report_name, *([finished["artifacts"]["report"]]
+                                                if finished is not None else [])))}
     lineage.record_artifacts(run_path, {"readings": table, "selections":
                                         label_file(run_path, run_artifacts.SELECTIONS),
                                         **rendered},
@@ -122,7 +105,7 @@ def _flags_re_read(setup: PassSetup, package: Package, run_path: Path, report_na
         _say_it_did_not_finish(observer, annotator, state, why, (confirmed, rejected, not_read))
     return {"annotator": annotator, "state": state, "flags": flags, "confirmed": confirmed,
             "rejected": rejected, "not_re_read": not_read, "sample": selection["id"],
-            **({"report": finished["artifacts"]["report"], "charged_usd": charged_by(finished),
+            **({"report": finished["artifacts"]["report"],
                 **({"usd": finished["cost"]["usd"]} if "usd" in finished["cost"] else {})}
                if finished is not None else {}),
             **({"why": why.cli_text} if why is not None else {})}
@@ -146,9 +129,8 @@ def _say_it_did_not_finish(observer: Observer, annotator: str, state: str, why: 
                 "run again with")
     pays = ("and a larger budget pays only for the second pass." if state == "left out"
             else "pays only for prompts not answered yet.")
-    option = spelled(["--second-pass-model", annotator.partition(" at ")[0]])[:1]
     observer.status(f"{said(why.statement)} a second pass {pays}", quotes=True,
-                    advice=f" {option[0] if option else 'a second pass'} {pays}",
+                    advice=f" --second-pass-model {pays}",
                     cli_statement=said(why.cli_text))
 
 
@@ -172,7 +154,7 @@ def _asked_of_the_annotator(asked: PassSetup, package: Package, run_path: Path,
             package.as_json(), run_path,
             conversations_put(package, judged_rows, chosen, drawn),
             priced_judges(asked.settings, JudgingModels(asked.settings.judge_model)),
-            asked.rates, at_once=asked.at_once, held=False))
+            at_once=asked.at_once))
         standing = asked.grants.standing_of(asked.grant, run_path, estimate,
                                             what="the second pass", afresh=False)
         if standing is not None and not standing[0]["fits"]:
@@ -188,12 +170,6 @@ def _asked_of_the_annotator(asked: PassSetup, package: Package, run_path: Path,
         return "stopped", Message(f"the {deadline_seconds:g}s deadline passed"), None
     except Cancelled as cancelled:
         return "stopped", Message(f"the run stopped: {cancelled.reason}"), None
-    except PriceLimitReached as limited:
-        over, needs = "the next prompt would take what the run is charged over its", what_it_needs(
-            limited)
-        return "stopped", Message(f"{over} {dollars(limited.limit_usd)} limit{needs}",
-                                  cli_statement=f"{over} ${limited.limit_usd:.2f} limit{needs}"
-                                  ), None
     except SpendReached as reached:
         return "stopped", Message(f"the next prompt would take it past the "
                                   f"${reached.args[0]:.4f} its budget had left"), None

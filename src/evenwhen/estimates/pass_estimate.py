@@ -16,8 +16,6 @@ from evenwhen.core.contracts import (
 )
 from evenwhen.estimates import recorded_runs, token_priors
 from evenwhen.estimates.call import hearing_estimate
-from evenwhen.estimates.ceiling import BRIEF_CHECK, HEARD, RULE, SECOND_PASS
-from evenwhen.estimates.held_units import units
 from evenwhen.estimates.judging import brief_checking_estimate, judging_estimate
 from evenwhen.estimates.pages import (
     asked_again_share,
@@ -92,8 +90,7 @@ def pass_estimate(package: Package, run_path: Path,
     figures; a run carried from a recording's source is measured by the record of that source,
     ``source``, alone.
     ``judges`` names the judge and the brief check, and ``at_once`` how many calls the pass
-    makes at a time. ``units`` is each unit the pass issues, sized
-    (:func:`~evenwhen.estimates.held_units.units`)."""
+    makes at a time."""
     judge_model, effort = judges.judge.model, judges.judge.reasoning_effort
     brief_check, hearing, second_pass = judges.brief_check, judges.hearing, judges.second_pass
     judge = judge_name(judge_model, effort)
@@ -129,12 +126,6 @@ def pass_estimate(package: Package, run_path: Path,
     re_reading = (_second_pass_block(package, run_path, runs_root, runs, put[1],
                                      judges.judge, second_pass)
                   if second_pass is not None else None)
-    issued = {RULE: pages.calls > 0,
-              HEARD: heard_pages_of_a_pass is not None and heard_pages_of_a_pass.calls > 0,
-              BRIEF_CHECK: briefs is not None and briefs.calls > 0,
-              SECOND_PASS: re_reading is not None and (pages.calls > 0 or re_reading["calls"] > 0)}
-    longest = max(one.longest for one in (pages, briefs, heard_pages_of_a_pass) if one is not None)
-    recorded = [page.heard.seconds for _, _, page in heard_put if page.heard is not None]
     return {"estimate": {"conversations": played, "judging": judging,
                          **({"brief_checking": brief_checking}
                             if brief_checking is not None else {}),
@@ -143,9 +134,7 @@ def pass_estimate(package: Package, run_path: Path,
                          **_wall_clock(at_once, judging, brief_checking,
                                        *hearing_blocks.values()),
                          "cost_usd": cost_usd(0.0, 0.0, 0.0, judging, brief_checking,
-                                              *hearing_blocks.values(), re_reading),
-                         "units": units(issued, prompt_tokens=longest,
-                                        heard_seconds=max(recorded, default=0.0))}}
+                                              *hearing_blocks.values(), re_reading)}}
 
 
 def _token_priors(package: Package, runs_root: Path | None, source: Path | None,

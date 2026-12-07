@@ -227,16 +227,10 @@ def test_the_answerer_is_named_and_judging_again_from_the_same_answers_judges_al
     assert first.pop("cost")["models"] == again.pop("cost")["models"]
     first.pop("changed", None)
     assert again.pop("changed") == {"from": "report.json", "outcomes": []}
-    # Nothing was played or judged anew, so judging again is charged nothing.
-    assert again.pop("charged") == {**first.pop("charged"), "this_pass_usd": 0.0,
-                                    "earlier_usd": again["charges"]["price_usd"]}
     # Every page its answers answer is answered beside the run: nothing is
     # judged anew.
-    assert again["re_judged"] == {"charged": 0, "not_charged": 0, "rules_judged": 0,
-                                  "fee_usd": 0.0, "price_usd": 0.0}
-    assert all(one["re_judged"] == {"charged": 0, "rules_judged": 0, "fee_usd": 0.0,
-                                    "price_usd": 0.0, "requirements": []}
-               for one in again["conversations"])
+    assert again["re_judged"] == {"requirements": 0}
+    assert all(one["re_judged"] == {"requirements": []} for one in again["conversations"])
     assert _apart(again) == _apart(first)
 
 

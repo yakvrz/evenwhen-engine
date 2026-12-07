@@ -307,7 +307,7 @@ each message that repeats the agent's message before it, as `{episode, turn, kin
 
 ### Lineage
 
-A run's lineage is `evenwhen.lineage.v22`, in `lineage.json`:
+A run's lineage is `evenwhen.lineage.v23`, in `lineage.json`:
 
 - `run_id`, `run_dir`, `recorded_at` and `environment`.
 - `code_revision`: the git commit of Evenwhen's own source tree if the run ran from one, and whether
@@ -320,12 +320,9 @@ A run's lineage is `evenwhen.lineage.v22`, in `lineage.json`:
 - `episodes`: its conversations by ID, and `scenarios`.
 - `receipt`: the run summary, as in the report below, with its `deadline` if one stopped the run, its
   `unreachable` if the connection check stopped it, its `no_spans` if no span reached it, or its
-  `price_limit` if the next charge would have taken what the pass is charged over the limit its
-  caller set:
-  `{usd, not_played, during}`, the limit, how many planned conversations it didn't play, and
-  whether it stopped while `playing` or while `judging`; or its `cancelled` if its caller stopped
-  it, `{reason, not_played, during}`, the caller's reason and the rest as for `price_limit`. A
-  judging that finishes the run drops a stop of the judging.
+  `cancelled` if its caller stopped it, `{reason, not_played, during}`: the caller's reason, how
+  many planned conversations it didn't play, and whether it stopped while `playing` or while
+  `judging`. A judging that finishes the run drops a stop of the judging.
 - `config`:
     - `agent`: the `agent_version` the operator named and, if the run declared it a mutant, its
       `mutant`, `{of, breaks}`: the agent version it was made from and the rules it breaks.
@@ -336,10 +333,6 @@ A run's lineage is `evenwhen.lineage.v22`, in `lineage.json`:
       the stored name for the audio judge.
     - `transcriber` and `max_call_seconds`, on a spoken run.
     - `max_turns`, `per_scenario`, `scenarios` and `estimate`.
-    - `rates`: the fee card the run is charged at, as the report's `charges` record it. Judging
-      the run again and resuming it charge it at this card unless given another. A card recorded
-      before the fee was charged apart from the models' cost also holds `tokens_a_rule_covers`,
-      which is read past.
 - `played`: the `per_scenario` count and every conversation it played, under `episodes`, each
   `{episode, scenario, number, starting_state_sha256}`. The last is the fingerprint of its start
   snapshot.
@@ -513,7 +506,7 @@ fitting the prompt's schema can't be read.
 
 ### The report
 
-The final evaluation is `evenwhen.report.v112`, in `report.json` beside the run, with the rendered
+The final evaluation is `evenwhen.report.v113`, in `report.json` beside the run, with the rendered
 report in `report.md`. A judging pass under another judge or another package writes its own pair
 beside them, named by the judge's model and the effort it reasoned at
 ([Results](../concepts/results.md)). `rules_not_judged` names the package's rules the report holds
@@ -522,6 +515,10 @@ build on. It's empty for a report of the whole package, and a sample's report do
 
 Evenwhen also reads older reports as this one. Nothing writes them:
 
+- `evenwhen.report.v106` to `evenwhen.report.v112` state what each conversation and the run are
+  charged, `charge`, `charges`, `charged` and `sample_charge`, and what each rule judged again is
+  charged. These are read past, and `re_judged` is read as each rule judged again with its last
+  judging.
 - `evenwhen.report.v104`: nothing in it is marked `experimental`, so its audio judge's answers are
   read unmarked and count as the judge's do.
 - `evenwhen.report.v103`: it has no `rules_not_judged`.
@@ -534,9 +531,7 @@ Evenwhen also reads older reports as this one. Nothing writes them:
 - `evenwhen.report.v99`: its `metrics` figures have no `unit` or `mean`, and it has no `metric_faults`
   or `metrics_sha256`. A figure's unit is read from the built-in metric, and its mean shows as a dash.
 - `evenwhen.report.v98` names several fields differently, such as `episodes` for `conversations` and
-  `release` for `agent_version`, and each is read under the current name. Its `charge` is
-  `{charged, why}`, with `seconds` on a call, and its `charges` are
-  `{text_episodes, calls, seconds, not_charged}`.
+  `release` for `agent_version`, and each is read under the current name.
 - `evenwhen.report.v97`: its `package` has no `tools`.
 - `evenwhen.report.v96` also has each rule's `decided_differently`, and each judging's model that
   re-decided what its judge flagged. Nothing reads these.
@@ -614,7 +609,7 @@ The package declares none of this ([The agent](../concepts/agent.md)).
 ### Conversations in the report
 
 `conversations` has one entry per conversation:
-`{scenario, conversation_id, manner, execution, truncated, agent, requirements, charge}`. `manner`
+`{scenario, conversation_id, manner, execution, truncated, agent, requirements}`. `manner`
 is the one its simulated user wrote in, null if it drew none. If the report judges the run again,
 each also has `re_judged`.
 
@@ -636,15 +631,6 @@ Every conversation played is judged.
   Null on a text conversation.
 
 It's null if the conversation ended by itself.
-
-`charge`, `{charged, why, carried, simulated_user_replies or seconds, rules_judged, fee_usd, model_usd, price_usd}`,
-records the units the conversation is priced by, Evenwhen's fee for them, `fee_usd`, and the price
-they come to. Where Evenwhen's service charges the run, `model_usd` is what it charged for the
-model calls that served the conversation, for its play and in the judgings the report's rows come
-from, and the price is the two together; otherwise there is no `model_usd` and the price is the
-fee. A report of `judge --sample` records the same for the prompts it sent as `sample_charge`,
-`{rules_judged, fee_usd, model_usd, price_usd, rates}`, with the fee card they're charged at; a
-second pass's report records its models' cost the same way, with no fee.
 
 A conversation has `metrics` if the package declares any or the conversation was spoken: each
 value by the metric's name, computed by code when the run is judged ([Quality
@@ -759,24 +745,7 @@ the file has none, can't be read, or is of another schema. The rendered report s
 version is approved, or that its approval was withdrawn, by whom, on what day and why, under how far
 to trust it. This isn't part of the report's identity.
 
-### Totals and judgings
-
-`charges`, `{charged, not_charged, simulated_user_replies, seconds, rules_judged, fee_usd, model_usd, price_usd, rates}`,
-records the totals of the conversations' `charge`, `model_usd` where each states one, and the fee
-card every fee in the report is charged at, `rates`, `{simulated_user_reply, call_minute,
-rule_judged}`: Evenwhen's fee in dollars for a simulated user's reply on chat, a minute of a call
-and a rule judged, however long its prompt.
-
-`charged`, `{earlier_usd, this_pass_usd, in_all_usd}`, records what the judging that wrote the
-report is charged, `this_pass_usd`, beside what the run had cost before it, `earlier_usd`, and what
-the run has cost in all, `in_all_usd`: once the run's second pass is charged, the run's report
-carries its total forward, so `in_all_usd` there is what the run has cost, the second pass included.
-A conversation's replies and its first judging are charged
-once: a judging adds what its `charges` come to beyond the most an earlier report's came to, what
-it judged again (`re_judged`) and what its sample's prompts come to (`sample_charge`). A judging
-that stopped part way wrote no report and charged nothing, and the judging that finishes it is
-charged for what it did. A report of a second pass states its `charged` too: its models' cost,
-where a service charges the run.
+### Judgings
 
 `judgings` lists each judging the report's rows come from, in the order they began, the last being
 this one. Each is
@@ -793,14 +762,11 @@ A whole judging records itself alone. A partial one also records the judgings of
 before itself.
 
 If the run's reports already record a judging, a report that judges it again ([Judging
-again](../concepts/results.md#judging-again)) has `re_judged`,
-`{charged, not_charged, rule_charges, price_usd}`, which records the totals of its conversations'
-`re_judged`.
+again](../concepts/results.md#judging-again)) has `re_judged`, `{requirements}`, the number of
+rules it judged again over all its conversations.
 
-Each conversation then has `re_judged`, `{charged, rule_charges, price_usd, requirements}`, with each
-rule re-judged on it as `{requirement, charged, why, rule_charges, before}`: `charged`, `why`,
-`rule_charges` and `price_usd` record whether re-judging is priced and what it comes to, and `before`
-is its last judging on the
+Each conversation then has `re_judged`, `{requirements}`, with each rule re-judged on it as
+`{requirement, before}`: `before` is its last judging on the
 conversation, the latest any report of the run records, a second pass's the latest any report of
 the run's second passes records, or null if no report records a result for it:
 `{report, judged_at, outcome, judge_model, judge_reasoning_effort, prompt_version, sample, audio_judge_model, audio_judge_reasoning_effort, package_sha256}`.
@@ -1532,28 +1498,6 @@ A ledger can also read the lines of an `evenwhen.grant.v2` budget's ledger: a re
 A reservation of that shape with no ID is settled by count per `stage`. `.<budget>.ledger.jsonl.lock`,
 beside it, serializes the commands that read the ledger and then append to it.
 
-### A customer's copy
-
-A customer is charged by use, as each conversation's `charge` and the report's `charges` state,
-and a customer's copy of a run's report or export leaves out what Evenwhen's model calls cost.
-Everything else stays, the prompts and the token counts among them.
-
-- The report: its cost's `usd`, `why`, `billed_from` and `earlier_usd`; the `usd`, `why` and
-  `billed_from` of each of its `models`, and the `usd` and `why` of its `simulated_user`,
-  `transcriber` and `agent`; and each conversation's `agent`'s `usd` and `why`. Its rendering,
-  like the results page of a customer's copy, has no row for the model cost and shows no
-  command: the settings the run was played and judged with stand in place of the commands that
-  reproduce it. Where the agent exported no spans, `system_under_test`'s `why` says so without
-  naming an option.
-- The lineage: its `cost`, as the report's, its `grant`, the budget the run cited and its
-  reconciliation, and of its `config`'s `estimate`, everything but the `price` and the
-  `conversations`.
-- Each call record: its `charge_usd`, `cost_usd`, `upstream_cost_usd` and `is_byok`.
-
-The cost report, the budget's lines in `billed.jsonl` and `pass_estimates.jsonl` aren't in any
-export. The lineage of a customer's export gives the sha256 of each file it rewrote as the copy
-holds it, its manifest lists each field it left out under `withheld`, and its `check.py` says so.
-
 ## Artifact inventory
 
 | Schema | Purpose |
@@ -1568,10 +1512,12 @@ holds it, its manifest lists each field it left out under `withheld`, and its `c
 | `evenwhen.snapshot.v1` | One snapshot of a conversation's records at one `boundary` |
 | `evenwhen.episodes_summary.v20` | A summary of playing a run's conversations, for both sides: the `agent` and the `counterpart` (the simulated user), the conversations `faulted`, and the accounts not removed |
 | `evenwhen.model_fidelity.v4` | A check on what the simulated user's model said: each message that repeats the agent's message before it, an echo `{episode, turn, kind, text}` |
-| `evenwhen.lineage.v22` | A run's lineage: what it was made of, the package it played with each tool's fingerprint and each standard it takes rules from, every file's sha256, and its run summary, with its `deadline` if one stopped the run, its `unreachable` if the connection check failed, its `price_limit` if its price limit stopped it, or its `cancelled` if its caller stopped it; and, for a run copied from a recording, `carried`, where it came from; and the fee card it's charged at, `config.rates` |
-| `evenwhen.lineage.v21` | The lineage whose fee card also holds `tokens_a_rule_covers`. Nothing writes it, and it's read as `evenwhen.lineage.v22`, the field read past |
-| `evenwhen.lineage.v20` | The lineage that records no price limit and no cancelling. Nothing writes it, and it's read as `evenwhen.lineage.v22` |
-| `evenwhen.export.v8` | A judged run exported as a record, `manifest.json` in the folder `export` writes: the `run_id`, the `report` it's from, the run's files it leaves out, `files_left_out`, the record of each model call with the judge's prompts and replies among them, the `package` the report was judged under with where the export has each of its `files`, null if it doesn't, and the `standards` it takes rules from as the report names them; for a run with a second pass, `second_pass`, its `annotator`, its `reports`, the ids of the passes `left_out` because they were taken against another judging of the run, its `table` and its `selections`, null if the run doesn't have one; `withheld`, each field the record leaves out of what the run's model calls cost, by its file, empty unless it's a customer's copy; and every other file's sha256 under `files`, including `check.py` and the `quotes.py` and `endings.py` it reads |
+| `evenwhen.lineage.v23` | A run's lineage: what it was made of, the package it played with each tool's fingerprint and each standard it takes rules from, every file's sha256, and its run summary, with its `deadline` if one stopped the run, its `unreachable` if the connection check failed, or its `cancelled` if its caller stopped it; and, for a run copied from a recording, `carried`, where it came from |
+| `evenwhen.lineage.v22` | The lineage that also records a fee card, `config.rates`, and a price in its estimate, `config.estimate.price`. Nothing writes it, and it's read as `evenwhen.lineage.v23`, those fields read past |
+| `evenwhen.lineage.v21` | The lineage whose fee card also counts the input tokens a rule judged covers. Nothing writes it, and it's read as `evenwhen.lineage.v23` |
+| `evenwhen.lineage.v20` | The lineage that records no cancelling. Nothing writes it, and it's read as `evenwhen.lineage.v23` |
+| `evenwhen.export.v9` | A judged run exported as a record, `manifest.json` in the folder `export` writes: the `run_id`, the `report` it's from, the run's files it leaves out, `files_left_out`, the record of each model call with the judge's prompts and replies among them, the `package` the report was judged under with where the export has each of its `files`, null if it doesn't, and the `standards` it takes rules from as the report names them; for a run with a second pass, `second_pass`, its `annotator`, its `reports`, the ids of the passes `left_out` because they were taken against another judging of the run, its `table` and its `selections`, null if the run doesn't have one; and every other file's sha256 under `files`, including `check.py` and the `quotes.py` and `endings.py` it reads |
+| `evenwhen.export.v8` | The export manifest that also lists `withheld`, the fields a copy leaves out of what the run's model calls cost. Nothing writes it; `ls` reads it to tell the copy of a run an export holds |
 | `evenwhen.export.v7` | The export manifest whose record holds the run's call logs, with no `files_left_out`. Nothing writes it; `ls` reads it to tell the copy of a run an export holds |
 | `evenwhen.export.v6` | The export manifest with no `withheld`. Nothing writes it; `ls` reads it to tell the copy of a run an export holds |
 | `evenwhen.call_record.v11` | One call attempt: a call of `reply`, of the simulated user's model or live session, of the judge, of the brief check or of the transcriber. A call asking a smoke test prompt is marked `trial`. Each judging call has its prompt's `prefix_sha256` and, on a prompt of the package's, its `requirement`. Each live session and call of the transcriber has its `audio_seconds` |
@@ -1583,28 +1529,29 @@ holds it, its manifest lists each field it left out under `withheld`, and its `c
 | `evenwhen.answers.v13` | The answers of the judge and the brief check, stored beside the run under the `stage` and the `page` (the prompt) each answers, `{system, user, schema}`, each with the judging that asked it, `asked_in` |
 | `evenwhen.answers.v12` | The answers as v13 stores them, without `asked_in`. Nothing writes it, and judging reads each as asked before any judging a report records |
 | `evenwhen.lineage.v18` | The lineage whose package fingerprint doesn't cover the tools it declares. Nothing writes it: the results report and `scripts/survey-rows.py` read it, and every other command refuses it |
-| `evenwhen.lineage.v19` | The lineage that names the agent's version `release`. Nothing writes it, and it's read as `evenwhen.lineage.v22` |
+| `evenwhen.lineage.v19` | The lineage that names the agent's version `release`. Nothing writes it, and it's read as `evenwhen.lineage.v23` |
 | `evenwhen.episodes_summary.v19` | The summary whose `environment` names no account not removed. Nothing writes it, and a resumed run reads it as having none |
 | `evenwhen.episodes_summary.v18` | The summary that names the agent's version `release`. Nothing writes it |
 | `evenwhen.report.v94` | The report that also has a `result` and the flags `accepted`. Nothing writes or reads those fields, and it's read as `evenwhen.report.v98` |
 | `evenwhen.report.v95` | The report that may also have `tool_descriptions`, at the top and on each judging. Nothing writes it. It's a separate judge configuration, whose annotator the table names with ` with tool descriptions` after it, and it's read as `evenwhen.report.v98` |
 | `evenwhen.report.v96` | The report that also has each rule's `decided_differently`, and each judging's model that re-decided what its judge flagged. Nothing writes or reads those fields, and it's read as `evenwhen.report.v98` |
 | `evenwhen.report.v97` | The report whose `package` has no `tools`. Nothing writes it, and it's read as `evenwhen.report.v98` |
-| `evenwhen.report.v98` | The report under its earlier field names, such as `episodes` for `conversations`, whose `charge` is `{charged, why}`, with `seconds` on a call, and whose `charges` are `{text_episodes, calls, seconds, not_charged}`. Nothing writes it. Each field is read under the current name |
-| `evenwhen.report.v112` | The evaluation report: the `package` it was judged under with its `tools` and `standards`; everything `not_decided`; the `run` it judged with its `agent_version`; the `system_under_test` as the agent's spans report it; every conversation that played one, with its `execution` and the agent's model calls on it; a spoken conversation's `metrics` and each figure over the run, `by_scenario` and `by_manner`; the `truncated` counts, and each conversation's `truncated` if it was truncated; each conversation's `charge`, with its units, Evenwhen's fee and, where a service charges the run, the models' cost, and the run's `charges`, with the fee card they're charged at, `rates`; what the judging that wrote it is `charged`, beside what the run had cost before and has cost in all, its second pass included once that has run; the `judgings` its rows come from; each rule `re_judged` on a conversation, with its last judging, and the run's totals; each rule's `outcome` or `fault` on a conversation, with its `flags` and who `decided_by`, and the input tokens of the first prompt a model read for it, `prompt_tokens`; `no_answer` if its prompt got no real answer; `set_aside` for a result a truncated conversation left undecided; a model's flag with its `quote` and, for the conversation's turns, whose turn it's in, `said_by`, or what it says was `omitted`, and for a recording the span it quotes, `from` and `to` in seconds; a model's flag on a moment the rule's code handed on, with its `moment`, and each moment's answer on a rule, `moments`; the package's `references`; the rollups by rule, each with its `section`, `statement`, the scenarios that cover it, `covered_by`, how many of their conversations it was judged and applied on, `covered`, and its `flag_rate` with a 95% `interval`, broken down by manner, and by scenario, each with the rules it `covers`; the `judging_error` made beside the package for the report's judge configuration before it was judged; the `approval` of the package version it was judged under; the results that `changed` from the report before it; if the brief check ran, each conversation's `brief`, for a departure whether the conversation still `reached` the situation its brief is built around and, if it did, the `reached_quote` of where it came up, and the `brief_check`'s counts, by scenario too, with the conversations each scenario is `not_tested` on and where each left its brief; the `run_summary`, with its `deadline` if one stopped the run, or its `unreachable` if the connection check failed; and the cost, with each judging model's calls `asked_again`, the effort the simulated user's model reasoned at, what the judge's prompts contained, `judge_prompts`, and, judged after another report, that report's `earlier_usd` and `earlier_calls`; and the package's `rules_not_judged`, which a judging of part of the run left out; and each outcome the audio judge decided, with each of its flags, marked `experimental`, and each rule's `experimental_flags`; and each of the package's scenarios the run didn't play, with the rules it covers, `other_scenarios` |
-| `evenwhen.report.v111` | The report whose conversations may hold one that played nothing, judged as truncated, and whose `charged` states what the run had cost in all as of its own pass. Nothing writes it, and it's read as `evenwhen.report.v112` |
-| `evenwhen.report.v110` | The report whose charges count each further 30,000 input tokens of a prompt as one more rule judged, `rule_charges`, and state no `fee_usd` or `model_usd`. Nothing writes it, and it's read as `evenwhen.report.v112`, each charge's price its fee |
-| `evenwhen.report.v109` | The report whose second pass's report states no `charged`. Nothing writes it, and it's read as `evenwhen.report.v112`, the second pass having cost nothing |
-| `evenwhen.report.v108` | The report whose results state no `prompt_tokens`. Nothing writes it, and it's read as `evenwhen.report.v112` |
-| `evenwhen.report.v107` | The report that states no `charged`. Nothing writes it, and it's read as `evenwhen.report.v112`, having cost its `charges`, with what it judged again under `re_judged` and its `sample_charge` |
-| `evenwhen.report.v106` | The report whose `charges` name no rate card. Nothing writes it, and it's read as `evenwhen.report.v112`, charged at the default card |
-| `evenwhen.report.v105` | The report that names no `other_scenarios`. Nothing writes it, and it's read as `evenwhen.report.v112`, with the scenarios the run's `package_snapshot.json` names and the rules each covers unknown |
-| `evenwhen.report.v104` | The report that marks nothing `experimental`. Nothing writes it, and it's read as `evenwhen.report.v112`, its audio judge's answers unmarked |
-| `evenwhen.report.v103` | The report that names no `rules_not_judged`. Nothing writes it, and it's read as `evenwhen.report.v112` |
-| `evenwhen.report.v102` | The report that holds no `moments` and no flag on a `moment`. Nothing writes it, and it's read as `evenwhen.report.v112` |
-| `evenwhen.report.v101` | The report whose scenarios' `not_tested` quote what the brief check's answer on the situation rested on. Nothing writes it, and it's read as `evenwhen.report.v112`, with the quote where the simulated user left its brief |
-| `evenwhen.report.v100` | The report whose rules have no `covered`. Nothing writes it, and it's read as `evenwhen.report.v112`, with `covered` worked out from its conversations |
-| `evenwhen.report.v99` | The report whose `metrics` figures have no `unit` or `mean`, with no `metric_faults` or `metrics_sha256`. Nothing writes it, and it's read as `evenwhen.report.v112` |
+| `evenwhen.report.v98` | The report under its earlier field names, such as `episodes` for `conversations`. Nothing writes it. Each field is read under the current name |
+| `evenwhen.report.v113` | The evaluation report: the `package` it was judged under with its `tools` and `standards`; everything `not_decided`; the `run` it judged with its `agent_version`; the `system_under_test` as the agent's spans report it; every conversation that played one, with its `execution` and the agent's model calls on it; a spoken conversation's `metrics` and each figure over the run, `by_scenario` and `by_manner`; the `truncated` counts, and each conversation's `truncated` if it was truncated; the `judgings` its rows come from; each rule `re_judged` on a conversation, with its last judging, and how many in all; each rule's `outcome` or `fault` on a conversation, with its `flags` and who `decided_by`, and the input tokens of the first prompt a model read for it, `prompt_tokens`; `no_answer` if its prompt got no real answer; `set_aside` for a result a truncated conversation left undecided; a model's flag with its `quote` and, for the conversation's turns, whose turn it's in, `said_by`, or what it says was `omitted`, and for a recording the span it quotes, `from` and `to` in seconds; a model's flag on a moment the rule's code handed on, with its `moment`, and each moment's answer on a rule, `moments`; the package's `references`; the rollups by rule, each with its `section`, `statement`, the scenarios that cover it, `covered_by`, how many of their conversations it was judged and applied on, `covered`, and its `flag_rate` with a 95% `interval`, broken down by manner, and by scenario, each with the rules it `covers`; the `judging_error` made beside the package for the report's judge configuration before it was judged; the `approval` of the package version it was judged under; the results that `changed` from the report before it; if the brief check ran, each conversation's `brief`, for a departure whether the conversation still `reached` the situation its brief is built around and, if it did, the `reached_quote` of where it came up, and the `brief_check`'s counts, by scenario too, with the conversations each scenario is `not_tested` on and where each left its brief; the `run_summary`, with its `deadline` if one stopped the run, or its `unreachable` if the connection check failed; and the cost, with each judging model's calls `asked_again`, the effort the simulated user's model reasoned at, what the judge's prompts contained, `judge_prompts`, and, judged after another report, that report's `earlier_usd` and `earlier_calls`; and the package's `rules_not_judged`, which a judging of part of the run left out; and each outcome the audio judge decided, with each of its flags, marked `experimental`, and each rule's `experimental_flags`; and each of the package's scenarios the run didn't play, with the rules it covers, `other_scenarios` |
+| `evenwhen.report.v112` | The report that also states what each conversation is charged, `charge`, the run's `charges` with the fee card they're charged at, what its judging is `charged`, and what each rule judged again is charged. Nothing writes it, and it's read as `evenwhen.report.v113`, those fields read past |
+| `evenwhen.report.v111` | The report whose conversations may hold one that played nothing, judged as truncated. Nothing writes it, and it's read as `evenwhen.report.v113` |
+| `evenwhen.report.v110` | The report whose charges count each further 30,000 input tokens of a prompt as one more rule judged, `rule_charges`, and state no `fee_usd` or `model_usd`. Nothing writes it, and it's read as `evenwhen.report.v113` |
+| `evenwhen.report.v109` | The report whose second pass's report states no `charged`. Nothing writes it, and it's read as `evenwhen.report.v113` |
+| `evenwhen.report.v108` | The report whose results state no `prompt_tokens`. Nothing writes it, and it's read as `evenwhen.report.v113` |
+| `evenwhen.report.v107` | The report that states no `charged`. Nothing writes it, and it's read as `evenwhen.report.v113` |
+| `evenwhen.report.v106` | The report whose `charges` name no rate card. Nothing writes it, and it's read as `evenwhen.report.v113` |
+| `evenwhen.report.v105` | The report that names no `other_scenarios`. Nothing writes it, and it's read as `evenwhen.report.v113`, with the scenarios the run's `package_snapshot.json` names and the rules each covers unknown |
+| `evenwhen.report.v104` | The report that marks nothing `experimental`. Nothing writes it, and it's read as `evenwhen.report.v113`, its audio judge's answers unmarked |
+| `evenwhen.report.v103` | The report that names no `rules_not_judged`. Nothing writes it, and it's read as `evenwhen.report.v113` |
+| `evenwhen.report.v102` | The report that holds no `moments` and no flag on a `moment`. Nothing writes it, and it's read as `evenwhen.report.v113` |
+| `evenwhen.report.v101` | The report whose scenarios' `not_tested` quote what the brief check's answer on the situation rested on. Nothing writes it, and it's read as `evenwhen.report.v113`, with the quote where the simulated user left its brief |
+| `evenwhen.report.v100` | The report whose rules have no `covered`. Nothing writes it, and it's read as `evenwhen.report.v113`, with `covered` worked out from its conversations |
+| `evenwhen.report.v99` | The report whose `metrics` figures have no `unit` or `mean`, with no `metric_faults` or `metrics_sha256`. Nothing writes it, and it's read as `evenwhen.report.v113` |
 | `evenwhen.pass_estimate.v1` | A completed pass's projection of each stage, a line of `pass_estimates.jsonl`: each judging stage's `usd_projected` and the `routing_session` its calls went under |
 | `evenwhen.prompt.counterpart.v7` | The text the simulated user's model gets for each turn: its system message and its user message |
 | `evenwhen.prompt.spoken_counterpart.v3` | The instructions the simulated user's live session gets on a spoken conversation, its opening if it opens the call, and the cue to cut in if its scenario gives `interrupts` |

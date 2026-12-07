@@ -32,10 +32,10 @@ from evenwhen.core.contracts import run_reports as reports
 #: A run exported as a record anyone can check (`cli/export.py`): the
 #: export's schema, its manifest, and the folder beside it that holds the
 #: run's files, a copy of the run.
-EXPORT_SCHEMA = "evenwhen.export.v8"
-#: The export manifests ``ls`` tells a copy of a run by: this one; the one before it, which holds
-#: the run's call logs; and the one before that, which lists nothing withheld.
-READABLE_EXPORT_SCHEMAS = (EXPORT_SCHEMA, "evenwhen.export.v7", "evenwhen.export.v6")
+EXPORT_SCHEMA = "evenwhen.export.v9"
+#: The export manifests ``ls`` tells a copy of a run by: this one and the ones before it.
+READABLE_EXPORT_SCHEMAS = (EXPORT_SCHEMA, "evenwhen.export.v8", "evenwhen.export.v7",
+                           "evenwhen.export.v6")
 EXPORT_MANIFEST = "manifest.json"
 EXPORTED_RUN = "run"
 

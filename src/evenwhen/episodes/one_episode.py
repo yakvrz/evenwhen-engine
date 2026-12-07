@@ -15,10 +15,7 @@ from typing import Any
 
 from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER, traceparent
 from evenwhen.core.contracts import ATTRIBUTED_TO_EVENWHEN, ATTRIBUTED_TO_THE_AGENT, EPISODE_SCHEMA
-from evenwhen.core.endings import call_seconds
 from evenwhen.core.json_contracts import required_str
-from evenwhen.core.price_limit import most_call_seconds
-from evenwhen.core.provider_errors import RunLimitReached
 from evenwhen.core.refusal import RefusedValue
 from evenwhen.episodes import (
     ACCEPTED,
@@ -34,12 +31,10 @@ from evenwhen.episodes import (
 from evenwhen.episodes.account_setup import RUN_STOPPED, AttemptFailed, finished, set_up_account
 from evenwhen.episodes.attempt import Attempt, PassContext
 from evenwhen.episodes.call_played import CallPackage, played_call
-from evenwhen.episodes.deadline import Cancelled
 from evenwhen.episodes.planned import drawn_manner, setup_seed
 from evenwhen.episodes.settings import Players, PlayingLimits
-from evenwhen.episodes.simulated_user import Asked, Message, NoMessage, SimulatedUser, as_written
+from evenwhen.episodes.simulated_user import Asked, NoMessage, as_written
 from evenwhen.episodes.sources import Turn, TurnFailed
-from evenwhen.episodes.stops import ServiceFailed, Stops
 from evenwhen.episodes.traces import trace_id_of
 from evenwhen.episodes.turn_spans import attach_spans, reported
 from evenwhen.package.loaded import Package, ScenarioData, StepFailed
@@ -104,7 +99,7 @@ def play_one(
     try:
         return playing.text(players, limits)
     finally:
-        _end_conversation(players, attempt_name, context.stops)
+        players.counterpart.end_conversation(attempt_name)
 
 
 @dataclass(frozen=True)
@@ -156,26 +151,14 @@ class _Conversation:
         """The conversation played as a call over the package's voice endpoint, and its row."""
         attempt = self.attempt
         stops = attempt.context.stops
-        held = (stops.call(most_call_seconds(limits.max_call_seconds,
-                                             self.package.speaks.done_after_silence))
-                if stops is not None else 0.0)
-        if held is None:
+        if stops is not None and not stops.go_on():
             raise AttemptFailed(RUN_STOPPED, ATTRIBUTED_TO_EVENWHEN)
         started = time.perf_counter()
-        try:
-            played = played_call(players.counterpart, CallPackage(
-                self.package.speaks, self.package.connections, self.package.opens_a_call,
-                tuple(self.package.names)), attempt, limits)
-        except ServiceFailed as failed:
-            if stops is None:
-                raise
-            stops.call_ended(held, 0.0)
-            stops.stop(failed)
-            raise AttemptFailed(RUN_STOPPED, ATTRIBUTED_TO_EVENWHEN) from None
+        played = played_call(players.counterpart, CallPackage(
+            self.package.speaks, self.package.connections, self.package.opens_a_call,
+            tuple(self.package.names)), attempt, limits)
         row = self.row(played.status, played.stop_reason, played.stopped_by, played.reason,
                        started, played.turns, played.speech)
-        if stops is not None:
-            stops.call_ended(held, call_seconds(row))
         return finished(row, attempt.setup, attempt.context.setups, attempt.context.stop)
 
     def text(self, players: Players, limits: PlayingLimits) -> dict[str, Any]:
@@ -197,7 +180,7 @@ class _Conversation:
                 raise AttemptFailed(RUN_STOPPED, ATTRIBUTED_TO_EVENWHEN)
             sender = order[(number - 1) % 2]
             if (sender == COUNTERPART_SENDER and attempt.context.stops is not None
-                    and not attempt.context.stops.reply()):
+                    and not attempt.context.stops.go_on()):
                 raise AttemptFailed(RUN_STOPPED, ATTRIBUTED_TO_EVENWHEN)
             turn = self.turn(players, turns, number, sender, spoken)
             if turn is None:
@@ -246,10 +229,10 @@ class _Conversation:
                                   traceparent=record["traceparent"],
                                   log=logs[agent.stage], unit=unit)
             else:
-                said = _next_message(counterpart, Asked(
+                said = counterpart.next_message(Asked(
                     conversation=attempt.name, turn=number, brief=as_written(attempt.brief),
                     manner=attempt.manner, names=list(self.package.names), messages=seen,
-                    may_stop=spoken), attempt.context.stops)
+                    may_stop=spoken))
                 turn = Turn(text=said.text, done=said.done)
         except (TurnFailed, NoMessage) as failed:
             charged = ATTRIBUTED_TO_THE_AGENT if sender == AGENT_SENDER \
@@ -312,42 +295,6 @@ def _scenario_of(package: Package, planned: Mapping[str, Any]) -> ScenarioData:
         raise RefusedValue(f"conversation {planned['episode']!r} uses scenario "
                            f"{planned['scenario']!r}, which the package doesn't declare")
     return authored
-
-
-def _next_message(counterpart: SimulatedUser, asked: Asked, stops: Stops | None) -> Message:
-    """The simulated user's message for ``asked``. Where Evenwhen's service fails, or refuses
-    the reply because it would pass the run's ceiling or the account's balance, the pass is
-    stopped for it and the attempt ends as at any stop, kept nowhere, so that resuming the run
-    plays the conversation again from its start."""
-    try:
-        return counterpart.next_message(asked)
-    except ServiceFailed as failed:
-        if stops is None:
-            raise
-        stops.stop(failed)
-        raise AttemptFailed(RUN_STOPPED, ATTRIBUTED_TO_EVENWHEN) from None
-    except RunLimitReached as refused:
-        if stops is None:
-            raise
-        stops.stop(Cancelled(_stopped_because(refused)))
-        raise AttemptFailed(RUN_STOPPED, ATTRIBUTED_TO_EVENWHEN) from None
-
-
-def _stopped_because(refused: RunLimitReached) -> str:
-    """Why ``refused`` stopped the run, as the run's summary records it."""
-    said = refused.statement or str(refused)
-    return said.removeprefix("the run stopped: ") + refused.advice
-
-
-def _end_conversation(players: Players, conversation: str, stops: Stops | None) -> None:
-    """Tell the simulated user the conversation has ended. Where Evenwhen's service fails, the
-    conversation is kept as it ended and the pass is stopped for the failure."""
-    try:
-        players.counterpart.end_conversation(conversation)
-    except ServiceFailed as failed:
-        if stops is None:
-            raise
-        stops.stop(failed)
 
 
 def _loop_key(text: str | None) -> str | None:

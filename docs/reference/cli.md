@@ -260,11 +260,10 @@ The folder contains:
 - `run/`: the run's own files, byte for byte.
 - `package/`: the package's files as the report was judged under them, with `metrics.py` if it's the
   file the report ran.
-- `manifest.json` (`evenwhen.export.v8`): every other file's sha256, the run's files the record
+- `manifest.json` (`evenwhen.export.v9`): every other file's sha256, the run's files the record
   leaves out (`files_left_out`: the record of each model call, with the judge's prompts and
-  replies), the fingerprints of each standard the package takes rules from, what the record leaves
-  out of the run's model cost (`withheld`, empty unless it's a customer's copy) and, for a run with
-  a second pass, where the second pass is.
+  replies), the fingerprints of each standard the package takes rules from and, for a run with a
+  second pass, where the second pass is.
 - `check.py`, and the `quotes.py` and `endings.py` it reads.
 - `README.md`.
 

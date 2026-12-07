@@ -180,7 +180,7 @@ def pass_at(given: str, observer: Observer, under: Mapping[str, Any] | None = No
         raise _not_judged_under(given, [Path(one["run"]) for one in left["runs"]], under)
     for one in left["runs"]:
         observer.status(
-            f"note: {calibration_text.not_scored_said(one, 'compared', customer=True)}",
+            f"note: {calibration_text.not_scored_said(one, 'compared')}",
             quotes=True, advice=f": {one['fix']}")
     if not every:
         raise RefusedValue(f"{given} has no whole report, there or beneath it")

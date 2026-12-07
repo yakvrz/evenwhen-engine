@@ -3,8 +3,8 @@
 What the report says beyond the figures, because each of these changes what a
 figure means without changing the figure.
 
-* ``payer`` splits the calls by whose key they ran on. Ours are metered:
-  counted tokens at the rate we are billed. The agent's turns run on the
+* ``payer`` splits Evenwhen's own calls from the agent's. Evenwhen's are metered:
+  counted tokens at the rate the provider bills. The agent's turns run on the
   operator's infrastructure and their log reports no usage: they are counted
   and unmetered. The agent's own model calls, as its spans record them on the
   run's conversations, are priced at the rate table in ``agent_model_calls``
@@ -328,7 +328,7 @@ class CostReport:
             "has_cache_split": self.has_cache_split,
             "stages": [s.to_dict() for s in self.stages],
             "total": total.to_dict(),
-            # The payer split: which spend ran on the operator's API key and which on ours.
+            # The payer split: which spend is the agent's and which Evenwhen's own calls.
             # Retries and judge rejections are inside the evenwhen side by
             # construction: the meter counts every call made.
             "payer": {
@@ -344,8 +344,8 @@ class CostReport:
                 "note": "the agent's turns run on your infrastructure and their log reports no "
                         "usage. The model calls the agent's spans record are priced at the rate "
                         "table under agent_model_calls, and paid on your key. Every other stage "
-                        "runs on Evenwhen's key and is metered: counted tokens at the rate "
-                        "Evenwhen is billed",
+                        "is Evenwhen's own calls, on your provider keys, and is metered: counted "
+                        "tokens at the rate the provider bills",
             },
             "agent_model_calls": self.agent_model_calls,
             "run_usd": self.run_usd,

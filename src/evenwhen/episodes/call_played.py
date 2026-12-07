@@ -7,8 +7,7 @@ is a registration's, whose connections it holds; otherwise the caller connects t
 itself. It takes a snapshot of the records after each of the agent's turns as the caller says one
 ended, and answers it with what failed, where a snapshot failed, which ends the call there. Where
 the run stops while the call is in play, the caller is told to hang up. Once the call has ended,
-the agent's spans that reached the pass's receiver, and those it reported to the side that
-conducted the call, which the call's end carries, are placed on its turns, which are made from
+the agent's spans that reached the pass's receiver are placed on its turns, which are made from
 the words heard in it and their timing (`episodes/call_spans.py`).
 
 An address, a header or a parameter the line cannot be opened with is the agent's failure, found
@@ -43,7 +42,7 @@ from evenwhen.episodes.call_interface import (
 from evenwhen.episodes.call_spans import from_spans, spanned, turns_of
 from evenwhen.episodes.settings import PlayingLimits
 from evenwhen.episodes.simulated_user import as_written
-from evenwhen.episodes.traces import Span, trace_id_of
+from evenwhen.episodes.traces import trace_id_of
 from evenwhen.episodes.voice_channel import ChannelLine, channel_address
 from evenwhen.package.connections import ConnectionPolicy
 from evenwhen.package.loaded import StepFailed
@@ -127,7 +126,7 @@ def played_call(caller: SimulatedCaller, package: CallPackage, attempt: Attempt,
     if ended is None:
         raise RuntimeError(f"the call of {attempt.name} gave no end")
     received = receiver.spans_for([trace]).get(trace, []) if receiver else []
-    return _kept(ended, [*received, *(Span(**span) for span in ended.spans)], sent_trace, unread)
+    return _kept(ended, received, sent_trace, unread)
 
 
 def _kept(ended: CallEnded, spans: Any, sent_trace: str, unread: str | None) -> PlayedCall:

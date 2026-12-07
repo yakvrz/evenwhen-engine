@@ -1,22 +1,20 @@
-"""The price of a run before it starts: the estimate works out a likely figure and the most the
-run can price at, from its settings alone, and records it in the run's lineage; ``--estimate``
-prints the model cost and no price. Every model scripted, nothing spent (``order_desk_run.py``)."""
+"""The estimate of a run before it starts: ``--estimate`` prints the model cost, of playing a run
+or of judging one already played, and a run records its estimate in its lineage; which rules can
+reach the judge; and the likely replies of a conversation. Every model scripted, nothing spent
+(``order_desk_run.py``)."""
 from __future__ import annotations
 
 import contextlib
 import io
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 import order_desk_run as desk
 from deadline_run import command, package_of, price_and_shorten
-from evenwhen.core.pricing import DEFAULT_RATES
 from evenwhen.estimates import token_priors
 from evenwhen.estimates.chat import likely_replies
-from evenwhen.estimates.price import price_of_a_run
 from evenwhen.package.loader import load
 from evenwhen.package.running import can_reach_the_judge
 from evenwhen.runs import artifacts as run_artifacts
@@ -40,11 +38,7 @@ def _said(ran: dict) -> list[str]:
     return [line for line in ran["stderr"].splitlines() if not line.startswith(("note", "warning"))]
 
 
-def _recorded_price(run: Path) -> dict:
-    return lineage_schema.load_lineage(run)["config"]["estimate"]["price"]
-
-
-def test_the_estimate_prints_the_model_cost_and_no_price(tmp_path):
+def test_the_estimate_prints_the_model_cost(tmp_path):
     ran = _ran("run", "--package", package_of(tmp_path), "--out-dir", tmp_path / "run",
                "--agent-version", "v1", "--judge-model", "scripted-judge",
                "--judge-reasoning-effort", "none", "--brief-check-model", "none",
@@ -53,69 +47,30 @@ def test_the_estimate_prints_the_model_cost_and_no_price(tmp_path):
     assert _said(ran)[0].startswith("model cost: likely $")
     estimate = json.loads(ran["stdout"].splitlines()[-1])["estimate"]
     assert estimate["cost_usd"]["usd_projected"] > 0
-    assert "price" not in estimate
-    assert not any(line.startswith("price") for line in _said(ran))
-    assert "charge" not in ran["stderr"]
 
 
-def test_the_price_a_run_records_comes_from_its_settings(tmp_path):
-    """Evenwhen's fee at most: conversations x (the most replies the turn limit allows x $0.019) +
-    conversations x (rules that can reach the judge x $0.004), and it says what it assumes; the
-    models' cost beside it, likely and reserved, with no most."""
-    out = desk.runs_of(tmp_path) / "priced"
-    played = desk.run(tmp_path, out, per_scenario=2, extra=("--max-turns", "9"))
-    package = load(played["package"])
-    rules = sum(1 for one in package.host.code.requirements if can_reach_the_judge(one))
-    conversations = 2 * len(package.scenarios)
-    price = _recorded_price(out)
-    assert price["fee"]["usd_upper_bound"] == pytest.approx(
-        conversations * 5 * 0.019 + conversations * rules * 0.004)
-    assert price["usd_likely"] == pytest.approx(
-        price["fee"]["usd_likely"] + price["models"]["usd_likely"])
-    assert set(price["models"]) == {"usd_likely", "usd_covered"}
-    assert 0 < price["models"]["usd_likely"] <= price["models"]["usd_covered"]
-    assert "usd_upper_bound" not in price
-    assert price["upper_bound"] == {"simulated_user_replies_a_conversation": 5,
-                                    "rules_judged_a_conversation": rules}
-    assert price["fee"]["usd_likely"] < price["fee"]["usd_upper_bound"]
-    assert "each conversation runs to --max-turns 9, which allows 5 simulated user replies" in (
-        price["assumes"])
-    assert f"each of the {rules} rules that can reach it" in price["assumes"]
-    assert "Code checks are free" in price["assumes"]
-    assert 0 < desk.report(out)["charges"]["fee_usd"] <= price["fee"]["usd_upper_bound"]
+def test_a_run_records_its_estimate_in_its_lineage(tmp_path):
+    out = desk.runs_of(tmp_path) / "estimated"
+    desk.run(tmp_path, out, per_scenario=2, extra=("--max-turns", "9"))
+    recorded = lineage_schema.load_lineage(out)["config"]["estimate"]
+    assert recorded["conversations"] == 2 * len(load(package_of(tmp_path)).scenarios)
+    assert 0 < recorded["cost_usd"]["usd_projected"] <= recorded["cost_usd"]["usd_reserved"]
 
 
-def test_the_most_a_run_can_price_at_counts_a_long_prompt_as_one_rule(tmp_path):
-    """Every rule read costs a rule judged's fee, however long its prompt: a long prompt costs
-    more through the model's own charge."""
-    package = load(package_of(tmp_path))
-    pages = SimpleNamespace(calls=4.0, page=8_000.0, longest=70_000.0)
-    price = price_of_a_run(package, pages, DEFAULT_RATES, conversations=2, spoken=False, max_turns=9,
-                           max_call_seconds=300.0, replies=6.0)
-    most = price["upper_bound"]
-    assert price["fee"]["usd_upper_bound"] == pytest.approx(
-        price["conversations"] * (most["simulated_user_replies_a_conversation"] * 0.019
-                                  + most["rules_judged_a_conversation"] * 0.004))
-    assert price["fee"]["usd_likely"] == price["usd_likely"]
-    assert price["fee"]["usd_upper_bound"] >= price["usd_likely"]
-
-def test_judging_a_played_run_prints_no_price_and_its_report_records_one(tmp_path):
-    """The estimate of judging a played run prints no price, and the report records the price."""
+def test_judging_a_played_run_estimates_the_model_cost_and_writes_no_report(tmp_path):
     out = desk.runs_of(tmp_path) / "played"
     played = desk.run(tmp_path, out, extra=("--no-judge",))
-    assert _recorded_price(out)["fee"]["usd_upper_bound"] > 0
     argv = ("judge", "--package", played["package"], "--run", out, "--judge-model",
             "scripted-judge", "--judge-reasoning-effort", "none", "--brief-check-model", "none",
             "--second-pass-model", "none", "--env-file", tmp_path / "absent.env", "--estimate")
     ran = _ran(*argv)
     assert ran["code"] in (0, None), ran["stderr"]
     assert _said(ran)[0].startswith("model cost: likely $")
-    assert "price" not in json.loads(ran["stdout"].splitlines()[-1])["estimate"]
     assert not (out / run_artifacts.REPORT).exists()
     judged = command(tmp_path, [one if isinstance(one, str) else str(one) for one in argv[:-1]],
                      the_judge=desk.judge())
     assert desk.concluded(judged), judged["stderr"]
-    assert desk.report(out)["charges"]["price_usd"] > 0
+    assert "usd" in desk.report(out)["cost"]
 
 
 # -- which rules can reach the judge --------------------------------------------------------

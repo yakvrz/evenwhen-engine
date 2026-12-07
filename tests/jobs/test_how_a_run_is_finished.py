@@ -20,10 +20,10 @@ from evenwhen.jobs.judge_again import judge
 from evenwhen.jobs.play import play
 from evenwhen.jobs.play_settings import PlayRequest
 from four_files import variant
+from library_runs import _request
 from test_a_registered_agent import RATES
 from test_a_run_with_no_episode import _failing
 from test_library_jobs import ScriptedClients
-from test_the_price_limit import _request
 from test_what_a_statement_names import _judging
 
 

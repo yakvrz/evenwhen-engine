@@ -8,10 +8,8 @@ line. Each message the agent sends, and each frame sent to it, carries the momen
 reaches the agent took it or sent it, on that side's clock, so whoever conducts the call
 measures its timing on that clock, whatever lies between the two sides.
 
-The default line is a websocket to the address the voice endpoint gives
-(:class:`~evenwhen.episodes.voice_channel.ChannelLine`); a caller of the engine may supply
-another, such as one that carries the audio through the developer's machine to an agent that runs
-only there (:class:`~evenwhen.episodes.carried_line.CarriedLine`).
+The line is a websocket to the address the voice endpoint gives
+(:class:`~evenwhen.episodes.voice_channel.ChannelLine`).
 """
 from __future__ import annotations
 

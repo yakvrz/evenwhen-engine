@@ -3,17 +3,14 @@ and addresses it is resumed with checked against it."""
 from __future__ import annotations
 
 import dataclasses
-import shlex
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core.command_line import spelled
 from evenwhen.core.json_contracts import load_json_object
 from evenwhen.core.observer import Observer
 from evenwhen.core.refusal import Refusal, as_refusal
 from evenwhen.core.route_dialects import ANTHROPIC, OPENAI_COMPATIBLE, OPENROUTER
-from evenwhen.estimates.ceiling import with_the_ceiling
 from evenwhen.jobs.models import COUNTERPART, NO_BRIEF_CHECK, NO_SECOND_PASS, route_dialect_of
 from evenwhen.jobs.players import spoken_counterpart_defaults
 from evenwhen.jobs.run_files import say_where_publishing_was_finished
@@ -160,15 +157,11 @@ def _takewhat_the_run_recorded(settings: Any, recorded: Mapping[str, Any], run: 
 def _changed(run: Path, setting: tuple[str, str], given: str, value: Any) -> Refusal:
     """The refusal of a run resumed with ``setting``, its flag and what it sets, given as
     ``given`` where the run in ``run`` was played with ``value``, False where it was played
-    without it; the flag as the caller's command line spells it with its value."""
+    without it."""
     flag, sets = setting
     stated = (f"the {sets} would change it: it was played without one" if value is False
               else f"the {sets} given, {given}, isn't what it was played with, {_shown(value)}")
     statement = f"a run resumed continues as it was played, and in {run} {stated}"
-    option = spelled([flag, given])
-    if option != [flag, given]:
-        return Refusal(statement, f": drop {shlex.join(option)}" if option else "",
-                       cli_statement=f"--resume continues the run in {run} as it is, and {stated}")
     named = (f"{flag} would change it: it was played without it" if value is False
              else f"{flag} {given} isn't what it was played with, {_shown(value)}")
     return Refusal(statement, f": drop {flag}",
@@ -325,37 +318,12 @@ def with_the_played(estimate: Mapping[str, Any],
     """The estimate of resuming a run: the episodes left, played and
     judged, and, under ``played``, the judging of the episodes the run
     already holds that the judge has not answered beside it, since the run is
-    judged whole once they are played. Estimates a service gave without what the model calls
-    cost hold no ``cost_usd`` to add up."""
+    judged whole once they are played."""
     left, held = estimate["estimate"], played["estimate"]
     combined = {**left,
-                "played": {key: value for key, value in held.items() if key != "cost_usd"}}
-    if "cost_usd" in left or "cost_usd" in held:
-        combined["cost_usd"] = {
-            **left["cost_usd"],
-            **{figure: round(left["cost_usd"][figure] + held["cost_usd"][figure], 6)
-               for figure in ("usd_projected", "usd_reserved", "usd_at_the_token_cap")}}
+                "played": {key: value for key, value in held.items() if key != "cost_usd"},
+                "cost_usd": {
+                    **left["cost_usd"],
+                    **{figure: round(left["cost_usd"][figure] + held["cost_usd"][figure], 6)
+                       for figure in ("usd_projected", "usd_reserved", "usd_at_the_token_cap")}}}
     return {"estimate": combined}
-
-
-def with_the_held(price: Mapping[str, Any], held_price: Mapping[str, Any]) -> dict[str, Any]:
-    """The price of resuming a run: ``price``, of the conversations left to play, with
-    ``held_price``, of those it holds, which are judged again with them, under ``held``; and,
-    where Evenwhen states the least ceiling of each, the least ceiling of the two together:
-    what the run was charged before, as the judging's states it, their likely prices and the
-    larger of their largest holds."""
-    def added(part: str) -> dict[str, float]:
-        mine, theirs = price.get(part) or {}, held_price.get(part) or {}
-        return {key: round(float(mine.get(key, 0.0)) + float(theirs.get(key, 0.0)), 6)
-                for key in sorted({*mine, *theirs})}
-
-    parts = {part: added(part) for part in ("fee", "models") if part in price or part in held_price}
-    resumed = {**price, **parts,
-               "usd_likely": round(price["usd_likely"] + held_price["usd_likely"], 6),
-               "held": dict(held_price)}
-    holds = [(one["largest_hold"], float(one["largest_hold_usd"])) for one in (price, held_price)
-             if "largest_hold_usd" in one]
-    if not holds:
-        return resumed
-    return with_the_ceiling(resumed, max(holds, key=lambda one: one[1]),
-                            float(held_price.get("charged_usd") or 0.0))

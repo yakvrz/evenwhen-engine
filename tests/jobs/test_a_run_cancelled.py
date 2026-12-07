@@ -10,9 +10,9 @@ import order_desk_scripted as desk
 from evenwhen.core.unfinished import BY_RESUMING, Unfinished
 from evenwhen.episodes.deadline import Deadline
 from evenwhen.jobs.play import play
+from library_runs import _report, _request, _without_prompts
 from test_a_registered_agent import RATES
 from test_library_jobs import ScriptedClients, _apart_from_each_run
-from test_the_price_limit import _report, _request, _without_prompts
 
 #: Why the caller stops the run.
 REASON = "the customer's subscription ended"

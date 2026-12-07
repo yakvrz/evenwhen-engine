@@ -246,12 +246,11 @@ def _affected_lines(comparison: Mapping[str, Any]) -> list[str]:
     return lines
 
 
-def render_new_flags(comparison: Mapping[str, Any], *, customer: bool = False) -> str:
+def render_new_flags(comparison: Mapping[str, Any]) -> str:
     """The comparison to read: how many flags are new and how many rules' flag rates rose, each
     version, the second pass where there is one, how thin the earlier version is, then the new
     flags from code checks, the rules whose flag rate rose, the new flags from the LLM judge, the
-    flags with no earlier result, and the rules left out; for a ``customer``, naming no form of a
-    command."""
+    flags with no earlier result, and the rules left out."""
     baseline, candidate = comparison["baseline"], comparison["candidate"]
     unplayed = comparison["baseline_scenarios_not_played"]
     code, judge = comparison["new_code_flags"], comparison["new_flags"]
@@ -281,7 +280,7 @@ def render_new_flags(comparison: Mapping[str, Any], *, customer: bool = False) -
              *_affected_lines(comparison),
              f"## New flags from code checks: {len(code)}", "",
              "On these rules and scenarios, the earlier version has no flag from a code check."
-             + ("" if customer else " `--json` gives what each check read."), "",
+             " `--json` gives what each check read.", "",
              *_flag_row_lines(code),
              *_rate_lines(comparison["flag_rates"], rose),
              f"## New flags from the LLM judge: {len(judge)}", "",

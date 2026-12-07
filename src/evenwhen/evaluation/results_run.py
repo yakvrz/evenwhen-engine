@@ -42,7 +42,6 @@ from evenwhen.package.outcomes import CODE
 from evenwhen.package.speech_figures import refuse_stale
 from evenwhen.runs import artifacts as run_artifacts
 from evenwhen.runs import discovery, lineage_schema
-from evenwhen.runs.withheld import CustomerCopy
 
 
 @dataclass(frozen=True)
@@ -180,10 +179,7 @@ def second_pass_of(run: Path, report: Mapping[str, Any]) -> SecondPass | None:
 
 @dataclass(frozen=True)
 class Run:
-    """Everything the report reads of the run it is about. With ``customer``, the report is that
-    customer's copy: it states no model cost and names no form of a command, saying in words
-    what a command would have shown where the reader needs it, the runs and the settings, and it
-    names each run and package as the copy names them."""
+    """Everything the report reads of the run it is about."""
 
     run: Path
     report: Mapping[str, Any]
@@ -195,7 +191,6 @@ class Run:
     annotators: Sequence[str]
     was: Version | None = None
     comparison: Mapping[str, Any] | None = None
-    customer: CustomerCopy | None = None
     second_pass: SecondPass | None = None
 
 
@@ -213,7 +208,7 @@ def second_pass_held(run: Path, report: Mapping[str, Any]
                      ) -> tuple[str | None, readings.Answers | None, Sequence[str]]:
     """Who says which of a run's flags count, as its directory holds them, and what it answered,
     of the passes taken against the judging ``report`` holds. A run holding second passes by two
-    annotators counts every flag and names them, since which of them counts is the customer's to
+    annotators counts every flag and names them, since which of them counts is the operator's to
     name."""
     named = sorted({one["chosen"][selections.ANNOTATOR]
                     for one in second_passes.second_pass_selections(run)})
@@ -225,7 +220,7 @@ def second_pass_held(run: Path, report: Mapping[str, Any]
 def read_run(run: Path, report: Mapping[str, Any], *, kept_by: str | None = None,
              answers: readings.Answers | None = None, annotators: Sequence[str] = (),
              baseline: Sequence[tuple[str, Path, Mapping[str, Any]]] | None = None,
-             baseline_at: str = "", customer: CustomerCopy | None = None) -> Run:
+             baseline_at: str = "") -> Run:
     held = lineage_schema.load_lineage(run, schemas=lineage_schema.READABLE_LINEAGE_SCHEMAS) or {}
     rows = rows_of(run)
     report = report_as_current(report)
@@ -238,7 +233,7 @@ def read_run(run: Path, report: Mapping[str, Any], *, kept_by: str | None = None
         comparison = new_flags(baseline, judged, baseline_at=baseline_at, candidate_at=str(run),
                                kept_by=kept_by, answers=answers)
     return Run(run, report, held, rows, _version(judged, kept_by=kept_by, answers=answers),
-               _flags_of(run, report, answers), kept_by, annotators, was, comparison, customer,
+               _flags_of(run, report, answers), kept_by, annotators, was, comparison,
                second_pass_of(run, report) if report.get("sample") else None)
 
 

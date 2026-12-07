@@ -210,20 +210,18 @@ def test_a_drawn_pair_comes_to_what_the_model_said_on_its_page_and_code_decides_
     assert checked.returncode == 0, checked.stdout
 
 
-def test_a_sample_records_the_price_of_the_prompts_it_asks_and_not_of_those_answered(played):
-    """A sample's report records what the prompts it asked come to. Asked again, its answers are
-    kept, so the second pass over the same pairs comes to nothing."""
+def test_a_sample_asked_again_asks_no_prompt_its_answers_kept_answer(played):
+    """A sample's pass asks the prompts of its pairs. Asked again, its answers are kept, so the
+    second pass over the same pairs asks nothing."""
     selection = _selection(played, (A, FIRST[1]), (B, FIRST[0]))
-    name = f"report.{STRONGER}+selection-{selection['id']}.json"
-    code, _, err = _judged(played, Reader(), "--sample", selection["id"])
+    first = Reader()
+    code, _, err = _judged(played, first, "--sample", selection["id"])
     assert code in (0, None), err
-    report = json.loads((played["out"] / name).read_text())
-    assert report["sample_charge"]["rules_judged"] == 2
-    assert report["sample_charge"]["price_usd"] == 0.008
-    assert "charges" not in report
-    code, _, err = _judged(played, Reader(), "--sample", selection["id"])
+    assert len(first.pages) == 2
+    again = Reader()
+    code, _, err = _judged(played, again, "--sample", selection["id"])
     assert code in (0, None), err
-    assert json.loads((played["out"] / name).read_text())["sample_charge"]["rules_judged"] == 0
+    assert again.pages == []
 
 
 def test_a_selection_is_priced_by_the_pages_it_draws(played):
@@ -468,8 +466,8 @@ def test_a_selection_pass_over_what_a_judge_answered_adds_only_what_it_had_not(p
 
 def test_a_judging_after_a_sample_is_set_against_the_runs_own_last_judging(played):
     """A labelling sample's pass judges the sample, not the run: once the package changes,
-    judging the run again charges each rule whose prompt it asks anew for the change, on the
-    sampled conversation as on the others, as Evenwhen's service charges it."""
+    judging the run again judges anew each rule whose prompt it asks anew for the change, on the
+    sampled conversation as on the others."""
     selection = _selection(played, (C, FIRST[1]))
     code, _, err = _judged(played, Reader(model=JUDGE), "--sample", selection["id"])
     assert code in (0, None), err
@@ -484,7 +482,6 @@ def test_a_judging_after_a_sample_is_set_against_the_runs_own_last_judging(playe
     judged_anew = [one for episode in report["conversations"]
                    for one in episode["re_judged"]["requirements"] if one["requirement"] == C]
     assert len(judged_anew) == len(report["conversations"])
-    assert {(one["charged"], one["why"]) for one in judged_anew} == {(True, "the package changed")}
     assert all(one["before"]["sample"] is None for one in judged_anew)
 
 

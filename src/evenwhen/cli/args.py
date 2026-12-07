@@ -1,8 +1,7 @@
 """Shared argparse plumbing for the CLI: the argument groups that recur across commands (the
 run selector, the env-file and JSON flags), the settings a command's options name, the services
-its caller supplies of Evenwhen's side, a stage's anticipated refusal said in one line, and how
-long a run past its deadline has to stop. The
-flags of the commands that play and judge are in ``cli.model_args``.
+its caller supplies, a stage's anticipated refusal said in one line, and how long a run past its
+deadline has to stop. The flags of the commands that play and judge are in ``cli.model_args``.
 
 Defining each group once keeps a flag identical across the commands that take it, and makes a
 new command take it correctly by construction rather than by copy-paste. The vocabulary rules
@@ -21,7 +20,7 @@ import argparse
 import dataclasses
 from typing import TYPE_CHECKING, Any
 
-from evenwhen.core.refusal import Refusal, cli_text_of
+from evenwhen.core.refusal import cli_text_of
 
 if TYPE_CHECKING:
     from evenwhen.jobs.services import Services
@@ -83,12 +82,13 @@ def settings_from(args: argparse.Namespace, kind: type, **given: Any) -> Any:
 
 
 def services_of(args: argparse.Namespace) -> Services:
-    """What the command's caller supplies of Evenwhen's side
-    (:class:`~evenwhen.jobs.services.Services`); refused where it supplies nothing."""
+    """The services the command was given (:class:`~evenwhen.jobs.services.Services`), or those
+    :func:`~evenwhen.jobs.in_process.services` builds where it was given none."""
     services = getattr(args, "services", None)
     if services is None:
-        raise Refusal(f"this install reaches no service of Evenwhen's, so `evenwhen "
-                      f"{args.command}` can't run here")
+        from evenwhen.jobs.in_process import services as built
+
+        return built()
     return services
 
 

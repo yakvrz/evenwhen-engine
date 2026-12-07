@@ -82,28 +82,25 @@ CHARTER: dict[str, tuple[int, int]] = {
     # `logged_provider`, the wrapper that writes each of those calls into a
     # call log; a third speaks the judge's interface and reaches no model:
     # `answered`, which answers in the judge's place from an answers file.
-    # Eight modules need a run: the executor writes the run's own run summary
+    # Seven modules need a run: the executor writes the run's own run summary
     # before it pays for an episode, and judging episodes already on disk (`judging`)
     # reads that run summary again; `run_cost` reads the lineage of the run it gives the cost
     # of; `scored_runs` reads the runs it measures; `results_run`
-    # reads the run it writes the results report of; and `versions` reads the lineage of each
+    # reads the run it writes the results report of; `versions` reads the lineage of each
     # run a command combines, for the version that played and judged it;
-    # `carried` copies a recorded run forward, reading its lineage and rows; and
-    # `charged_so_far` reads what a run holds to price it, and whether it was carried.
-    "evaluation": (3, 8),
+    # and `carried` copies a recorded run forward, reading its lineage and rows.
+    "evaluation": (3, 7),
     # What a run or a judging pass will cost: it reaches no model and needs no
     # finished run.
     "estimates": (0, 0),
     # The jobs: the clients that call the providers directly (`direct_clients`);
     # `play`, `judge_again`, `judging_pass`, `resume` and `grant_gate` read the
-    # run a job that plays or judges works on, `judged_with` what a run was judged with,
-    # `run_price` the run it prices, and
+    # run a job that plays or judges works on, `judged_with` what a run was judged with, and
     # `compare` the runs it is given; `listing`, `show` and `verify` read a run's
     # lineage; `run_files` audits a run before a job reads its evidence; `export` writes
-    # a judged run as a record checked without Evenwhen, and `export_withheld` rewrites
-    # the copy's lineage for a customer; and `approve` reads the runs judged under the
-    # version it approves.
-    "jobs": (1, 15),
+    # a judged run as a record checked without Evenwhen; and `approve` reads the runs judged
+    # under the version it approves.
+    "jobs": (1, 13),
     # The command surface reaches no model. `cost` reads a run's call logs, and `run_dir`
     # resolves the run a command names.
     "cli": (0, 2),

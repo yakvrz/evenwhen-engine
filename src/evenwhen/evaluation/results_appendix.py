@@ -1,6 +1,6 @@
 """The appendix of the results report: every rule, every conversation, every conversation's
-transcript, and how to reproduce the run: the commands that do, or in a customer's copy, the
-settings the run was played and judged with.
+transcript, and how to reproduce the run: the commands that do, with the settings the run was
+played and judged with.
 
 **A spoken run.** The page plays each call from one WAV of two channels under ``audio/`` beside it,
 the agent's track on the left and the simulated user's on the right, since a run's recordings are
@@ -14,7 +14,7 @@ from typing import Any
 
 from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
 from evenwhen.core import endings
-from evenwhen.core.command_line import command, spelled, typed
+from evenwhen.core.command_line import command, typed
 from evenwhen.core.contracts import (
     BREACH,
     DID_NOT_COME_UP,
@@ -67,7 +67,6 @@ from evenwhen.package.speech_figures import FIGURES
 from evenwhen.package.spoken import clock
 from evenwhen.package.transcript import quotable_texts, transcript
 from evenwhen.runs import code_revision, code_revision_text
-from evenwhen.runs.withheld import states_no_money
 
 #: The folder beside the page that holds the recordings it plays.
 AUDIO = "audio"
@@ -188,8 +187,7 @@ def every_conversation(ran: Run) -> Fold:
                ["–", "Not played: the agent never replied", *(["–"] if flagged else [])]),
              *([_brief_said(judged.get(str(row["episode"])))] if briefs else [])]
             for row in ordered]
-    whole: list[Any] = ([] if ran.customer is not None
-                        else [", and ", Code(_show_command(ran)), " prints them whole"])
+    whole: list[Any] = [", and ", Code(_show_command(ran)), " prints them whole"]
     return Fold(3, "Every conversation",
                 [Para(["Each scenario links to its conversation's transcript. Long tool results "
                        f"are cut at {SHOWN_RESULT:,} characters", *whole, "."]),
@@ -199,14 +197,11 @@ def every_conversation(ran: Run) -> Fold:
 
 def reproduce(ran: Run) -> Fold:
     """How to reproduce the run: its identifiers, and the commands that check it, judge it again
-    and play it again, with the settings it was played and judged with; a customer's copy gives
-    the settings alone."""
+    and play it again, with the settings it was played and judged with."""
     report = ran.report
     package = str((report.get("package") or {}).get("path") or "<package>")
-    shown = (package if ran.customer is None
-             else ran.customer.called(package, str(report["package_name"])))
     fields: list[tuple[str, Words]] = [
-        ("Package", [Code(shown)]),
+        ("Package", [Code(package)]),
         ("Package fingerprint", [Code(str((report.get("package") or {}).get("sha256")))]),
         ("Conversations and records digest",
          [Code(str((report.get("run") or {}).get("evidence_sha256")))]),
@@ -215,33 +210,21 @@ def reproduce(ran: Run) -> Fold:
         code_revision.code_revision_summary(ran.lineage))
     fields.append(("Evenwhen code", [Code(revision)]))
     played, judged = _play_settings(ran), _judging_settings(ran)
-    settings = Fields("Settings",
-                      [(label, [Code(value)]) for label, _, value in [*played, *judged]])
-    if ran.customer is not None:
-        how = [settings]
-    elif states_no_money(report.get("cost") or {}):
-        # A run charged by use is played and judged by the models its service chooses: the
-        # settings name them, and the commands name none.
-        how = [settings, Commands(_commands(
-            ran, package, [one for one in played if not one[1].endswith("-model")], []))]
-    else:
-        how = [Commands(_commands(ran, package, played, judged))]
     return Fold(3, "How to reproduce", [
         Para("A model can answer the same prompt differently on two asks, and the simulated user "
              "plays each scenario afresh, so a new run won't match this one flag for flag. The "
              "digests identify the data in this report."),
-        Fields("Identifiers", fields), *how])
+        Fields("Identifiers", fields), Commands(_commands(ran, package, played, judged))])
 
 
 def _commands(ran: Run, package: str, played: Sequence[tuple[str, str, str]],
               judged: Sequence[tuple[str, str, str]]) -> str:
     """The commands that check the run, print a conversation whole, judge it again with the
-    settings ``judged``, and play it again with those ``played`` too, each in the options of the
-    command line that runs it."""
+    settings ``judged``, and play it again with those ``played`` too."""
     run = str(ran.run)
     judge_flags = [part for _, flag, value in judged for part in (flag, value)]
-    play = spelled(["evenwhen", "run", "--package", package, "--out-dir", "<new-run>",
-                    *(part for _, flag, value in played for part in (flag, value)), *judge_flags])
+    play = ["evenwhen", "run", "--package", package, "--out-dir", "<new-run>",
+            *(part for _, flag, value in played for part in (flag, value)), *judge_flags]
     lines = [" ".join(typed(one) for one in play[:6])]
     for one in play[6:]:
         if one.startswith("--"):

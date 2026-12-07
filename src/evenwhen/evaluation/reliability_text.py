@@ -63,14 +63,13 @@ def _played_again_lines(held: Mapping[str, Any]) -> list[str]:
 
 
 def render_reliability(entries: Sequence[Mapping[str, Any]], held_out: Mapping[str, Any], *,
-                       command: str, customer: bool = False) -> str:
+                       command: str) -> str:
     """Two passes' agreement in the form every measurement is reported in, each judging
-    setup's sections in turn, ``held_out`` the runs named that hold no whole report, said as a
-    ``customer``'s copy says them or not, a customer's copy showing no command that reproduces
-    it. Where a single pass is named, what it shows of plays of one scenario, alone."""
+    setup's sections in turn, ``held_out`` the runs named that hold no whole report. Where a
+    single pass is named, what it shows of plays of one scenario, alone."""
     lines = ["# Reliability: whether answers change when asked or played again", "",
              "A pair is one rule on one conversation.", "",
-             *not_scored_lines(held_out, "compared", customer=customer)]
+             *not_scored_lines(held_out, "compared")]
     for entry in entries:
         lines += [f"Judge configuration: {setup_name(entry)}.", "", *system_lines(entry),
                   *((*_reliability_lines(entry), *_asked_again_lines(entry),
@@ -78,8 +77,7 @@ def render_reliability(entries: Sequence[Mapping[str, Any]], held_out: Mapping[s
                      f"again: {', '.join(entry['runs']['second']) or 'no run'}.", "")
                     if entry["runs"]["second"] else ()),
                   *_played_again_lines(entry)]
-    shown = [] if customer else ["```", command, "```", ""]
-    lines += ["## Reproduce", "", *shown, *plain_table(
+    lines += ["## Reproduce", "", "```", command, "```", "", *plain_table(
         ("What", "Digest"),
         [("This code", code_revision_text.commit_said(code_revision.capture_code_revision()))]),
         ""]

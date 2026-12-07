@@ -16,15 +16,12 @@ from evenwhen.evaluation.untested import HEADING as UNTESTED_HEADING
 from evenwhen.runs import code_revision, code_revision_text
 
 
-def not_scored_said(one: Mapping[str, Any], what: str = "scored", *,
-                    customer: bool = False) -> str:
+def not_scored_said(one: Mapping[str, Any], what: str = "scored") -> str:
     """One entry of :func:`~evenwhen.evaluation.scored_runs.not_scored` as a note says it, what its
-    conversations are not being ``what``, and, unless for a ``customer``, the command that would
-    count them."""
+    conversations are not being ``what``, without the command that would count them."""
     fault = f", with injected fault {one['fault']}" if one["fault"] else ""
     return (f"{one['run']} {one['why']}, so it isn't {what} "
-            f"({counted(one['conversations'], 'conversation')}{fault})"
-            + ("" if customer else f": {one['fix']}"))
+            f"({counted(one['conversations'], 'conversation')}{fault})")
 
 
 def _rate(held: Mapping[str, Any]) -> str:
@@ -138,11 +135,11 @@ def _agreement_lines(entry: Mapping[str, Any], standard: Mapping[str, Any]) -> l
     return lines
 
 
-def _built_lines(score: Mapping[str, Any] | None, customer: bool) -> list[str]:
+def _built_lines(score: Mapping[str, Any] | None) -> list[str]:
     if score is None:
         return []
     return ["## Injected faults and the unmodified agent", "",
-            *score_lines(score, customer=customer)]
+            *score_lines(score)]
 
 
 def _detection_side_by_side(scores: Sequence[Mapping[str, Any]]) -> list[str]:
@@ -236,16 +233,15 @@ def _cost_lines(cost: Mapping[str, Any] | None) -> list[str]:
           f"{hit / prompt:.0%} ({hit}/{prompt})" if prompt else "not known")]), ""]
 
 
-def not_scored_lines(held: Mapping[str, Any], what: str = "scored", *,
-                     customer: bool = False) -> list[str]:
+def not_scored_lines(held: Mapping[str, Any], what: str = "scored") -> list[str]:
     """The runs named that add nothing, as :func:`~evenwhen.evaluation.scored_runs.not_scored` gives
     them, with their conversations counted, ``what`` those are not being, each as
-    :func:`not_scored_said` says it for a ``customer`` or not."""
+    :func:`not_scored_said` says it."""
     if not held["runs"]:
         return []
     return [f"Not {what}: {counted(held['conversations'], 'conversation')} in "
             f"{counted(len(held['runs']), 'run')}.", "",
-            *(f"- {not_scored_said(one, what, customer=customer)}." for one in held["runs"]),
+            *(f"- {not_scored_said(one, what)}: {one['fix']}." for one in held["runs"]),
             ""]
 
 
@@ -273,16 +269,15 @@ def _sha256_of(path: Path) -> str:
 
 
 def render(measured: Mapping[str, Any], *, command: str, tables: Sequence[Path],
-           package: str, untested: Sequence[str], customer: bool = False) -> str:
+           package: str, untested: Sequence[str]) -> str:
     """The measurement in the form every measurement is reported in: what the runs did not
     test or detect, its lines ``untested`` (`evaluation/untested.py`), then each judge
-    configuration's sections in turn; for a ``customer``, with no section on what the judging
-    cost, no command that counts a run left out and no command that reproduces it."""
+    configuration's sections in turn."""
     standard, labelled = measured["standard"], measured["labels"]
     lines = ["# Calibration: injected faults and agreement with annotators", "",
              f"## {UNTESTED_HEADING}", "", *untested, "",
              "A pair is one rule on one conversation.", ""]
-    lines += not_scored_lines(measured["not_scored"], customer=customer)
+    lines += not_scored_lines(measured["not_scored"])
     if not labelled["annotators"]:
         lines += ["No annotator was given, so this covers injected faults and the unmodified agent "
                   "only.", ""]
@@ -290,19 +285,18 @@ def render(measured: Mapping[str, Any], *, command: str, tables: Sequence[Path],
         lines += [f"Judge configuration: {setup_name(entry)}.", "", *system_lines(entry)]
         if entry["labelled_pairs"]:
             lines += _data_lines(entry, standard)
-        lines += [*_built_lines(entry["injected"], customer), *_agreement_lines(entry, standard)]
-        lines += [*_error_lines(entry), *([] if customer else _cost_lines(entry.get("cost")))]
+        lines += [*_built_lines(entry["injected"]), *_agreement_lines(entry, standard)]
+        lines += [*_error_lines(entry), *_cost_lines(entry.get("cost"))]
     for score in measured["injected_alone"]:
         lines += [f"Judge configuration: {setup_name(score)}.", "",
-                  *_built_lines(score, customer)]
+                  *_built_lines(score)]
     lines += _detection_side_by_side(
         [*(entry["injected"] for entry in measured["setups"] if entry["injected"]),
          *measured["injected_alone"]])
     for one in measured["comparison"] or ():
         lines += _comparison_lines(one)
     lines += _limit_lines(labelled)
-    shown = [] if customer else ["```", command, "```", ""]
-    lines += ["## Reproduce", "", *shown, *plain_table(
+    lines += ["## Reproduce", "", "```", command, "```", "", *plain_table(
         ("What", "Digest"),
         [*((f"The labels, {table}" if len(tables) > 1 else "The labels", _sha256_of(table))
            for table in tables),

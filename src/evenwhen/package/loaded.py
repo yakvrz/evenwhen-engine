@@ -162,7 +162,7 @@ class RequirementData:
     (:func:`~evenwhen.package.running.can_reach_the_judge`); ``where`` its function is
     defined, its file and its first line; and, for a rule the package takes from a standard by
     name, ``taken``, which names it and the values it is set, None for a rule of its own. A
-    rule taken by name has no code on the developer's side: it runs on Evenwhen's side."""
+    rule taken by name has no code in the package: its code is the standard's."""
 
     name: str
     statement: str

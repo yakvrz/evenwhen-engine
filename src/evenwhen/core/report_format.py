@@ -6,7 +6,6 @@ amount of dollars as it was given.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
 
@@ -49,21 +48,3 @@ def counted(count: int, noun: str, plural: str | None = None) -> str:
 def seconds_said(seconds: float) -> str:
     """A length of time as a sentence says it: ``0.7 seconds``, ``1 second``."""
     return f"{seconds:g} second" + ("" if seconds == 1 else "s")
-
-
-def price_said(usd: float) -> str:
-    """A price as a sentence says it: to the cent, or in full where it has a part of a cent:
-    ``$0.14``, ``$0.005``."""
-    return f"${usd:.2f}" if round(usd, 2) == usd else f"${usd:g}"
-
-
-def balance_said(usd: float) -> str:
-    """A balance as a sentence says it: to the cent, rounded down, so it never says more than
-    is there: ``$24.50`` for 24.502361."""
-    return f"${Decimal(repr(float(usd))).quantize(Decimal('0.01'), rounding=ROUND_DOWN)}"
-
-
-def dollars(usd: float) -> str:
-    """An amount of dollars as it was given, every digit it has and no trailing zero:
-    ``$0.080002``, ``$12.5``, ``$10``."""
-    return f"${Decimal(repr(float(usd))).normalize():f}"

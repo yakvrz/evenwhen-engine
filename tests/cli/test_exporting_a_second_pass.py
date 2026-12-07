@@ -87,7 +87,7 @@ def record(read_again: dict, tmp_path: Path) -> Path:
 
 def test_one_record_holds_both_passes_and_a_check_with_no_evenwhen_holds_it(record):
     manifest = json.loads((record / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["schema"] == "evenwhen.export.v8"
+    assert manifest["schema"] == "evenwhen.export.v9"
     assert manifest["report"] == "run/report.json"
     second = manifest["second_pass"]
     assert second["annotator"] == ANNOTATOR

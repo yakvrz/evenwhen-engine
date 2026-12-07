@@ -7,8 +7,7 @@ report copies.
 
 **The model cost** is what the report's model calls cost, by model, as ``report.json`` records it,
 and what the agent's own model calls cost at the rate table's rate, as its spans record them
-(:func:`~evenwhen.core.model_rates.agent_spend`). Where the report's cost was given without
-money, by a service that charges by use, the run details give what the run is charged instead."""
+(:func:`~evenwhen.core.model_rates.agent_spend`)."""
 from __future__ import annotations
 
 import re
@@ -18,21 +17,13 @@ from typing import Any
 
 from evenwhen.core import model_rates
 from evenwhen.core.contracts import BRIEF_CHECK_STAGE, HEARING_STAGE, JUDGE_STAGE, TRANSCRIBER_STAGE
-from evenwhen.core.report_format import counted, listed, price_said
+from evenwhen.core.report_format import counted, listed
 from evenwhen.episodes.reported_system import NO_SPANS_EXPORTED
 from evenwhen.evaluation.document import Abstract, Code, Fields, Para, Strong, Words, Written
 from evenwhen.evaluation.judge_names import ANSWERED_BY
 from evenwhen.evaluation.judge_setup import reader_name, setup_of
 from evenwhen.evaluation.models_run_on import simulated_user_of
 from evenwhen.evaluation.report_readers import judge_answered, rules_not_applied
-from evenwhen.evaluation.results_charged import (
-    FIRST_JUDGING,
-    JUDGING,
-    SAMPLE,
-    SECOND_PASS,
-    Pass,
-)
-from evenwhen.evaluation.results_charged import charged as charged_of
 from evenwhen.evaluation.results_figures import (
     answers_undecided,
     counted_flags,
@@ -52,7 +43,6 @@ from evenwhen.evaluation.results_format import (
     sentence,
 )
 from evenwhen.evaluation.results_run import Run, SecondPass, reached_at
-from evenwhen.runs.withheld import states_no_money
 
 
 def _signed(value: float) -> str:
@@ -103,9 +93,8 @@ def _version_said(ran: Run) -> list[Any]:
         return [Code(str(mutant["agent_version"])), ": a copy of ", Code(str(mutant["of"])),
                 " with a fault injected on purpose to break ", *code_words(mutant["breaks"])]
     if not version:
-        return (["Not named."] if ran.customer is not None else
-                ["Not named. Pass ", Code("--agent-version"), " to ", Code("evenwhen run"),
-                 " to record it."])
+        return ["Not named. Pass ", Code("--agent-version"), " to ", Code("evenwhen run"),
+                " to record it."]
     return [Code(str(version))]
 
 
@@ -179,69 +168,6 @@ def _agent_spend_said(ran: Run) -> str:
             f"{on}, at the rate table's rate.")
 
 
-def _unit_said(unit: str, count: float) -> str:
-    """How many of a unit a fee is charged for, as a sentence says it."""
-    if unit == "seconds":
-        return f"{count:g} seconds of calls"
-    if unit == "simulated_user_replies":
-        return counted(int(count), "simulated user reply", "simulated user replies")
-    return counted(int(count), "rule judged", "rules judged")
-
-
-def _made_of(one: Pass) -> str:
-    """What a pass's charge is made of, as a sentence goes on after its price; empty where it
-    priced nothing."""
-    fees = [f"{price_said(usd)} for {_unit_said(unit, count)}" for unit, count, usd in one.fees]
-    parts = []
-    if len(fees) > 1:
-        parts.append(f"{price_said(sum(usd for _, _, usd in one.fees))} in Evenwhen's fees "
-                     f"({listed(fees)})")
-    elif fees:
-        parts.append(f"{fees[0]} in Evenwhen's fees")
-    if one.model_usd is not None:
-        parts.append(f"{price_said(one.model_usd)} for the models")
-    beyond = one.beyond_usd
-    if beyond is not None and abs(beyond) >= 0.000001:
-        parts.append(f"{price_said(abs(beyond))} {'beyond' if beyond > 0 else 'less than'} "
-                     "what this report prices")
-    if len(parts) == 1 and one.model_usd is not None:
-        return ": the models' cost"
-    return f": {listed(parts)}" if parts else ""
-
-
-#: How the Charged row names a pass, by what it was.
-_PASS_NAMED = {FIRST_JUDGING: "the run and its first judging", JUDGING: "this judging",
-               SECOND_PASS: "this second pass", SAMPLE: "this sample"}
-_LATER_NAMED = {JUDGING: "a later judging", SECOND_PASS: "the second pass", SAMPLE: "a sample"}
-
-
-def _charged_said(ran: Run) -> str | None:
-    """What the run is charged, as its reports state it: in all, what this report's pass added
-    and what that is made of, each pass after it, and the conversations not priced; and what the
-    agent's own model calls cost. None where the report states nothing charged."""
-    held = charged_of(ran.run, ran.report)
-    if held is None:
-        return None
-    this = held.this
-    this_said = f"{price_said(this.usd)} for {_PASS_NAMED[this.what]}{_made_of(this)}"
-    if this.what in (SECOND_PASS, SAMPLE):
-        said = (f"{this_said}. The run has been charged {price_said(held.in_all_usd)} in all, "
-                f"this {'second pass' if this.what == SECOND_PASS else 'sample'} included.")
-    elif not held.later and not held.before_usd:
-        said = f"{this_said}."
-    else:
-        said = f"{price_said(held.in_all_usd)} in all."
-        if held.before_usd:
-            said += f" Before this judging, {price_said(held.before_usd)}."
-        said += f" {sentence(this_said)}."
-        for one in held.later:
-            said += (f" {sentence(_LATER_NAMED[one.what])}, {price_said(one.usd)}"
-                     f"{_made_of(one)}.")
-    for why, many in held.not_priced:
-        said += f" {counted(many, 'conversation')} not priced: {why}."
-    return said + _agent_spend_said(ran)
-
-
 def _usd4(usd: float) -> str:
     """A model cost, to the hundredth of a cent."""
     return f"${usd:.4f}"
@@ -255,8 +181,7 @@ def _stage_named(stage: str) -> str:
 
 
 def run_details(ran: Run) -> Fields:
-    """The run's details: what was tested and how, and, except in a customer's copy, what its
-    model calls cost, or, where its cost was given without money, what it is charged."""
+    """The run's details: what was tested and how, and what its model calls cost."""
     report = ran.report
     rows: list[tuple[str, Words]] = [("Agent", agent_said(report)),
                                      ("Version tested", _version_said(ran))]
@@ -272,48 +197,39 @@ def run_details(ran: Run) -> Fields:
                      + (f" raised by {second.first_judge}" if second.first_judge else "")
                      + f", on {counted(second.rules, 'rule')}"))
     else:
-        rows.append(("Rules", _rules_said(report, ran.customer is not None)))
+        rows.append(("Rules", _rules_said(report)))
     simulated_user = simulated_user_of(ran.lineage)
     if simulated_user is not None:
         rows.append(("Simulated user", simulated_user))
     rows.append(("Judge", f"{second.annotator}, reading each flag again on the same prompt "
                           "without the first answer" if second is not None
                  else _judge_said(ran)))
-    if ran.customer is None and states_no_money(report.get("cost") or {}):
-        charged_said = _charged_said(ran)
-        if charged_said is not None:
-            rows.append(("Charged", charged_said))
-    elif ran.customer is None:
-        rows.append(("Model cost", _model_cost_said(ran)))
+    rows.append(("Model cost", _model_cost_said(ran)))
     rows.append(("Run ID", [Code(str((report.get("run") or {}).get("run_id")))]))
     return Fields("Run details", rows)
 
 
-def _rules_said(report: Mapping[str, Any], customer: bool) -> Words:
+def _rules_said(report: Mapping[str, Any]) -> Words:
     """How many rules the report holds and, where a judging of part of the run left some of the
-    package's out, how many it has and, unless for a ``customer``, how to judge the rest."""
+    package's out, how many it has and how to judge the rest."""
     held, left = len(report["requirements"]), len(report.get("rules_not_judged") or ())
     if not left:
         return f"{held}"
-    if customer:
-        return f"{held} of the package's {held + left}: only the rules judged again"
     return [f"{held} of the package's {held + left}: only the rules judged again with ",
             Code("--requirements"), ". The same ", Code("evenwhen judge"), " without ",
             Code("--requirements"), f" judges all {held + left} under this package version, "
             "reusing the answers kept beside the run, so it costs nothing where nothing changed"]
 
 
-def _left_out_said(report: Mapping[str, Any], customer: bool) -> list[Any]:
+def _left_out_said(report: Mapping[str, Any]) -> list[Any]:
     """The words saying a report of part of the run holds only some of the package's rules,
-    and, unless for a ``customer``, the option that chose them; none for a report of the whole
-    package."""
+    and the option that chose them; none for a report of the whole package."""
     left = len(report.get("rules_not_judged") or ())
     if not left:
         return []
     held = len(report["requirements"])
-    chosen: list[Any] = [] if customer else [" with ", Code("--requirements")]
     return [f"This report holds only {held} of the package's {held + left} rules, those judged "
-            "again", *chosen, f", and says nothing about the other {left}. "]
+            "again with ", Code("--requirements"), f", and says nothing about the other {left}. "]
 
 
 def byline(report: Mapping[str, Any]) -> str:
@@ -426,7 +342,7 @@ def summary(ran: Run) -> Abstract:
         return Abstract([Para([Strong("Summary."), " ",
                                *_summary_of_the_second_pass(ran.second_pass)])])
     words = _summary_compared(ran) if ran.comparison is not None else _summary_alone(ran)
-    words = [*_left_out_said(report, ran.customer is not None), *words]
+    words = [*_left_out_said(report), *words]
     marked = nearly_every(ran)
     on_them = flags_on(ran.now, marked)
     if on_them:
@@ -440,12 +356,10 @@ def summary(ran: Run) -> Abstract:
     mutant = report.get("mutant")
     if mutant is not None:
         flagged = len({one["conversation_id"] for one in mutant["flagged"]})
-        counts: list[Any] = (["a calibration"] if ran.customer is not None
-                             else [Code("evenwhen calibrate")])
         blocks.append(Para([f"This version has a fault injected on purpose. A rule it breaks was "
                             f"flagged on {flagged} of the "
                             f"{counted(mutant['played'], 'conversation')}. That doesn't show "
-                            "the fault was detected: ", *counts,
+                            "the fault was detected: ", Code("evenwhen calibrate"),
                             " counts a detection only where the fault took effect, which the "
                             "mutant marks with ", Code("evenwhen.fault_ran"), " on its spans."]))
     if report.get("pending"):

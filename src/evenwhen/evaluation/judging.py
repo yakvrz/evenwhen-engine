@@ -6,25 +6,23 @@ no model, and, where the code leaves it to the statement, the judge, asked throu
 outcome then stands beside what the code met on the same run, a read that stopped it or a check
 that held (:func:`~evenwhen.package.outcomes.with_the_code`). An outcome code decided is never
 asked of a model (:meth:`~evenwhen.package.outcomes.Outcome.decided_by_code`). Where the judge
-has a brief check, each judged episode is also read against its counterpart's brief, which a
-guard stop's charge rests on (:func:`~evenwhen.core.pricing.charge`).
+has a brief check, each judged episode is also read against its counterpart's brief.
 
-A rule a prompt of which is asked anew is judged anew, and the report says, on each episode,
-whether judging it again is priced (`core/pricing.py`). A run may be played without a judge, and
+A rule a prompt of which is asked anew is judged anew, and the report says so on each episode.
+A run may be played without a judge, and
 judged after from an answers file: where the file leaves a prompt unanswered, the pass writes a
 partial report, each outcome waiting on a prompt pending. A pass is whole once no prompt is
 pending.
 """
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from evenwhen.core import endings
 from evenwhen.core.call_log import now_iso
-from evenwhen.core.command_line import spelled
 from evenwhen.core.contracts import (
     BRIEF_CHECK_STAGE,
     HEARING_STAGE,
@@ -34,19 +32,8 @@ from evenwhen.core.data import read_jsonl
 from evenwhen.core.endings import HEARING
 from evenwhen.core.judge_protocol import PROTOCOL_VERSION
 from evenwhen.core.observer import Observer
-from evenwhen.core.price_limit import PriceLimitReached
-from evenwhen.core.pricing import (
-    DEFAULT_RATES,
-    Rates,
-    charged_before,
-    charged_by_the_pass,
-    judged_again_totals,
-    sample_charge,
-    with_model_cost,
-)
 from evenwhen.core.refusal import Refusal, RefusedValue
 from evenwhen.core.unfinished import BY_JUDGING, REFUSED, Unfinished
-from evenwhen.episodes import ATTEMPT_MARK
 from evenwhen.episodes.deadline import Cancelled, Deadline
 from evenwhen.episodes.planned import load_planned
 from evenwhen.episodes.reported_system import system_under_test
@@ -64,10 +51,9 @@ from evenwhen.evaluation import (
 )
 from evenwhen.evaluation import report as report_module
 from evenwhen.evaluation.agent_turns import with_agent_turns
-from evenwhen.evaluation.charged_so_far import charged_so_far
 from evenwhen.evaluation.digests import conversation_digest, digest_of
 from evenwhen.evaluation.fault_triggers import undeclared
-from evenwhen.evaluation.judge_interface import Judging, JudgingModel, PriceCeiling, SpendLimit
+from evenwhen.evaluation.judge_interface import Judging, JudgingModel, SpendLimit
 from evenwhen.evaluation.judge_names import judge_name
 from evenwhen.evaluation.judged_before import (
     aside_name,
@@ -88,7 +74,6 @@ from evenwhen.package.speech_figures import refuse_stale
 from evenwhen.runs import artifacts as run_artifacts
 from evenwhen.runs import lineage
 from evenwhen.runs.evidence import episode_snapshots
-from evenwhen.runs.withheld import states_no_money
 
 #: How many calls a judging pass asks at a time, unless it is told otherwise.
 JUDGED_AT_ONCE = 32
@@ -98,58 +83,17 @@ JUDGED_AT_ONCE = 32
 class JudgingSettings:
     """How a judging pass judges: the judge it asks (`evaluation/judge_interface.py`), and
     where the package's records are kept, the table of readings its models' answers are appended
-    to among them; the rate card the run is charged at; the most the pass may be charged, in
-    dollars (:func:`~evenwhen.core.pricing.charged_by_the_pass`), None for no limit; the deadline
-    it is judged under, with what its caller asks to stop it sooner, and the most its model
-    calls may bill, each None for none; whether its judge model was named for it rather than
-    left to its stage's default, which prices a rule it judges again
-    (:func:`~evenwhen.core.pricing.judged_again`); and what the service that charges the run
-    charged each of its conversations, by the run's identifier, None where none does
-    (:class:`Charged`)."""
+    to among them; and the deadline it is judged under, with what its caller asks to stop it
+    sooner, and the most its model calls may bill, each None for none."""
 
     judge: Judging
     records: PackageRecords
-    rates: Rates = DEFAULT_RATES
-    price_limit_usd: float | None = None
     deadline: Deadline | None = None
     spend: SpendLimit | None = None
-    model_named: bool = False
-    charged: Callable[[str], Sequence[Mapping[str, Any]]] | None = None
 
     def model(self, stage: str) -> JudgingModel | None:
         """The judge's model of ``stage``, None where it has none."""
         return next((one for one in self.judge.models if one.stage == stage), None)
-
-
-class Charged:
-    """What Evenwhen's service charged a run's conversations, as it states it: one line for each
-    conversation and each judging pass, ``judged_in`` when the pass began, or None for the
-    conversation's simulated user replies or call, with Evenwhen's fee, ``fee_usd``, and what the
-    model calls that served them cost, ``model_usd``."""
-
-    def __init__(self, lines: Sequence[Mapping[str, Any]]) -> None:
-        self.lines = list(lines)
-
-    def model_usd(self, conversation: str | None, passes: Collection[str]) -> float:
-        """The models' cost of ``conversation``, or of every conversation where it is None: of
-        its play, whose replies are charged under each attempt at it, and of the passes begun at
-        ``passes``."""
-        def of_it(name: str) -> bool:
-            return (conversation is None or name == conversation
-                    or name.startswith(f"{conversation}{ATTEMPT_MARK}"))
-        return round(sum(float(one["model_usd"]) for one in self.lines
-                         if of_it(str(one["conversation"]))
-                         and (one["judged_in"] is None or one["judged_in"] in passes)), 6)
-
-    def model_usd_of_pass(self, judged_in: str) -> float:
-        """The models' cost of the pass begun at ``judged_in``, over every conversation."""
-        return round(sum(float(one["model_usd"]) for one in self.lines
-                         if one["judged_in"] == judged_in), 6)
-
-    def in_all_usd(self) -> float:
-        """What the run has been charged in all, fees and models."""
-        return round(sum(float(one["fee_usd"]) + float(one["model_usd"])
-                         for one in self.lines), 6)
 
 
 def refuse_unheard(requirements: Sequence[RequirementData], hearing: Any) -> None:
@@ -157,11 +101,10 @@ def refuse_unheard(requirements: Sequence[RequirementData], hearing: Any) -> Non
     where any of them is given ``RECORDING``."""
     unheard = [one.name for one in requirements if one.recording]
     if unheard and hearing is None:
-        option = spelled(["--audio-judge-model", "<model>"])[:1]
         raise RefusedValue(
             f"{', '.join(unheard)} {'is' if len(unheard) == 1 else 'are'} given RECORDING, and "
             "judging a spoken conversation on its recording needs an audio judge",
-            f": pass {option[0]}" if option else "")
+            ": pass --audio-judge-model")
 
 
 def _finished_by_judging(refused: Refusal) -> Refusal:
@@ -217,14 +160,9 @@ def judge_run(*, package: Package, run_dir: str | Path, settings: JudgingSetting
     Where the judge's deadline passes, no report is written, and
     :class:`~evenwhen.evaluation.judging_stopped.DeadlinePassed` is raised; where its spend
     stop would be passed, the same, and :class:`~evenwhen.evaluation.judging_stopped.SpendReached`
-    is raised. A price limit holds
-    what the pass is charged (:func:`~evenwhen.core.pricing.charged_by_the_pass`): where a
-    page's charge would take that over it, counted from what the run's files can be charged so
-    far beyond what its reports charged before, nothing for a sample, the same,
-    the run's summary in its lineage records the stop under ``price_limit``, and
-    :class:`~evenwhen.core.price_limit.PriceLimitReached` is raised; the next judging finishes
-    it. Where the deadline's caller cancels the run, the same, under ``cancelled``, and
-    :class:`~evenwhen.episodes.deadline.Cancelled` is raised.
+    is raised. Where the deadline's caller cancels the run, the same, the run's summary in its
+    lineage records the stop under ``cancelled``, and
+    :class:`~evenwhen.episodes.deadline.Cancelled` is raised; the next judging finishes it.
 
     A judge that refuses the pass, as one whose model fails its smoke test does, refuses it
     before any rule is judged, and no report is written.
@@ -241,15 +179,14 @@ def judge_run(*, package: Package, run_dir: str | Path, settings: JudgingSetting
     judging.read_run()
     judging.read_judgings()
     judging.set_models()
-    episodes = judging.judged(recorded_episodes)
-    episodes, asked, tokens = judging.completed(episodes)
-    return judging.written(judging.composed(episodes, asked, tokens))
+    episodes = judging.completed(judging.judged(recorded_episodes))
+    return judging.written(judging.composed(episodes))
 
 
 class _JudgingPass:
     """One judging pass over a run on disk (:func:`judge_run`): what it judges under, where
-    its report goes and what it builds on, the run's played episodes, the price ceiling it is
-    held to, and what the judge answered. Its steps run in the order
+    its report goes and what it builds on, the run's played episodes, and what the judge
+    answered. Its steps run in the order
     :func:`judge_run` calls them, each reading what the steps before it set."""
 
     def __init__(self, package: Package, out_path: Path, settings: JudgingSettings,
@@ -346,7 +283,6 @@ class _JudgingPass:
             recorded = [(kept_as if name == self.report_name else name, held)
                         for name, held in recorded]
         self.recorded = recorded
-        self.charged_before = charged_before(held for _, held in recorded)
         # A judging again is set against the run's last judging, a second pass against its
         # last second pass, and a labelling sample's pass against that sample's last pass.
         second_passes = second_pass_ids(self.out_path)
@@ -357,15 +293,7 @@ class _JudgingPass:
         self.approval = _approval(self.settings.records.approvals, self.identity, self.observer)
 
     def set_models(self) -> None:
-        """The price ceiling the pass is held to, and the rows of the earlier report a partial
-        pass keeps."""
-        settings = self.settings
-        self.ceiling = (PriceCeiling(settings.price_limit_usd, settings.rates,
-                                     None if self.selection is not None
-                                     else charged_so_far(self.out_path, settings.rates,
-                                                         self.charged_before["in_all_usd"]))
-                        if settings.price_limit_usd is not None
-                        and not settings.judge.from_answers_file else None)
+        """The rows of the earlier report a partial pass keeps."""
         self.earlier = ({one["conversation_id"]: one
                          for one in (self.destination or {}).get("conversations") or ()}
                         if self.only is not None else {})
@@ -387,15 +315,15 @@ class _JudgingPass:
                                         str(self.run_lineage["run_id"]), self.built)
                 found = judged(self.package, played, self.in_scope, self.settings.judge,
                                asked_in=self.judged_at,
-                               held=Held(self.ceiling, self.settings.deadline,
+                               held=Held(self.settings.deadline,
                                          self.settings.spend),
                                drawn=self.drawn, answered=self.answered,
                                sample=None if self.second_pass else self.chosen)
             except Refusal as refused:
                 _finished_by_judging(refused)
                 raise
-            except (PriceLimitReached, Cancelled) as reached:
-                key, entry = stop_entry(reached, not_played=0, during=JUDGING)
+            except Cancelled as cancelled:
+                key, entry = stop_entry(cancelled, not_played=0, during=JUDGING)
                 lineage.record_receipt(self.out_path, {
                     **stopped_while_judging(dict(self.run_lineage["receipt"])),
                     "played": len(self.played_rows), key: entry})
@@ -406,7 +334,7 @@ class _JudgingPass:
                                             self.selection, self.as_answered(),
                                             self.settings.judge.version)
             raise
-        self.asked, self.tokens = found.asked, found.tokens
+        self.asked = found.asked
         self.prompts_pending = found.prompts_pending
         return found.episodes
 
@@ -415,12 +343,9 @@ class _JudgingPass:
         return _as_answered(self.answered, self.played_rows, self.snapshots, self.judged_under,
                             self.hears)
 
-    def completed(self, episodes: list[dict[str, Any]]
-                  ) -> tuple[list[dict[str, Any]], dict[str, str | None], dict[str, int]]:
+    def completed(self, episodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """The episodes judged with their metrics, beside the earlier report's rows where the
-        pass is partial, and each with its charge and what was judged anew on it; with when
-        each page a result rests on was asked, by its fingerprint, and each such page's input
-        tokens, as the judge gave them back."""
+        pass is partial, and each with what was judged anew on it."""
         out_path, only = self.out_path, self.only
         # By episode id: the episodes are in the order of their ids, the rows in
         # the order they were played.
@@ -432,50 +357,28 @@ class _JudgingPass:
         if only is not None:
             episodes = [_beside_earlier(one, self.earlier.get(one["conversation_id"]))
                         for one in episodes]
-        # Each episode's charge, by how the run recorded it ending, the brief
-        # check's reading of it, whether its judging is finished and the size of
-        # each prompt the judge read on it, unless this is a sample's or a second
-        # pass's; and, judged again, each requirement this pass judged anew on it.
-        asked, names = self.asked, {one.name for one in self.in_scope}
-        charged = self.charged()
-        passes = {one["judged_at"] for one in self.judgings()}
-        for episode in episodes:
-            if self.selection is None:
-                episode["charge"] = report_readers.charge_of(
-                    episode, rows_of[episode["conversation_id"]], self.settings.rates,
-                    carried=bool(self.run_lineage.get("carried")))
-                if charged is not None:
-                    episode["charge"] = with_model_cost(episode["charge"], charged.model_usd(
-                        str(episode["conversation_id"]), passes))
-            if self.recorded:
-                episode["re_judged"] = judged_anew(
-                    episode, names, asked, self.last_judged, self.now, self.settings.rates,
-                    named=self.settings.model_named, second_pass=self.second_pass)
-        return episodes, asked, self.tokens
+        # Judged again, each requirement this pass judged anew on each episode.
+        if self.recorded:
+            names = {one.name for one in self.in_scope}
+            for episode in episodes:
+                episode["re_judged"] = judged_anew(episode, names, self.asked, self.last_judged)
+        return episodes
 
-    def composed(self, episodes: list[dict[str, Any]], asked: Mapping[str, str | None],
-                 tokens: Mapping[str, int]) -> dict[str, Any]:
+    def composed(self, episodes: list[dict[str, Any]]) -> dict[str, Any]:
         """The report of the pass, not yet written.
 
         The report states everything the run left not decided, each planned episode the run holds no
-        row of among them (:func:`~evenwhen.evaluation.undecided.not_played`); and each episode's
-        charge, by how the run recorded it ending, the brief check's reading of it and whether its
-        judging is finished and the prompts its call logs record
-        (:func:`~evenwhen.evaluation.report_readers.charge_of`), with the run's totals, unless it is
-        of a sample, which states what the prompts it asked come to, or a second pass. The report
+        row of among them (:func:`~evenwhen.evaluation.undecided.not_played`). The report
         records each judging its rows stand from, ``judgings``: this pass, when it began, the judge
         configuration and the package it judged under and the requirements it judged, after those of
         the rows a partial pass keeps. A pass over a run whose reports record a judging already
         judges it again, partial or whole: each episode states each requirement it judged anew, a
         page of it met in this pass asked anew or answered by a reply asked since the requirement's
-        last recorded judging (:meth:`~evenwhen.evaluation.kept_replies.Kept.asked`); and whether it
-        is charged and why (:func:`~evenwhen.core.pricing.judged_again`), from that last judging,
-        the latest any report of the run records, a second pass's from the latest any report of
-        the run's second passes records (:func:`~evenwhen.evaluation.judged_before.last_judged`).
-        The report states the run's totals, as ``re_judged``, with what the service charged for
-        the pass's model calls where it states it, and what the pass is charged beside
-        what the run had cost before and has cost in all, ``charged``
-        (:func:`~evenwhen.core.pricing.charged_by_the_pass`). Its ``run`` names the run, the
+        last recorded judging (:meth:`~evenwhen.evaluation.kept_replies.Kept.asked`), with that
+        last judging, the latest any report of the run records, a second pass's from the latest
+        any report of the run's second passes records
+        (:func:`~evenwhen.evaluation.judged_before.last_judged`). The report states how many
+        requirements were judged anew in all, as ``re_judged``. Its ``run`` names the run, the
         agent version the run was played against, and what it was played under. Its cost is the
         run's whole on the run's first report; a pass over a run already reported counts its own
         calls, beside the earlier figures of the report it judged after (:func:`_earlier`)."""
@@ -500,48 +403,17 @@ class _JudgingPass:
             holds = set(self.reported)
             result["rules_not_judged"] = [one.name for one in self.package.requirements
                                           if one.name not in holds]
-            if "charges" in result:
-                result["charges"]["rates"] = self.settings.rates.recorded()
         else:
             result["sample"] = self.chosen
-            charged = self.charged()
-            sampled = sample_charge(
-                (size for page, size in tokens.items()
-                 if asked.get(page) == self.judged_at and not self.second_pass),
-                self.settings.rates)
-            if charged is not None:
-                sampled = with_model_cost(sampled, charged.model_usd_of_pass(self.judged_at))
-            if not self.second_pass or charged is not None:
-                result["sample_charge"] = sampled
         if self.before is not None:
             result["changed"] = changed_from(
                 self.before[0], self.before[1], episodes,
                 set(only) if only is not None else set(self.reported))
         result["judgings"] = self.judgings()
         if self.recorded:
-            result["re_judged"] = judged_again_totals((one["re_judged"] for one in episodes),
-                                                      self.settings.rates)
-            if self.charged() is not None:
-                result["re_judged"] = with_model_cost(
-                    result["re_judged"], self.charged().model_usd_of_pass(self.judged_at))
-        result["charged"] = self.charged_by_the_pass(result)
+            result["re_judged"] = {"requirements": sum(
+                len(one["re_judged"]["requirements"]) for one in episodes)}
         return result
-
-    def charged_by_the_pass(self, result: Mapping[str, Any]) -> dict[str, float]:
-        """What the pass whose report is ``result`` is charged, beside what the run had cost
-        before it and has cost in all (:func:`~evenwhen.core.pricing.charged_by_the_pass`). Where
-        a service charges the run, it states what the run has been charged in all, and the pass
-        adds what was charged since the latest report, whatever stopped part way before it."""
-        charged = self.charged()
-        if charged is None:
-            return charged_by_the_pass(
-                self.charged_before,
-                charges_usd=(result.get("charges") or {}).get("price_usd"),
-                judged_again_usd=(result.get("re_judged") or {}).get("price_usd", 0.0),
-                sample_usd=(result.get("sample_charge") or {}).get("price_usd", 0.0))
-        earlier, in_all = self.charged_before["in_all_usd"], charged.in_all_usd()
-        return {"earlier_usd": earlier, "this_pass_usd": round(in_all - earlier, 6),
-                "in_all_usd": in_all}
 
     def judgings(self) -> list[dict[str, Any]]:
         """Each judging the report's rows stand from: those of the rows a partial pass keeps,
@@ -550,15 +422,6 @@ class _JudgingPass:
             *(((self.destination or {}).get("judgings") or ()) if self.only is not None else ()),
             {"judged_at": self.judged_at, **self.now,
              "requirements": [one.name for one in self.in_scope]}]
-
-    def charged(self) -> Charged | None:
-        """What the service that charges the run charged its conversations once the pass
-        judged them, asked once; None where no service charges the run."""
-        if self.settings.charged is None:
-            return None
-        if getattr(self, "_charged", None) is None:
-            self._charged = Charged(self.settings.charged(str(self.run_lineage["run_id"])))
-        return self._charged
 
     def written(self, result: dict[str, Any]) -> dict[str, Any]:
         """Record the judging in the run's lineage, write the report and the pages still
@@ -679,11 +542,8 @@ def _hearing_setup(hearing: JudgingModel | None) -> dict[str, Any]:
 def _earlier(held: Mapping[str, Any]) -> dict[str, Any]:
     """What the report a pass judges after says the run had cost: its own
     figures and the earlier ones it carried, where it was itself judged
-    after another. Money that is not known on either is not known in all, and a report whose
-    cost was given without money (:func:`~evenwhen.runs.withheld.states_no_money`) carries none."""
+    after another. Money that is not known on either is not known in all."""
     calls = {"earlier_calls": int(held.get("calls") or 0) + int(held.get("earlier_calls") or 0)}
-    if states_no_money(held):
-        return calls
     usd = [held.get("usd"), *([held["earlier_usd"]] if "earlier_usd" in held else [])]
     return {"earlier_usd": None if None in usd else round(sum(usd), 6), **calls}
 

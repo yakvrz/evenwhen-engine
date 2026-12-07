@@ -1,5 +1,5 @@
-"""The ``evenwhen`` command as the lab runs it: every command, with Evenwhen's side built in the
-engine's process (:func:`~evenwhen.jobs.in_process.services`)."""
+"""The ``evenwhen`` executable: every command, with the services that play, judge and estimate
+(:func:`~evenwhen.jobs.in_process.services`)."""
 from __future__ import annotations
 
 from evenwhen.cli import main as command

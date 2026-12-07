@@ -46,7 +46,6 @@ from evenwhen.jobs.second_pass_labels import (
 )
 from evenwhen.runs import artifacts as run_artifacts
 from evenwhen.runs import discovery, lineage_schema
-from evenwhen.runs.withheld import CustomerCopy
 
 
 @dataclass(frozen=True)
@@ -58,9 +57,7 @@ class CompareRequest:
     side. ``kept_by`` names the annotator whose labels in ``tables`` say which flags count, in
     place of the second pass the runs hold. The significance level, the confidence and the
     tolerance the tests use; the directory the comparison is written to, None for none;
-    ``command``, the command that asked, as a comparison of passes shows it; and the customer's
-    copy it gives and writes, None for the operator's own
-    (:class:`~evenwhen.runs.withheld.CustomerCopy`)."""
+    and ``command``, the command that asked, as a comparison of passes shows it."""
 
     left: str
     right: str | None
@@ -76,7 +73,6 @@ class CompareRequest:
     out_dir: str | None = None
     fail_on_regression: bool = False
     command: str = "evenwhen compare"
-    customer: CustomerCopy | None = None
 
 
 @dataclass(frozen=True)
@@ -158,7 +154,7 @@ def _reliability(request: CompareRequest) -> CompareResult:
     left = scored_runs.not_scored(runs, every)
     for one in left["runs"]:
         observer.status(
-            f"note: {calibration_text.not_scored_said(one, 'compared', customer=True)}",
+            f"note: {calibration_text.not_scored_said(one, 'compared')}",
             quotes=True, advice=f": {one['fix']}")
     scored_runs.refuse_mixed_versions(every, second_pass=False)
     entries = reliability.reliability([one for one in every if one[1] in first],
@@ -167,18 +163,12 @@ def _reliability(request: CompareRequest) -> CompareResult:
         raise RefusedValue(f"{request.left} and {request.right} have no conversation and rule in "
                            "common under one judge configuration, so there is nothing to compare")
     return _written(request, {"reliability": entries, "not_compared": left},
-                    reliability_text.render_reliability(entries, left, command=request.command,
-                                                        customer=request.customer is not None))
+                    reliability_text.render_reliability(entries, left, command=request.command))
 
 
 def _written(request: CompareRequest, comparison: Mapping[str, Any], rendered: str,
              regressions: Sequence[str] = ()) -> CompareResult:
-    """The comparison as the request asks for it, the operator's or the customer's copy, written
-    where it says."""
-    if request.customer is not None:
-        comparison = request.customer.given(comparison)
-        rendered = request.customer.named(rendered)
-        regressions = request.customer.named(list(regressions))
+    """The comparison, written where the request says."""
     if request.out_dir:
         write_comparison(comparison, rendered, request.out_dir)
     return CompareResult(comparison, rendered, regressions)
@@ -214,7 +204,7 @@ def _new_flags(request: CompareRequest, right: str) -> CompareResult:
                               answers=answers, alpha=request.alpha),
                   "not_compared": {"baseline": baseline_left, "candidate": candidate_left}}
     return _written(request, comparison,
-                    render_new_flags(comparison, customer=request.customer is not None),
+                    render_new_flags(comparison),
                     regression_said(comparison))
 
 

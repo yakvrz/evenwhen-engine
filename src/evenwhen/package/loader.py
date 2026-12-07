@@ -66,8 +66,8 @@ and its code, and its fingerprint covers them: the rules' code is Evenwhen's,
 not the package's, so a package adopting a standard whose code changed is
 another version of it, its files the same. The load reads the standards from
 the library's listing (`package/library.py`) and holds none of their code: a
-rule taken by name is data, and its code runs on Evenwhen's side, in the dry
-run as in judging.
+rule taken by name is data, and its code runs in the engine's process, in the
+dry run as in judging.
 
 **Quality metrics** are declared in ``metrics.py``, an optional file beside the four, with
 ``@metric`` (`authoring/words.py`). It's imported last, so it can import the package's own helpers,
@@ -309,17 +309,6 @@ def _any_address(_address: str) -> bool:
     """Every address, as the load of a package for a job that reaches neither its agent nor
     its systems allows those its ``registration.json`` names."""
     return True
-
-
-def package_version_files(package_dir: str | Path,
-                          loading: PackageLoading = DEFAULT_LOADING) -> dict[str, Path]:
-    """The files of the package in ``package_dir`` that make its version, those its fingerprint
-    covers, by their paths in the package (:func:`~evenwhen.package.layout.version_files`):
-    found by loading it without its dry run, as ``loading`` says, since which of its modules
-    it imports and which files its references name are known only once its code has run. A
-    package the load refuses raises :class:`~evenwhen.package.loaded.Refused`."""
-    package = load(package_dir, with_dry_run=False, loading=loading, plays=False)
-    return {name: (package.path / name).resolve() for name in package.file_shas}
 
 
 def authored(package_dir: str | Path, *, with_dry_run: bool = True,

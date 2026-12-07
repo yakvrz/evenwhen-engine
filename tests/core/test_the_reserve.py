@@ -17,7 +17,6 @@ from evenwhen.core.call_log import CallLog, CallRequest, call_record
 from evenwhen.core.completion import ProviderCompletion
 from evenwhen.core.contracts import DEFAULT_JUDGE_MAX_TOKENS, STATUS_ACCEPTED
 from evenwhen.core.data import preserve_call_logs
-from evenwhen.core.pricing import DEFAULT_RATES
 from evenwhen.core.reasoning_effort import REASONING_ALLOWANCE_TOKENS
 from evenwhen.core.route_dialects import dialect_at
 from evenwhen.core.stats import nearest_rank
@@ -231,8 +230,7 @@ def test_a_run_whose_pages_go_to_the_brief_check_alone_prices_every_models_trial
                             brief_check=seat),
         limits=(8, PlayingLimits().max_call_seconds),
         synthetic=synthetic_conversations(package, spoken=False, max_turns=8),
-        runs_root=recorded_runs_of(_runs(tmp_path) / "order_desk" / "next"),
-        rates=DEFAULT_RATES)["estimate"]
+        runs_root=recorded_runs_of(_runs(tmp_path) / "order_desk" / "next"))["estimate"]
     most = len(trial.pages()) * 2 * ASKS
     assert estimate["judging"]["calls"] == len(trial.pages())
     assert estimate["judging"]["usd_reserved"] > 0
@@ -258,8 +256,7 @@ def test_the_bound_and_the_cap_count_every_ask_the_executor_can_make_of_every_pa
                             brief_check=seat),
         limits=(8, PlayingLimits().max_call_seconds),
         synthetic=synthetic_conversations(package, spoken=False, max_turns=8),
-        runs_root=recorded_runs_of(_runs(tmp_path) / "order_desk" / "next"),
-        rates=DEFAULT_RATES)["estimate"]
+        runs_root=recorded_runs_of(_runs(tmp_path) / "order_desk" / "next"))["estimate"]
     cap = DEFAULT_JUDGE_MAX_TOKENS + REASONING_ALLOWANCE_TOKENS["none"]
     trial_most = len(trial.pages()) * 2 * ASKS
     pages = 3 * len(package.requirements)

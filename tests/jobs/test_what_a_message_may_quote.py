@@ -12,7 +12,8 @@ from evenwhen.episodes.deadline import Deadline
 from evenwhen.episodes.receiver import Receiver
 from evenwhen.evaluation.package_records import PackageRecords
 from evenwhen.jobs import in_process
-from evenwhen.jobs.judge_again import JudgeRequest, JudgeSettings, judge
+from evenwhen.jobs.judge_again import judge
+from evenwhen.jobs.judge_request import JudgeRequest, JudgeSettings
 from evenwhen.jobs.play import play
 from evenwhen.jobs.play_settings import PlayRequest, PlaySettings
 from four_files import variant

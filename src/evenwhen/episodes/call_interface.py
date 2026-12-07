@@ -1,5 +1,5 @@
-"""A spoken conversation's call, as the play loop asks for it, and its record, as the developer's
-side reads it back.
+"""A spoken conversation's call, as the play loop asks for it, and its record, as it is read
+back.
 
 A spoken conversation cannot wait on a relay of each turn, so the simulated caller conducts the
 whole call itself (:class:`SimulatedCaller`): its live session speaks with the agent over the
@@ -9,16 +9,14 @@ asks for the call once (:meth:`SimulatedCaller.call`), takes a snapshot of the r
 of the agent's turns as the call says one ended, places the agent's spans on the turns once it
 has ended, and reads the records after it.
 
-What crosses is plain data, every value one JSON holds as it stands (`episodes/call_json.py`):
-what the call is asked (:class:`CallAsked`), and what comes back of it: each of the agent's turns
+The call is asked with :class:`CallAsked`, and what comes back of it is each of the agent's turns
 as it ends (:class:`TurnEnded`), then how the call ended and what the conversation's row keeps of
 it (:class:`CallEnded`), or that it was not conducted and whose failure that was
 (:class:`NotConducted`), or that it was played but could not be heard (:class:`Unheard`), or that
 the run stopped it (:class:`CallStopped`). The recording, the
 live session's log, the transcriber's output and every prompt stay with the implementation, kept
-in its own record of the run. The developer's side reads that record only through its own
-interface (`package/call_record.py`): the recording, fetched to be played, and what is read from
-it.
+in its own record of the run, which is read through `package/call_record.py`: the recording,
+fetched to be played, and what is read from it.
 
 The simulated caller in the engine's process is
 :class:`~evenwhen.episodes.call_in_process.InProcessCaller`.
@@ -42,24 +40,6 @@ class AgentReached:
     headers: Mapping[str, str]
     start: str | None
     hidden: tuple[str, ...]
-
-
-#: The schemes of an address reached through the telephone network: a phone number, ``tel:`` and
-#: an E.164 number, and a SIP address, ``sip:`` or ``sips:``.
-TELEPHONE_SCHEMES = ("tel", "sip", "sips")
-
-
-def by_telephone(url: str) -> bool:
-    """Whether the agent's address ``url`` is a phone number or a SIP address, which Evenwhen's
-    service calls through the telephone network, rather than a WebSocket address."""
-    scheme, colon, _ = url.partition(":")
-    return bool(colon) and scheme.lower() in TELEPHONE_SCHEMES
-
-
-def address_only(reached: AgentReached) -> AgentReached:
-    """``reached`` with no headers, no start message and no secret values: where the agent is
-    reached, as a call is asked over a line its caller supplies and opens itself."""
-    return AgentReached(reached.url, {}, None, ())
 
 
 @dataclass(frozen=True)
@@ -130,7 +110,6 @@ class CallEnded:
     offset: float
     began: float
     failed: FailedSide | None = None
-    spans: Sequence[Mapping[str, Any]] = ()
 
 
 @dataclass(frozen=True)
@@ -176,10 +155,8 @@ class SimulatedCaller(Protocol):
     def call(self, asked: CallAsked, line: AgentLine | None = None
              ) -> Iterator[TurnEnded | CallEnded | NotConducted | Unheard | CallStopped]:
         """Conduct the call ``asked``, over ``line``, or over a line the caller connects to the
-        agent itself where it is None: each :class:`TurnEnded` as it comes, then how it ended.
-        A supplied line is opened by whoever supplies it, with the headers and the start message
-        it needs, so ``asked.reached`` may then hold the address alone
-        (:func:`address_only`)."""
+        agent itself where it is None: each :class:`TurnEnded` as it comes, then how it
+        ended."""
         ...
 
     def turn_read(self, conversation: str, failed: str | None) -> None:

@@ -16,9 +16,9 @@ from evenwhen.core.route_dialects import OPENROUTER
 from evenwhen.episodes.deadline import Deadline
 from evenwhen.jobs.direct_clients import DirectClients
 from evenwhen.jobs.play import play
+from library_runs import _report, _request, _without_prompts
 from test_a_registered_agent import RATES
 from test_library_jobs import ScriptedClients, _apart_from_each_run
-from test_the_price_limit import _report, _request, _without_prompts
 
 #: Where the run's simulated user's model is reached after its relay moved.
 MOVED = "https://relay.example.test/api/v1"

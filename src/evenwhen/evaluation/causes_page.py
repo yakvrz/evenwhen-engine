@@ -46,8 +46,7 @@ _CAUSES = (
 
 
 def causes_page(held: Mapping[str, Any], cases: Sequence[Mapping[str, Any]],
-                kept: Sequence[Mapping[str, Any]], *, causes_go_to: str,
-                customer: bool = False) -> str:
+                kept: Sequence[Mapping[str, Any]], *, causes_go_to: str) -> str:
     """The disagreements of the validation ``held``, ``cases`` as
     :func:`~evenwhen.evaluation.disagreement_cases.disagreement_cases` gives them,
     as one offline page a person records their causes on: each flag
@@ -59,13 +58,12 @@ def causes_page(held: Mapping[str, Any], cases: Sequence[Mapping[str, Any]],
     why; and a save that writes ``causes.json`` whole, ``kept``, the causes
     already recorded, standing where the page leaves them as they were,
     beside it where the file goes, ``causes_go_to``. With no disagreement, it says so as the
-    validation report does, naming no command for a ``customer``."""
+    validation report does."""
     sections = []
     for number, case in enumerate(cases, start=1):
         sections.append(_case_html(number, len(cases), case))
     if not cases:
-        said = no_disagreements_said([one["mutation_score"] for one in held["judging_error"]],
-                                     customer)
+        said = no_disagreements_said([one["mutation_score"] for one in held["judging_error"]])
         sections.append(f'<section class="card"><p>{coded(said)}</p></section>')
     package = held["package"]
     body = (

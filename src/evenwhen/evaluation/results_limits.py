@@ -80,8 +80,6 @@ def undecided(ran: Run, labels: Labels) -> list[Any]:
     report = ran.report
     blocks: list[Any] = [labels.heading("Not tested and could not decide")]
     left = untested.of_run(ran.run, report, (ran.lineage or {}).get("run_id"))
-    if ran.customer is not None:
-        left = left.without_commands()
     blocks += [labels.sub(untested.HEADING),
                Items([_spans(line.removeprefix("- "))
                       for line in (left.lines()[:-1] if left.played else left.lines())]),
@@ -240,10 +238,8 @@ def trust(ran: Run, labels: Labels) -> list[Any]:
     figures = ran.report.get("judging_error")
     blocks: list[Any] = [labels.heading("How far to trust the flags")]
     if not figures:
-        measures: list[Any] = (["A calibration"] if ran.customer is not None
-                               else [Code(_calibrate_command(ran))])
         blocks += [Para(["Recall and agreement with an annotator haven't been measured for this "
-                         "package version under this judge. ", *measures,
+                         "package version under this judge. ", Code(_calibrate_command(ran)),
                          " measures them, over runs of the agent and of versions with injected "
                          "faults."])]
     else:
@@ -261,8 +257,6 @@ def trust(ran: Run, labels: Labels) -> list[Any]:
     approval = ran.report.get("approval")
     blocks.append(Para(f"This package version is {approval_said(approval)}."
                        if approval is not None else
-                       "No one has approved this package version. Approval is optional and "
-                       "blocks nothing." if ran.customer is not None else
                        ["No one has approved this package version with ",
                         Code("evenwhen approve"), ". Approval is optional and blocks nothing."]))
     return blocks
@@ -319,8 +313,7 @@ def limitations(ran: Run, labels: Labels) -> list[Any]:
     system = report.get("system_under_test") or {}
     if system.get("why") == NO_SPANS_EXPORTED:
         add("No spans.", "The agent exported no spans, so ",
-            *([Code("--agent-version")] if ran.customer is None
-              else ["the version named for the run"]),
+            Code("--agent-version"),
             " is the only record of what it runs.")
     for judge in reasoning_not_reported(report.get("cost") or {}):
         add("No reasoning reported.", f"{judge} was asked to reason, but its calls reported no "
@@ -348,8 +341,7 @@ def _second_pass_limitations(ran: Run, add: Any) -> None:
             add("Two second passes.", f"This run has second passes by "
                                       f"{listed(list(ran.annotators))}, so these figures count "
                                       "every first-pass flag.",
-                *([" ", Code("evenwhen report --second-pass"), " names the one to read through."]
-                  if ran.customer is None else []))
+                " ", Code("evenwhen report --second-pass"), " names the one to read through.")
         elif not report.get("sample") and judge_answered(report):
             add("No second pass.", "Each flag from the LLM judge rests on one read of the "
                                    "conversation.")

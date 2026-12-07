@@ -71,17 +71,8 @@ from tree import PACKAGE, SRC
 
 # "module: symbol" -> who reaches it, when no production source line does.
 CALLED_FROM_OUTSIDE_SRC = {
-    "core/price_limit.py: most_input_tokens":
-        "Evenwhen's service, which holds the most each model call can cost against a run's "
-        "ceiling and the account's balance before it makes the call",
-    "runs/withheld.py: cost_without_money":
-        "Evenwhen's service, which gives a developer's install what a run's model calls took "
-        "without what they cost",
     "cli/in_process.py: entrypoint":
         "the `evenwhen` console script pyproject.toml declares, and the ./evenwhen launcher",
-    "package/loader.py: package_version_files":
-        "a library caller that takes a package in, to tell the files that make its version from "
-        "the records kept beside it",
     "package/modules.py: get_code":
         "importlib's SourceFileLoader.exec_module calls get_code while importing authored Python",
     # The words are written in by a package's authored modules, which the
@@ -119,19 +110,7 @@ CALLED_FROM_OUTSIDE_SRC = {
 #
 # It stays short by rule (below). A symbol that cannot name a pending decision is
 # not waiting for anything — it is dead, and deleting it is the honest move.
-AWAITING_A_CALLER: dict[str, str] = {
-    "evaluation/service.py: Service":
-        "PENDING DECISION: how Evenwhen's service is served behind its gateway; the endpoints "
-        "answer each call of the simulated user, the judge and the estimate with this",
-    "evaluation/service_client.py: ServiceClient":
-        "same decision as Service: the customer's install reaches the service through this",
-    "episodes/carried_line.py: CarriedLine":
-        "same decision as Service: the service conducts a call over the developer's line "
-        "through this",
-    "episodes/carried_line.py: LineCarrier":
-        "same decision as Service: the customer's install carries its line to the agent "
-        "through this",
-}
+AWAITING_A_CALLER: dict[str, str] = {}
 
 #: Floors the scans hold, so a broken scan cannot pass by finding nothing to
 #: check: the (module, name) pairs defined, and the arguments the parser

@@ -14,12 +14,13 @@ from collected import Collected
 from evenwhen.episodes.deadline import Deadline
 from evenwhen.episodes.receiver import Receiver
 from evenwhen.evaluation.package_records import PackageRecords
-from evenwhen.jobs import in_process, reading_pages
+from evenwhen.jobs import in_process
 from evenwhen.jobs.approve import ApproveRequest, approve
 from evenwhen.jobs.calibrate import CalibrateRequest, calibrate
 from evenwhen.jobs.compare import CompareRequest, compare
 from evenwhen.jobs.export import ExportRequest, export
-from evenwhen.jobs.judge_again import JudgeRequest, JudgeSettings, judge
+from evenwhen.jobs.judge_again import judge
+from evenwhen.jobs.judge_request import JudgeRequest, JudgeSettings
 from evenwhen.jobs.label import ChooseRequest, PairChoice, choose_pairs
 from evenwhen.jobs.play import play
 from evenwhen.jobs.play_settings import PlayRequest, PlaySettings
@@ -125,7 +126,7 @@ def test_every_job_that_loads_a_package_runs_its_code_only_in_the_callers_child(
         observer=Collected(), deadline=Deadline(time.monotonic(), 1800.0), loading=loading)))
     started_its_own_child(lambda: recheck(RecheckRequest(run=str(run), package=str(package),
                                                          observer=Collected(), loading=loading)))
-    started_its_own_child(lambda: calibrate(CalibrateRequest(judging_cost=in_process.judging_took,
+    started_its_own_child(lambda: calibrate(CalibrateRequest(
         runs=[str(run)], package=str(package), tables=[], records=PackageRecords.beside(package),
         observer=Collected(), loading=loading)))
     checked = {}
@@ -135,8 +136,7 @@ def test_every_job_that_loads_a_package_runs_its_code_only_in_the_callers_child(
     started_its_own_child(lambda: approve(ApproveRequest(
         package=str(package), fingerprint=fingerprint, by="Dana", observer=Collected(),
         root=str(tmp_path / "runs"), loading=loading)))
-    started_its_own_child(lambda: choose_pairs(ChooseRequest(reading_pages=reading_pages.written,
-        package=str(package), runs=[str(run)], table=tmp_path / "labels.jsonl",
+    started_its_own_child(lambda: choose_pairs(ChooseRequest(package=str(package), runs=[str(run)], table=tmp_path / "labels.jsonl",
         observer=Collected(), choice=PairChoice(every=True), loading=loading)))
     assert _importers(marks) and len(launched.children) == 7
 

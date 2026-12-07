@@ -1,5 +1,5 @@
-"""The README of an exported run: what the record is for, what's in it, how to check it, what a
-check can't establish and, of a customer's copy, what it leaves out."""
+"""The README of an exported run: what the record is for, what's in it, how to check it and what a
+check can't establish."""
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -26,32 +26,18 @@ def rendered_name(name: str) -> str:
 
 
 def readme(report: Mapping[str, Any], report_name: str, rows: Sequence[Mapping[str, Any]],
-           files: Mapping[str, str | None], second_pass: Mapping[str, Any] | None = None,
-           withheld: Mapping[str, Sequence[str]] | None = None, *,
+           files: Mapping[str, str | None], second_pass: Mapping[str, Any] | None = None, *,
            recordings: bool = False) -> str:
-    """The export's README: what the record is for, what's in it, how to check it, what a check
-    can't establish and, of a copy that leaves out what the run's model calls cost
-    (``withheld``, as its manifest lists it), that it does; the calls' ``recordings`` among
-    what's in it where it holds them."""
+    """The export's README: what the record is for, what's in it, how to check it and what a
+    check can't establish; the calls' ``recordings`` among what's in it where it holds them."""
     spoken = any(row.get("speech") for row in rows)
     again = report.get("re_judged")
     return "\n".join([*_readme_summary(report, rows, spoken, second_pass),
                       *_readme_checks(spoken, again, second_pass),
                       *_readme_limits(report, files, spoken, again, second_pass,
-                                      customer=withheld is not None, recordings=recordings),
-                      *(_readme_withheld(withheld) if withheld is not None else []),
+                                      recordings=recordings),
                       *_readme_citations(report),
                       *_readme_contents(report_name, spoken, second_pass, recordings)])
-
-
-def _readme_withheld(withheld: Mapping[str, Sequence[str]]) -> list[str]:
-    """What the README says this copy leaves out."""
-    fields = sum(len(one) for one in withheld.values())
-    return ["", "## What this copy leaves out", "",
-            f"What Evenwhen's model calls cost isn't in this copy: {counted(fields, 'field')} of "
-            f"{counted(len(withheld), 'file')}, each listed under `withheld` in `manifest.json`. "
-            "The lineage here gives the sha256 of each of those files as this copy holds it, so "
-            "`check.py` checks them against it, not against the files as the run recorded them."]
 
 
 def _readme_summary(report: Mapping[str, Any], rows: Sequence[Mapping[str, Any]], spoken: bool,
@@ -126,13 +112,12 @@ def _readme_checks(spoken: bool, again: Any, second_pass: Mapping[str, Any] | No
 
 def _readme_limits(report: Mapping[str, Any], files: Mapping[str, str | None], spoken: bool,
                    again: Any, second_pass: Mapping[str, Any] | None, *,
-                   customer: bool = False, recordings: bool = False) -> list[str]:
+                   recordings: bool = False) -> list[str]:
     """What the README's check can't establish, and which package version judged the run if it
-    isn't the one that played; for a ``customer``, naming no command; where the export holds
-    the calls' ``recordings``, that they're there to listen to."""
-    recheck = "" if customer else ": `evenwhen recheck <run> --package <package>`"
-    given = ("the one given when the export was made" if customer
-             else "the one `evenwhen export` printed")
+    isn't the one that played; where the export holds the calls' ``recordings``, that they're
+    there to listen to."""
+    recheck = ": `evenwhen recheck <run> --package <package>`"
+    given = "the one `evenwhen export` printed"
     left_out = sorted(name for name, at in files.items() if at is None)
     standards = [f"{one.get('name')}, version {one.get('version')}, code "
                  f"`{str(one.get('code_sha256'))[:12]}`"

@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import os
 import shlex
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -35,6 +35,7 @@ from evenwhen.evaluation import (
     causes_page,
     disagreement_cases,
     judge_setup,
+    judging_cost,
     judging_error,
     readings,
     run_conversations,
@@ -54,7 +55,6 @@ from evenwhen.jobs.loading import load_package
 from evenwhen.jobs.second_pass_labels import second_pass_counted
 from evenwhen.package.loaded import Package
 from evenwhen.package.loader import DEFAULT_LOADING, PackageLoading
-from evenwhen.runs.withheld import CustomerCopy
 
 
 @dataclass(frozen=True)
@@ -70,11 +70,8 @@ class CalibrateRequest:
     whose judge configurations are compared, None for none; the causes page to write, None for
     none; the cause recorded of a disagreement, why, and the version that fixes it, None for
     none; where it says what it does; ``command``, the command that asked, as the report
-    shows it; how the package is loaded (:class:`~evenwhen.package.loader.PackageLoading`); and
-    the customer's copy it gives and writes, None for the operator's own
-    (:class:`~evenwhen.runs.withheld.CustomerCopy`); and what states what judging each setup's
-    reports took, None where the caller states none
-    (:attr:`~evenwhen.jobs.services.Services.judging_cost`)."""
+    shows it; and how the package is loaded
+    (:class:`~evenwhen.package.loader.PackageLoading`)."""
 
     runs: Sequence[str]
     package: str
@@ -96,9 +93,6 @@ class CalibrateRequest:
     fixed_in: str | None = None
     command: str = "evenwhen calibrate"
     loading: PackageLoading = DEFAULT_LOADING
-    customer: CustomerCopy | None = None
-    judging_cost: Callable[[Sequence[tuple[Path, Mapping[str, Any]]]],
-                           Mapping[str, Any] | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -214,16 +208,14 @@ def calibrate(request: CalibrateRequest) -> CalibrateResult:
         _say_triggered_written(request.write_triggered, write_triggered(request.write_triggered,
                                                                      to_settle), observer)
     left_untested = _untested(request, at_version, shown, package)
-    return _as_given(customer := request.customer, CalibrateResult(
+    return CalibrateResult(
         measured=measured, figures=figures, validated=validated,
         untested=left_untested.as_json(),
         rendered=calibration_text.render(measured, command=request.command, tables=tables,
                                          package=identity["sha256"],
-                                         untested=left_untested.markdown(),
-                                         customer=customer is not None),
+                                         untested=left_untested.markdown()),
         validation=validation_text.render_validation(
-            validated, figures_path, len(figures["entries"]) - len(entries) if figures else 0,
-            customer=customer is not None)))
+            validated, figures_path, len(figures["entries"]) - len(entries) if figures else 0))
 
 
 def _compared(request: CalibrateRequest) -> list:
@@ -240,23 +232,10 @@ def _compared(request: CalibrateRequest) -> list:
 
 def _untested(request: CalibrateRequest, at_version: list, shown: Any,
               package: Package) -> untested.Untested:
-    """What the runs did not test or detect (`evaluation/untested.py`), naming no form of a
-    command in a customer's copy."""
-    left = untested.untested(
+    """What the runs did not test or detect (`evaluation/untested.py`)."""
+    return untested.untested(
         [(str(run), report) for _, run, report in at_version], shown, request.package,
         {one.name: list(one.covers) for one in package.scenarios}, measured_together=True)
-    return left if request.customer is None else left.without_commands()
-
-
-def _as_given(customer: CustomerCopy | None, result: CalibrateResult) -> CalibrateResult:
-    """``result``, the customer's copy of it where there is one
-    (:class:`~evenwhen.runs.withheld.CustomerCopy`)."""
-    if customer is None:
-        return result
-    return CalibrateResult(
-        measured=customer.given(result.measured), figures=customer.named(result.figures),
-        validated=customer.named(result.validated), untested=customer.named(result.untested),
-        rendered=customer.named(result.rendered), validation=customer.named(result.validation))
 
 
 def _refuse_a_second_pass_with_compare(request: CalibrateRequest) -> None:
@@ -279,7 +258,7 @@ def _whole_reports(runs: Mapping[Path, str], identity: Mapping[str, Any], packag
         observer.status(f"note: {note}", quotes=False)
     left = scored_runs.not_scored(runs, every, identity["sha256"], package=package)
     for one in left["runs"]:
-        observer.status(f"note: {calibration_text.not_scored_said(one, customer=True)}",
+        observer.status(f"note: {calibration_text.not_scored_said(one)}",
                         quotes=True, advice=f": {one['fix']}")
     return every, left
 
@@ -301,13 +280,12 @@ def _pairs_to_settle(request: CalibrateRequest, at_version: list,
 
 def _say_what_judging_took(request: CalibrateRequest, measured: Mapping[str, Any],
                            at_version: Sequence[tuple[Any, Path, Mapping[str, Any]]]) -> None:
-    """Give each judge configuration of ``measured`` what judging its reports took, as the
-    request's caller states it, None where it states none."""
+    """Give each judge configuration of ``measured`` what judging its reports took
+    (:func:`~evenwhen.evaluation.judging_cost.cost`), None where they hold no model's cost."""
     for entry in measured["setups"]:
-        entry["cost"] = (request.judging_cost(
+        entry["cost"] = judging_cost.cost(
             [(run, report) for _, run, report in at_version
              if setup_key(setup_of(report)) == setup_key(entry)])
-            if request.judging_cost is not None else None)
 
 
 def _say_what_the_figures_count(request: CalibrateRequest, kept_by: str | None,
@@ -345,12 +323,10 @@ def _write_the_causes_page(request: CalibrateRequest, validated: Mapping[str, An
     destination = request.records.causes
     page = causes_page.causes_page(
         validated, disagreement_cases.disagreement_cases(validated, judged, write),
-        list(causes.values()), causes_go_to=str(destination),
-        customer=request.customer is not None)
+        list(causes.values()), causes_go_to=str(destination))
     path = Path(request.causes_page)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(page if request.customer is None else request.customer.named(page),
-                    encoding="utf-8")
+    path.write_text(page, encoding="utf-8")
     request.observer.status(
         f"causes page: {request.causes_page}. Opened from disk, its Save button downloads "
         f"{CAUSES_FILE} to your downloads folder. Move it beside the package, "

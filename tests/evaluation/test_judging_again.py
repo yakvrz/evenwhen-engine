@@ -1,16 +1,13 @@
 """Judging a run again, every model scripted (``order_desk_run.py``): each
 requirement a judging judges anew, a page of it asked anew or answered by
 a reply asked since its last recorded judging, is stated on its episode
-with whether it is charged and why, from that last judging, the latest any
-report of the run records (`core/pricing.py`); each episode counts those
-charged, and the report totals them with their price. A change to the package charges each requirement it reaches, in a
-partial pass as in a whole one, with the replies a pass stopped part way
-was given, and where its last judging is in a report a partial pass set
-aside, which is kept; finishing a verdict left on the words, the first judging
-and a change of the judge
-protocol or of the audio judge do not; a page left pending is
-finished as its first judging; and a page every reply kept beside the run
-answers is judged anew nowhere."""
+with that last judging, the latest any report of the run records, and the
+report counts them. A change to the package judges anew each requirement it
+reaches, in a partial pass as in a whole one, with the replies a pass stopped
+part way was given, and where its last judging is in a report a partial pass
+set aside, which is kept; a page left pending is finished as its first
+judging; and a page every reply kept beside the run answers is judged anew
+nowhere."""
 from __future__ import annotations
 
 import json
@@ -26,14 +23,6 @@ from evenwhen.cli.judge import PAGES_PENDING
 from evenwhen.core.completion import ProviderCompletion
 from evenwhen.core.data import read_jsonl
 from evenwhen.core.judge_protocol import PROTOCOL_VERSION
-from evenwhen.core.pricing import (
-    DEFAULT_RATES,
-    JUDGING_CHANGED,
-    MODEL_NAMED,
-    NOTHING_CHANGED,
-    judged_again,
-    price_usd,
-)
 from evenwhen.core.provider_errors import ProviderStatusError
 from evenwhen.evaluation import results, results_run
 from evenwhen.evaluation.page import BRIEF_SYSTEM
@@ -113,32 +102,19 @@ CONFIRMS_PLAINLY = (CONFIRMS_END, '"cancels the order only once they say yes. It
                                   'plainly.")')
 
 
-#: What a conversation states of judging it again where one rule of it is charged, and none is.
-_ONE_CHARGED = {"charged": 1, "rules_judged": 1, "fee_usd": 0.004, "price_usd": 0.004}
-_NOTHING = {"charged": 0, "rules_judged": 0, "fee_usd": 0.0, "price_usd": 0.0,
-            "requirements": []}
+#: What a conversation states of judging it again where nothing is judged anew.
+_NOTHING = {"requirements": []}
 
 
-def _totals(charged: int, *, not_charged: int = 0) -> dict:
-    """A report's totals of judging its run again, each rule charged a rule judged's fee."""
-    fee = price_usd(DEFAULT_RATES, rules_judged=charged)
-    return {"charged": charged, "not_charged": not_charged, "rules_judged": charged,
-            "fee_usd": fee, "price_usd": fee}
+def _totals(judged: int) -> dict:
+    """A report's count of the requirements judging its run again judged anew."""
+    return {"requirements": judged}
 
 
-#: What judging B again comes to. B's reply on the third conversation quotes words the
-#: conversation does not hold, twice: a prompt that got no real answer is no rule judged.
-_B_AGAIN = {"charged": 3, "not_charged": 0, "rules_judged": 2, "fee_usd": 0.008,
-            "price_usd": 0.008}
-
-
-def _b_judged_again(first_message: str, before: dict) -> dict:
-    """What a conversation states of B judged again, ``before`` its last judging."""
-    read = first_message != FIRST[2]
-    fee = 0.004 if read else 0.0
-    return {"charged": 1, "rules_judged": int(read), "fee_usd": fee, "price_usd": fee,
-            "requirements": [{"requirement": B, "charged": True, "why": "the package changed",
-                              "rules_judged": int(read), "before": before}]}
+def _anew(requirement: str, before: dict) -> dict:
+    """What a conversation states of ``requirement`` judged again, ``before`` its last
+    judging."""
+    return {"requirements": [{"requirement": requirement, "before": before}]}
 
 
 def _judged_again(written: dict, out: Path) -> dict:
@@ -157,12 +133,11 @@ def _last(name: str, report: dict, outcome: str | None) -> dict:
             **{part: at[part] for part in (*SETUP, "package_sha256")}}
 
 
-def test_a_requirement_the_changed_package_reaches_is_charged_as_judged_anew(tmp_path):
-    """C's statement reworded: each of C's pages is asked anew, and charged,
-    the package having changed since C was last judged; B's pages, the same
-    as before, are answered by the replies kept beside the run, so B is
-    judged anew nowhere. Each episode counts one charged, at the price of a rule
-    judged, and the report totals four. Each report
+def test_a_requirement_the_changed_package_reaches_is_judged_anew(tmp_path):
+    """C's statement reworded: each of C's pages is asked anew, the package
+    having changed since C was last judged; B's pages, the same as before,
+    are answered by the replies kept beside the run, so B is judged anew
+    nowhere. The report counts four. Each report
     records the judging its rows stand from: when it began, what it judged
     under, and what it judged."""
     out = _judged(tmp_path)
@@ -181,9 +156,8 @@ def test_a_requirement_the_changed_package_reaches_is_charged_as_judged_anew(tmp
     assert again == {**judging, "judged_at": again["judged_at"],
                      "package_sha256": written["package"]["sha256"]}
     assert written["re_judged"] == _totals(4)
-    assert _judged_again(written, out) == {one: {**_ONE_CHARGED, "requirements": [{
-        "requirement": C, "charged": True, "why": "the package changed", "rules_judged": 1,
-        "before": _last("report.json", first, JUDGED[C, one])}]} for one in FIRST}
+    assert _judged_again(written, out) == {
+        one: _anew(C, _last("report.json", first, JUDGED[C, one])) for one in FIRST}
 
 
 def test_a_judging_every_kept_reply_answers_judges_nothing_anew(tmp_path):
@@ -202,10 +176,9 @@ def test_a_judging_every_kept_reply_answers_judges_nothing_anew(tmp_path):
 
 def test_a_partial_pass_judges_anew_only_the_requirements_it_names(tmp_path):
     """B's and C's statements reworded, and only C judged: C is judged anew
-    on each episode, and charged; B, not judged, is not judged anew. B
-    judged next, in a pass of its own whose report already holds C's, is
-    judged anew from its last judging, the run's own report's, and charged:
-    splitting the passes charges what one pass would."""
+    on each episode; B, not judged, is not judged anew. B judged next, in a
+    pass of its own whose report already holds C's, is judged anew from its
+    last judging, the run's own report's."""
     out = _judged(tmp_path)
     first = desk.report(out)
     _reworded(package_of(tmp_path), TELLS_PLAINLY, CONFIRMS_PLAINLY)
@@ -215,9 +188,9 @@ def test_a_partial_pass_judges_anew_only_the_requirements_it_names(tmp_path):
     written = json.loads((out / BESIDE).read_text(encoding="utf-8"))
     assert written["run_summary"]["requirements_in_scope"] == [C]
     assert written["re_judged"] == _totals(4)
-    assert {first: [(one["requirement"], one["charged"]) for one in block["requirements"]]
+    assert {first: [one["requirement"] for one in block["requirements"]]
             for first, block in _judged_again(written, out).items()} == {
-        first: [(C, True)] for first in FIRST}
+        first: [C] for first in FIRST}
 
     asked = desk.judge()
     _again(tmp_path, out, asked, "--requirements", B)
@@ -226,10 +199,9 @@ def test_a_partial_pass_judges_anew_only_the_requirements_it_names(tmp_path):
     assert len(asked.pages) == 4 and all(CONFIRMS in page for page in asked.pages)
     written = json.loads((out / BESIDE).read_text(encoding="utf-8"))
     assert [one["requirements"] for one in written["judgings"]] == [[C], [B]]
-    assert written["re_judged"] == _B_AGAIN
+    assert written["re_judged"] == _totals(3)
     assert _judged_again(written, out) == {FIRST[0]: _NOTHING, **{
-        one: _b_judged_again(one, _last("report.json", first, JUDGED[B, one]))
-        for one in FIRST[1:]}}
+        one: _anew(B, _last("report.json", first, JUDGED[B, one])) for one in FIRST[1:]}}
 
 
 def test_a_report_of_part_of_the_run_says_it_holds_only_the_rules_judged_and_how_to_judge_all(
@@ -290,8 +262,7 @@ def test_a_report_a_partial_pass_sets_aside_is_kept_and_read_for_each_last_judgi
     under another version, so the pass judges every rule in full, and that
     report is set aside, and kept under ``set_aside/`` as it was. B is judged
     anew from its last judging, the other judge's in the report set aside,
-    and charged, the package having changed, where the run's own report, by
-    the first judge, would have made it free."""
+    not the run's own report, by the first judge."""
     monkeypatch.setenv("EVENWHEN_MODEL_RATES", "scripted-customer=0.2,0.02,0.9;"
                                                "scripted-judge=0.2,0.02,1.2;"
                                                "scripted-judge-2=0.2,0.02,1.2")
@@ -321,9 +292,9 @@ def test_a_report_a_partial_pass_sets_aside_is_kept_and_read_for_each_last_judgi
     shown = results.write_page(*results_run.run_and_report(out), tmp_path / "page")
     assert run_artifacts.SET_ASIDE_DIR not in Path(shown["page"]).read_text(encoding="utf-8")
 
-    assert alone["re_judged"] == _B_AGAIN
+    assert alone["re_judged"] == _totals(3)
     assert _judged_again(alone, out) == {FIRST[0]: _NOTHING, **{
-        one: _b_judged_again(one, _last(named, whole, JUDGED[B, one])) for one in FIRST[1:]}}
+        one: _anew(B, _last(named, whole, JUDGED[B, one])) for one in FIRST[1:]}}
     # Judged under this version now, the report is built on: B named alone replaces its rows.
     judged = _by_another(tmp_path, out, "--requirements", B)
     assert [sorted(one["requirements"]) for one in judged["judgings"]] == [[A, B, C], [B]]
@@ -348,7 +319,7 @@ def test_the_replies_a_pass_stopped_part_way_was_given_are_judged_anew_where_use
     """C's statement reworded, and the pass that judges it stops after two
     of C's four pages: no report records it, and its two replies are kept.
     The pass that completes it asks the other two, and judges C anew on all
-    four episodes, each charged, the kept two being model work since C's
+    four episodes, the kept two being model work since C's
     last recorded judging. Once that pass records them, they answer C's
     pages beside the run, and judging again asks nothing anew."""
     out = _judged(tmp_path)
@@ -367,9 +338,8 @@ def test_the_replies_a_pass_stopped_part_way_was_given_are_judged_anew_where_use
     assert len(asked.pages) == 2
     written = json.loads((out / BESIDE).read_text(encoding="utf-8"))
     assert written["re_judged"] == _totals(4)
-    assert _judged_again(written, out) == {one: {**_ONE_CHARGED, "requirements": [{
-        "requirement": C, "charged": True, "why": "the package changed", "rules_judged": 1,
-        "before": _last("report.json", first, JUDGED[C, one])}]} for one in FIRST}
+    assert _judged_again(written, out) == {
+        one: _anew(C, _last("report.json", first, JUDGED[C, one])) for one in FIRST}
 
     nothing = Judge()
     _again(tmp_path, out, nothing)
@@ -382,10 +352,10 @@ def test_the_replies_a_pass_stopped_part_way_was_given_are_judged_anew_where_use
 EARLIER = "evenwhen.prompt.judge.v0"
 
 
-def test_a_requirement_judged_anew_under_another_judge_protocol_is_not_charged(tmp_path):
+def test_every_requirement_is_judged_anew_under_another_judge_protocol(tmp_path):
     """The run was judged under an earlier prompt version, its report and
     the replies kept beside it say so: judged under this one, every page is
-    asked anew, and none is charged, since Evenwhen changed its judging."""
+    asked anew."""
     out = _judged(tmp_path)
     for name in (run_artifacts.REPORT, run_artifacts.ANSWERS):
         held_there = json.loads((out / name).read_text(encoding="utf-8"))
@@ -408,10 +378,8 @@ def test_a_requirement_judged_anew_under_another_judge_protocol_is_not_charged(t
               for one in block["requirements"]]
     assert sorted(one["requirement"] for one in judged) == sorted(
         requirement for requirement, _first in JUDGED)
-    assert all((one["charged"], one["why"], one["before"]["prompt_version"]) == (
-        False, "Evenwhen changed the judge configuration", EARLIER) for one in judged)
-    assert written["re_judged"]["charged"] == 0
-    assert written["re_judged"]["not_charged"] == len(JUDGED)
+    assert all(one["before"]["prompt_version"] == EARLIER for one in judged)
+    assert written["re_judged"] == _totals(len(JUDGED))
 
 
 def _rewritten(tmp_path: Path) -> dict:
@@ -426,12 +394,11 @@ def _rewritten(tmp_path: Path) -> dict:
     return {"out": out, "package": package_dir}
 
 
-def test_a_verdict_left_on_ambiguous_is_finished_free_and_one_the_rewrite_changed_is_charged(
+def test_a_requirement_whose_statement_was_rewritten_is_judged_anew_where_it_was_asked(
         tmp_path):
     """B's statement is rewritten where its outcomes came to ambiguous: B's pages
-    change, and are asked anew. On the two episodes B was on the words, judging it
-    finishes that verdict, and is not charged; on the fourth, no breach before, the
-    package changed, and it is charged. C, not rewritten, is judged anew nowhere."""
+    change, and are asked anew on the three episodes it was asked on, two ambiguous
+    before and one no breach. C, not rewritten, is judged anew nowhere."""
     rewritten = _rewritten(tmp_path)
     asked = Judge((CONFIRMS, (FIRST[1],), no_breach("Any yes will do.")),
                   (CONFIRMS, (FIRST[2],), no_breach("'Go ahead.' agrees to go ahead.")),
@@ -443,23 +410,18 @@ def test_a_verdict_left_on_ambiguous_is_finished_free_and_one_the_rewrite_change
     assert len(asked.pages) == 3
     written = json.loads((rewritten["out"] / BESIDE).read_text(encoding="utf-8"))
     judged = _judged_again(written, rewritten["out"])
-    assert {first: [(one["requirement"], one["charged"], one["why"], one["before"]["outcome"])
+    assert {first: [(one["requirement"], one["before"]["outcome"])
                     for one in block["requirements"]] for first, block in judged.items()} == {
-        FIRST[0]: [],
-        FIRST[1]: [(B, False, "the last answer was ambiguous, and this judging settles it", "ambiguous")],
-        FIRST[2]: [(B, False, "the last answer was ambiguous, and this judging settles it", "ambiguous")],
-        FIRST[3]: [(B, True, "the package changed", "no breach")]}
-    assert written["re_judged"] == _totals(1, not_charged=2)
-    assert {first: block["charged"] for first, block in judged.items()} == {
-        FIRST[0]: 0, FIRST[1]: 0, FIRST[2]: 0, FIRST[3]: 1}
+        FIRST[0]: [], FIRST[1]: [(B, "ambiguous")], FIRST[2]: [(B, "ambiguous")],
+        FIRST[3]: [(B, "no breach")]}
+    assert written["re_judged"] == _totals(3)
 
 
 def test_a_page_left_pending_is_finished_as_its_first_judging(tmp_path):
     """Judged from an answers file in rounds: each round after the first
     judges the run again, the partial report before it recording each
     requirement's last judging, and each requirement whose page was pending
-    there is finished as its first judging, not charged as a judging again;
-    once whole, each episode is charged once."""
+    there is finished as its first judging, its last judging pending."""
     out = desk.runs_of(tmp_path) / "unjudged"
     played = {**desk.run(tmp_path, out, extra=("--no-judge",)), "out": out}
     answers = tmp_path / "answers.jsonl"
@@ -480,12 +442,8 @@ def test_a_page_left_pending_is_finished_as_its_first_judging(tmp_path):
     for written in [*rounds[1:], whole]:
         judged = [one for episode in written["conversations"]
                   for one in episode["re_judged"]["requirements"]]
-        assert judged and all(
-            (one["charged"], one["why"], one["before"]["pending"]) == (
-                False, "this is the first time this rule was judged on this conversation", True)
-            for one in judged)
-        assert written["re_judged"]["charged"] == 0
-    assert all(one["charge"]["charged"] for one in whole["conversations"])
+        assert judged and all(one["before"]["pending"] is True for one in judged)
+        assert written["re_judged"] == _totals(len(judged))
 
 
 class HeardAnew(Hearing):
@@ -524,22 +482,20 @@ def _heard_again(tmp_path: Path, package_dir: Path, hearing: Hearing | None,
 
 def _judged_anew_on(report: dict) -> list[tuple]:
     """What the one episode of the spoken ``report`` judged anew: each
-    requirement, whether it is charged and why, and the model that heard
-    at its last judging."""
+    requirement, and the model that heard at its last judging."""
     [episode] = report["conversations"]
-    return [(one["requirement"], one["charged"], one["why"], one["before"]["audio_judge_model"])
+    return [(one["requirement"], one["before"]["audio_judge_model"])
             for one in episode["re_judged"]["requirements"]]
 
 
-def test_a_requirement_judged_anew_by_another_model_that_hears_is_not_charged(
+def test_a_requirement_judged_anew_by_another_model_that_hears_names_the_one_before(
         tmp_path, monkeypatch):
     """A spoken run judged with an audio judge, the statement of the
     requirement given the recording reworded: judged anew by another model
-    that hears, it is not charged, since Evenwhen changed its judging. The
+    that hears, its last judging names the model that heard before. The
     requirement judged in writing, reworded and named alone, is judged with
     every other rule in full, since the report there was judged under the
-    package before: it alone is judged anew, by the same models, and
-    charged."""
+    package before: it alone is judged anew, by the same models."""
     ran, package_dir = _judged_run(tmp_path, monkeypatch, "--audio-judge-model",
                                    "scripted-hearing", hearing=Hearing())
     assert desk.concluded(ran), ran["stderr"]
@@ -548,34 +504,15 @@ def test_a_requirement_judged_anew_by_another_model_that_hears_is_not_charged(
     _reworded(package_dir, CALMLY)
     heard = _heard_again(tmp_path, package_dir, HeardAnew(), "--audio-judge-model",
                          "scripted-hearing-2")
-    assert _judged_anew_on(heard) == [
-        ("speaks_calmly", False, "Evenwhen changed the judge configuration", "scripted-hearing")]
+    assert _judged_anew_on(heard) == [("speaks_calmly", "scripted-hearing")]
     assert heard["judgings"][-1]["audio_judge_model"] == "scripted-hearing-2"
 
     _reworded(package_dir, CAN_BE)
     told = _heard_again(tmp_path, package_dir, HeardAnew(), "--audio-judge-model",
                         "scripted-hearing-2", "--requirements", "tells_whether_it_can_be_cancelled")
-    assert _judged_anew_on(told) == [("tells_whether_it_can_be_cancelled", True,
-                                      "the package changed", "scripted-hearing-2")]
+    assert _judged_anew_on(told) == [("tells_whether_it_can_be_cancelled", "scripted-hearing-2")]
     assert [one["audio_judge_model"] for one in told["judgings"]] == ["scripted-hearing-2"]
     assert len(told["judgings"][-1]["requirements"]) > 1
-
-
-def test_a_judging_a_stored_report_records_with_the_tools_added_is_another_judging_setup():
-    """Under one protocol and package, what a report of an earlier schema records as judged with
-    every page given the tools' descriptions and what it records as judged without are
-    two setups, whichever came first, as the record's check reads them; a pass now names
-    neither, and one that stands before it under its own setup is nothing changed."""
-    same = {**SETUP, "package_sha256": "the package"}
-    before = {"outcome": "no breach", "judged_at": "2026-11-01T00:00:00+00:00", **same}
-    added = {"tool_descriptions": True}
-    assert judged_again({**before, **added}, same) == {
-        "charged": False, "why": JUDGING_CHANGED}
-    assert judged_again(before, {**same, **added}) == {
-        "charged": False, "why": JUDGING_CHANGED}
-    assert judged_again({**before, "tool_descriptions": None}, same) == {
-        "charged": False, "why": NOTHING_CHANGED}
-    assert judged_again(before, same) == {"charged": False, "why": NOTHING_CHANGED}
 
 
 #: Another scripted judge model named for a pass, and the report that pass writes beside the run's.
@@ -583,16 +520,14 @@ OTHER = ("--judge-model", "scripted-judge-2", "--judge-reasoning-effort", "none"
 OTHER_BESIDE = "report.scripted-judge-2.json"
 
 
-def test_a_run_judged_again_by_another_judge_model_named_is_charged_each_rule_once(tmp_path,
-                                                                                  monkeypatch):
-    """Judged again by another judge model named for the pass, every page is asked anew and
-    each rule judged on it is charged, its last judging by another model; judged a third time
-    by that model, every page is answered by the replies kept beside the run, and nothing more
-    is charged."""
+def test_a_run_judged_again_by_another_judge_model_named_judges_each_rule_anew_once(
+        tmp_path, monkeypatch):
+    """Judged again by another judge model named for the pass, every page is asked anew, each
+    rule's last judging by another model; judged a third time by that model, every page is
+    answered by the replies kept beside the run, and nothing is judged anew."""
     monkeypatch.setenv("EVENWHEN_MODEL_RATES", "scripted-customer=0.2,0.02,0.9;"
                        "scripted-judge=0.2,0.02,1.2;scripted-judge-2=0.2,0.02,1.2")
     out = _judged(tmp_path)
-    first = desk.report(out)
     asked = desk.judge()
     asked.model = OTHER[1]
     _again(tmp_path, out, asked, *OTHER)
@@ -602,19 +537,15 @@ def test_a_run_judged_again_by_another_judge_model_named_is_charged_each_rule_on
               for one in block["requirements"]]
     assert sorted(one["requirement"] for one in judged) == sorted(
         requirement for requirement, _first in JUDGED)
-    assert all((one["charged"], one["why"], one["before"]["judge_model"]) == (
-        True, MODEL_NAMED, "scripted-judge") for one in judged)
-    assert written["re_judged"]["charged"] == len(JUDGED)
-    assert written["charged"]["this_pass_usd"] == written["re_judged"]["price_usd"] > 0
-    assert written["charged"]["earlier_usd"] == first["charged"]["in_all_usd"]
+    assert all(one["before"]["judge_model"] == "scripted-judge" for one in judged)
+    assert written["re_judged"] == _totals(len(JUDGED))
 
     again = desk.judge()
     again.model = OTHER[1]
     _again(tmp_path, out, again, *OTHER)
     third = json.loads((out / OTHER_BESIDE).read_text(encoding="utf-8"))
     assert again.pages == []
-    assert third["re_judged"]["charged"] == 0
-    assert third["charged"]["this_pass_usd"] == 0.0
+    assert third["re_judged"] == _totals(0)
 
 
 def _played_by(tmp_path: Path, name: str, the_judge: Judge, *models: str) -> Path:
@@ -663,12 +594,12 @@ def _named(model: str) -> Judge:
     return one
 
 
-def test_a_second_pass_on_another_model_named_is_charged_each_flag_its_last_second_pass_read(
+def test_a_second_pass_on_another_model_named_rereads_each_flag_its_last_second_pass_read(
         tmp_path, monkeypatch):
     """Read again by another second pass model named for it, each flag the last second pass read
-    is charged once, its report stating what it was charged; read a third time by that model,
-    every page is answered by the replies kept beside the run, and nothing more is charged. The
-    judge's own pass, its replies all kept, judges nothing anew."""
+    is judged anew once; read a third time by that model, every page is answered by the replies
+    kept beside the run, and nothing is judged anew. The judge's own pass, its replies all kept,
+    judges nothing anew."""
     monkeypatch.setenv("EVENWHEN_MODEL_RATES", "scripted-customer=0.2,0.02,0.9;"
                        "scripted-judge=0.2,0.02,1.2;scripted-judge-2=0.2,0.02,1.2;"
                        "scripted-judge-3=0.2,0.02,1.2")
@@ -692,14 +623,12 @@ def test_a_second_pass_on_another_model_named_is_charged_each_flag_its_last_seco
 
     read = again()
     judged = [one for block in _judged_again(read, out).values() for one in block["requirements"]]
-    assert judged and all((one["charged"], one["why"], one["before"]["judge_model"]) == (
-        True, MODEL_NAMED, OTHER[1]) for one in judged)
-    assert read["charged"]["this_pass_usd"] == read["re_judged"]["price_usd"] > 0
-    assert desk.report(out)["re_judged"]["charged"] == 0
+    assert judged and all(one["before"]["judge_model"] == OTHER[1] for one in judged)
+    assert read["re_judged"] == _totals(len(judged))
+    assert desk.report(out)["re_judged"] == _totals(0)
 
     third = again()
-    assert third["re_judged"]["charged"] == 0
-    assert third["charged"]["this_pass_usd"] == 0.0
+    assert third["re_judged"] == _totals(0)
 
 
 class _BriefsKept(Judge):

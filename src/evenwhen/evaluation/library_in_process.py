@@ -1,6 +1,6 @@
 """The library of standards in the engine's process (:class:`~evenwhen.package.library.Library`):
 the standards' own code, listed as plain data, written out as a package's own rule, and run on a
-package's synthetic conversations, as the lab runs it and as Evenwhen's service answers it."""
+package's synthetic conversations."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -61,7 +61,7 @@ class InProcessLibrary:
 
 def _reading(asked: DryRunAsked) -> Callable[[SyntheticRead], Recorded]:
     """How a synthetic conversation of ``asked`` is read: by its declarations, whether each call
-    succeeded as the developer's side found it."""
+    succeeded as the package's tools gave it."""
     def read(one: SyntheticRead) -> Recorded:
         recorded = Recorded(one.turns, one.snapshots, asked.tools, asked.records,
                             ended=one.ended)

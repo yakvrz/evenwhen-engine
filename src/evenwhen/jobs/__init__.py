@@ -12,10 +12,8 @@ variables the package names, the model clients it calls
 nothing, reads no argument, environment variable or current directory, and raises a
 :class:`~evenwhen.core.refusal.Refusal` for a stop the operator is meant to read. The
 operator's rate card is the one the caller declares for the process
-(:func:`~evenwhen.core.model_rates.declared_by`). A run played and judged, or judged again, may
-be held to a limit on its customer's price, charged at a rate card of its own, and copied by its
-caller at each point it can be finished from (:class:`~evenwhen.jobs.play_settings.RunControls`);
-its caller may stop it part way (:class:`~evenwhen.episodes.deadline.Deadline`).
+(:func:`~evenwhen.core.model_rates.declared_by`). The caller of a run played and judged, or
+judged again, may stop it part way (:class:`~evenwhen.episodes.deadline.Deadline`).
 `tests/test_library_boundary.py` holds every module outside `cli/` to that.
 
 Layer 8: above everything it runs, and below the command line, which builds a request from its

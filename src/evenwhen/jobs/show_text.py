@@ -16,15 +16,14 @@ from evenwhen.runs.lineage_text import the_lineage_line
 
 
 def summary_text(summary: Mapping[str, Any], left: untested.Untested | None,
-                 read_again: Mapping[str, Any] | None, *, customer: bool = False) -> str:
+                 read_again: Mapping[str, Any] | None) -> str:
     """A run's summary as lines: what it is, whether it was judged, the models it ran on, how far
     its lineage verifies, what it did not test or detect, its conversations and its flags by rule
-    read again; for a ``customer``, naming no form of a command."""
+    read again."""
     unfinished = summary.get("unfinished_publishing")
     lineage_line = (
         f"unfinished: the last pass stopped while publishing {counted(unfinished, 'file')}"
-        + ("" if customer else
-           f". `evenwhen verify {summary['run_dir']}` finishes it and checks the run")
+        + f". `evenwhen verify {summary['run_dir']}` finishes it and checks the run"
         if unfinished else the_lineage_line(summary["lineage"], summary["lineage_counts"]))
     lines = [f"run              {summary['run_id'] or '(no run ID)'}",
              f"  dir            {summary['run_dir']}",
@@ -45,8 +44,7 @@ def summary_text(summary: Mapping[str, Any], left: untested.Untested | None,
               f"  env            {code_revision_text.environment_line(summary['environment'])}"]
     if left is not None:
         lines.append(f"  {untested.HEADING.lower()}:")
-        lines += [f"    {line}" for line in (left.without_commands() if customer
-                                                 else left).lines()]
+        lines += [f"    {line}" for line in left.lines()]
     lines += [f"  {'conversations' if at == 0 else '':<14} {episode['conversation_id']} "
               f"({episode['scenario']}, {episode['status']}, {episode['stop_reason']})"
               for at, episode in enumerate(summary["conversations"])]

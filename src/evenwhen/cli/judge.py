@@ -22,15 +22,15 @@ from evenwhen.cli.model_args import (
     add_profile_arg,
 )
 from evenwhen.cli.printed import PRINTED
-from evenwhen.cli.printed_estimate import print_the_estimate, print_the_price
+from evenwhen.cli.printed_estimate import print_the_estimate
 from evenwhen.cli.provider_defaults import network_attempts, resolve_model
 from evenwhen.cli.run_dir import recorded_runs_of, the_table
 from evenwhen.core.contracts import DEFAULT_JUDGE_MODEL, READINGS_FILE, SELECTIONS_FILE
 from evenwhen.evaluation.judge_names import ANSWERED_BY
 from evenwhen.evaluation.judging import JUDGED_AT_ONCE
 from evenwhen.evaluation.package_records import PackageRecords
-from evenwhen.jobs.direct_clients import clients_of
-from evenwhen.jobs.judge_again import JudgeRequest, JudgeSettings, NothingToJudge, judge
+from evenwhen.jobs.judge_again import NothingToJudge, judge
+from evenwhen.jobs.judge_request import JudgeRequest, JudgeSettings
 from evenwhen.runs import artifacts as run_artifacts
 
 #: The status ``judge --answers`` exits with while pages are pending: no
@@ -53,7 +53,7 @@ def judge_request(args: argparse.Namespace) -> JudgeRequest:
     return JudgeRequest(settings=settings, run_dir=run_dir, into=into,
                         records=PackageRecords.beside(args.package, the_table(args)),
                         recorded_runs=recorded_runs_of(into or run_dir), grant=args.grant,
-                        clients=clients_of(services_of(args), network_attempts),
+                        clients=services_of(args).clients(network_attempts),
                         observer=PRINTED, deadline=args.deadline, estimate_only=args.estimate,
                         loading=package_loading(), services=services_of(args))
 
@@ -162,9 +162,7 @@ def run(args: argparse.Namespace) -> None:
         result = judge(request)
     except NothingToJudge as nothing:
         raise SystemExit(nothing.cli_text) from None
-    if result.estimate is not None and request.services.rate_card is not None:
-        print_the_price(result.estimate)
-    elif result.estimate is not None:
+    if result.estimate is not None:
         print_the_estimate(result.estimate, result.standing)
     if result.pending:
         raise SystemExit(PAGES_PENDING)

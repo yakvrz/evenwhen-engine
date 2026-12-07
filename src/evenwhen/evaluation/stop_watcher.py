@@ -1,6 +1,6 @@
-"""Telling the judge to stop a pass when the developer's side stops it: the pass's deadline
-passing, or its caller cancelling the run, which the judge cannot ask of the developer's side
-itself (:meth:`~evenwhen.evaluation.judge_interface.Judging.stop`)."""
+"""Telling the judge to stop a pass: the pass's deadline passing, or its caller cancelling the
+run, which the judge does not watch itself
+(:meth:`~evenwhen.evaluation.judge_interface.Judging.stop`)."""
 from __future__ import annotations
 
 import threading

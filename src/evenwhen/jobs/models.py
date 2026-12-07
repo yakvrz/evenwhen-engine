@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from evenwhen.authoring.words import Requirement
-from evenwhen.core.command_line import spelled
 from evenwhen.core.contracts import (
     BRIEF_CHECK_STAGE,
     DEFAULT_JUDGE_MAX_TOKENS,
@@ -281,10 +280,8 @@ def refuse_a_judge_model(settings: Judges, beside: str, judging: str) -> None:
               settings.second_pass_reasoning_effort, None)]
     for flag, what, value, none in named:
         if value is not None and value != none:
-            option = spelled([flag, str(value)])[:1]
             raise Refusal(f"{what} is named, but {judging} uses none", ": drop one of them",
-                          cli_statement=(f"{option[0]} names {what}, but {beside} judges with none"
-                                         if option else None))
+                          cli_statement=f"{flag} names {what}, but {beside} judges with none")
 
 
 def refused_judge_model(settings: Judges) -> str:

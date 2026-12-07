@@ -4,7 +4,7 @@ values they leave open and their patterns, without any rule's code.
 This is what a package needs to take rules by name: to check the rules and values a declaration
 names (:meth:`ListedStandard.refused`), to say each rule's statement (:meth:`ListedRule.said`),
 and to record the standard by its fingerprints (:attr:`ListedStandard.fingerprint`). The rules'
-code runs on Evenwhen's side.
+code runs in the engine's process (`standards/standard.py`).
 """
 from __future__ import annotations
 

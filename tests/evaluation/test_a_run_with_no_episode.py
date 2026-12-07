@@ -165,7 +165,7 @@ def test_a_run_whose_agent_cannot_be_reached_stops_and_is_resumed_once_it_can_be
     assert again["status"] == "completed"
     report = desk.report(out)
     assert report["truncated"] == {"interrupted": 0, "invalid": 0}
-    assert (report["charges"]["charged"], report["charges"]["not_charged"]) == (4, 0)
+    assert len(report["conversations"]) == 4
 
 
 def test_a_run_played_alone_whose_agent_cannot_be_reached_stops_and_exits_1(tmp_path):

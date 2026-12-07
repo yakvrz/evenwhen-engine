@@ -36,9 +36,8 @@ answers kept beside the run stay. A
 deadline that passes while the run is judging stops the judging: no page is
 asked after it, the answers given are kept, and no report is written.
 
-A run held to a price limit that the next charge would pass stops before it,
-and a run its caller cancels stops there (`episodes/stops.py`): while it plays,
-as at its deadline, its receipt's ``price_limit`` or ``cancelled`` saying how
+A run its caller cancels stops there (`episodes/stops.py`): while it plays,
+as at its deadline, its receipt's ``cancelled`` saying how
 many planned episodes were ``not_played``, and resuming it plays those; while
 it is judged, as its deadline stops the judging, and judging it again finishes
 it.
@@ -54,7 +53,6 @@ from evenwhen.core.contracts import HEARING_STAGE, PLANNED_EPISODE_SCHEMA
 from evenwhen.core.data import write_jsonl
 from evenwhen.core.json_contracts import canonical_json, sha256_text
 from evenwhen.core.observer import Observer
-from evenwhen.core.price_limit import PriceLimitReached
 from evenwhen.core.refusal import RefusedValue
 from evenwhen.environment.states import START
 from evenwhen.episodes.connection import connect_row
@@ -62,7 +60,7 @@ from evenwhen.episodes.deadline import Cancelled, Deadline
 from evenwhen.episodes.planned import load_planned
 from evenwhen.episodes.runner import play_episodes, publish_pass
 from evenwhen.episodes.settings import Players, PlayingLimits, Spans
-from evenwhen.episodes.stops import JUDGING, PLAYING, STOPPED_PART_WAY, stop_entry
+from evenwhen.episodes.stops import CANCELLED, JUDGING, PLAYING, stop_entry
 from evenwhen.evaluation.agent_turns import with_agent_turns
 from evenwhen.evaluation.judging import JudgingSettings, judge_run, refuse_unheard
 from evenwhen.evaluation.judging_stopped import DeadlinePassed
@@ -95,7 +93,6 @@ def run_scenarios(
     spans: Spans,
     observer: Observer,
     model_cost: Callable[[Path], Mapping[str, Any]],
-    checkpoint: Callable[[Path], None] | None = None,
 ) -> dict[str, Any]:
     """Play every selected scenario's episodes, then judge them as ``judging`` says
     (:func:`~evenwhen.evaluation.judging.judge_run`). The ``players``' agent and counterpart
@@ -119,25 +116,19 @@ def run_scenarios(
     After an episode the agent never replied to, the connection to the
     agent is checked again before another episode starts, as ``validate
     --connect`` checks it (:func:`reached`); where that fails, the run
-    records what finished, its receipt's ``unreachable`` says why and how
-    many planned episodes were ``not_played``, and nothing is judged. Where
-    ``spans`` say so, a package that declares tools stops after its first
-    conversation where no span reached the run
-    (:func:`~evenwhen.episodes.runner.play_episodes`): the receipt's ``no_spans``
-    says how many planned episodes were ``not_played``, and nothing is judged. Where the plan
-    resumes, the run in ``out_dir`` is one played before: it removes the
-    reports judged of it, those a pass set aside among them, so the run's
-    record of its judgings starts again, plays the planned episodes left and
-    those that failed before the agent replied
-    (:func:`~evenwhen.episodes.earlier_passes.remaining`),
-    records the run again as one, and judges every episode it holds.
-    Where the deadline passes while it judges, the judging stops, the result
-    says so in ``stopped_judging``, and no report is written. Where the limits' price limit
-    stops it, or the deadline's caller cancels it, while it plays or while it judges, the same,
-    its run summary saying so under ``price_limit`` or ``cancelled``. ``checkpoint``, where
-    given, is called with the run's directory once its conversations are recorded, before any is
-    judged: a copy of the directory then is a run whose judging is yet to come. A run that
-    judges nothing states what its model calls cost as ``model_cost`` gives it."""
+    records what finished, its receipt's ``unreachable`` says why and how many planned episodes were
+    ``not_played``, and nothing is judged. Where ``spans`` say so, a package that declares tools
+    stops after its first conversation where no span reached the run
+    (:func:`~evenwhen.episodes.runner.play_episodes`): the receipt's ``no_spans`` says how many
+    planned episodes were ``not_played``, and nothing is judged. Where the plan resumes, the run in
+    ``out_dir`` is one played before: it removes the reports judged of it, those a pass set aside
+    among them, so the run's record of its judgings starts again, plays the planned episodes left
+    and those that failed before the agent replied
+    (:func:`~evenwhen.episodes.earlier_passes.remaining`), records the run again as one, and judges
+    every episode it holds. Where the deadline passes while it judges, the judging stops, the result
+    says so in ``stopped_judging``, and no report is written. Where the deadline's caller cancels
+    it, while it plays or while it judges, the same, its run summary saying so under ``cancelled``.
+    A run that judges nothing states what its model calls cost as ``model_cost`` gives it."""
     chosen = package.select_scenarios(plan.select)
     if not chosen:
         raise RefusedValue("no scenarios selected, so the run has nothing to test")
@@ -146,10 +137,8 @@ def run_scenarios(
     out_path = Path(out_dir)
     receipt = _played_and_published(package, chosen, plan, out_path, players=players,
                                     limits=limits, spans=spans, observer=observer)
-    if checkpoint is not None:
-        checkpoint(out_path)
     if judging is None or any(key in receipt for key in ("deadline", "unreachable", "no_spans",
-                                                         *STOPPED_PART_WAY)):
+                                                         CANCELLED)):
         return {"run_summary": receipt, "cost": model_cost(out_path), "artifacts": {}}
     return _judged(package, out_path, receipt, judging, observer)
 
@@ -180,23 +169,19 @@ def _played_and_published(package: Package, chosen: Sequence[Any], plan: Plan, o
 def _judged(package: Package, out_path: Path, receipt: Mapping[str, Any],
             judging: JudgingSettings, observer: Observer) -> dict[str, Any]:
     """The played run at ``out_path`` judged (:func:`~evenwhen.evaluation.judging.judge_run`);
-    where its deadline passes, its price limit stops it or its caller cancels it while it
-    judges, its run summary and cost, saying so, with what the next charge ``needs`` held where
-    the price limit says."""
+    where its deadline passes or its caller cancels it while it judges, its run summary and cost,
+    saying so."""
     run = str((lineage.load_lineage(out_path) or {}).get("run_id"))
     try:
         return judge_run(package=package, run_dir=out_path, settings=judging, observer=observer)
     except DeadlinePassed:
         return {"run_summary": receipt, "cost": _whole_cost(judging, run, out_path),
                 "artifacts": {}, "stopped_judging": True}
-    except (PriceLimitReached, Cancelled) as reached:
-        key, entry = stop_entry(reached, not_played=0, during=JUDGING)
-        needs = ({"needs": {"needs_usd": reached.needs_usd, "left_usd": reached.left_usd}}
-                 if isinstance(reached, PriceLimitReached) and reached.needs_usd is not None
-                 else {})
+    except Cancelled as cancelled:
+        key, entry = stop_entry(cancelled, not_played=0, during=JUDGING)
         return {"run_summary": {**receipt, key: entry},
                 "cost": _whole_cost(judging, run, out_path), "artifacts": {},
-                "stopped_judging": key, **needs}
+                "stopped_judging": key}
     except BaseException:
         # A judging pass that fails leaves the run's lineage saying what the
         # run has cost so far, its failed judging included.
@@ -219,7 +204,7 @@ def _resumed(out_path: Path, planned_path: Path
     if run_lineage is None or run_lineage.get("receipt") is None:
         raise RefusedValue(f"{out_path} has no lineage.json with a run summary to resume from")
     receipt = {key: value for key, value in run_lineage["receipt"].items()
-               if key not in ("deadline", "unreachable", "no_spans", *STOPPED_PART_WAY)}
+               if key not in ("deadline", "unreachable", "no_spans", CANCELLED)}
     playing = load_planned(planned_path)
     asked = {"per_scenario": run_lineage["played"]["per_scenario"],
              "requested": receipt["requested"]}

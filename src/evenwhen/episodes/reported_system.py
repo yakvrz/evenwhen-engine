@@ -19,10 +19,6 @@ def reported_itself(turns: Sequence[Mapping[str, Any]]) -> bool:
 #: or instructions itself and exported no spans: the protocol allows it.
 NO_SPANS_EXPORTED = ("the agent exported no spans, and `--agent-version` records what you say it "
                      "runs")
-#: :data:`NO_SPANS_EXPORTED` as a customer's copy of a report says it, naming no option of a
-#: command.
-NO_SPANS_EXPORTED_TO_A_CUSTOMER = ("the agent exported no spans, and the version named for the run "
-                                   "records what you say it runs")
 
 
 def system_under_test(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:

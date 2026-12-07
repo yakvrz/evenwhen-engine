@@ -24,12 +24,6 @@ class InsufficientBalanceError(ProviderRefusedError):
     run rather than degrade it into a silently-corrupt 'complete' result."""
 
 
-class RunLimitReached(InsufficientBalanceError):
-    """Evenwhen's service refused work that could take the run's charges past its ceiling or the
-    account's balance below zero: the run stops there, and resuming it once the ceiling is
-    raised or credit is added plays what it left."""
-
-
 def is_insufficient_balance(exc: BaseException) -> bool:
     """True when an exception is a provider balance/quota exhaustion — a hard stop where every
     remaining call will also fail, so the stage must abort rather than record each as a rejected

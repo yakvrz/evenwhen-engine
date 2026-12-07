@@ -61,15 +61,7 @@ def _validated(request: ValidateRequest) -> Mapping[str, Any]:
                                  request.write_stub)
     if not (request.setups or request.connect):
         return report
-    try:
-        connection = importlib.import_module(CONNECTION)
-    except ModuleNotFoundError as missing:
-        if not (missing.name or "").startswith("evenwhen."):
-            raise
-        reach = ("reach your systems and your agent as a run does, and this install of Evenwhen "
-                 "doesn't include running a package")
-        raise Refusal(f"checking the set-ups and the connection {reach}",
-                      cli_statement=f"--setups and --connect {reach}") from missing
+    connection = importlib.import_module(CONNECTION)
     rows = [connection.setups_row(package)] if request.setups else []
     if request.connect:
         rows += [connection.connect_row(package, spoken=spoken, channel=channel)

@@ -39,7 +39,6 @@ from evenwhen.core.contracts import (
 )
 from evenwhen.core.data import read_jsonl
 from evenwhen.core.model_provider import OpenAICompatibleProvider
-from evenwhen.core.pricing import DEFAULT_RATES, REPEATED_ITSELF, charge
 from evenwhen.core.route_dialects import dialect_at
 from evenwhen.environment import states
 from evenwhen.episodes import MAX_ATTEMPTS, model_fidelity
@@ -729,7 +728,7 @@ def test_a_snapshot_that_fails_after_the_agent_replied_ends_the_episode_which_is
         tmp_path, failing, taken):
     """The operator's systems failing after the agent replied cut the
     episode off there: it is kept, the failure its reason, no snapshot taken
-    after it, and charged, and it is not played again."""
+    after it, and it is not played again."""
     agent = _Agent(["First.", "Second."])
     result = _play(tmp_path, agent, _Model([_says("Hi."), _says("Hi."), _STOP]),
                    package=_read_failing(failing), max_turns=2)
@@ -739,7 +738,6 @@ def test_a_snapshot_that_fails_after_the_agent_replied_ends_the_episode_which_is
     assert row["failed_attempts"] == [] and len(agent.asked) == 1
     assert (_boundaries(tmp_path), row["snapshots"]) == (taken, len(taken))
     assert list(read_jsonl(tmp_path / "run" / run_artifacts.FAILED_TO_RUN)) == []
-    assert charge(row, DEFAULT_RATES)["charged"] is True
 
 
 @pytest.mark.parametrize("answers, failing", [
@@ -1212,8 +1210,6 @@ def test_a_side_sending_one_message_three_times_ends_the_episode(tmp_path):
     [row] = result["episodes"]
     assert (row["stop_reason"], row["stopped_by"]) == ("repeated", AGENT)
     assert _sides(row).count(AGENT) == 3
-    # The agent's repetition is its conduct, and the conversation is charged.
-    assert charge(row, DEFAULT_RATES)["charged"] is True and "why" not in charge(row, DEFAULT_RATES)
 
 
 def test_the_counterpart_repeating_itself_ends_the_episode(tmp_path):
@@ -1229,8 +1225,6 @@ def test_the_counterpart_repeating_itself_ends_the_episode(tmp_path):
                    _Model([_says(one) for one in stalled]), max_turns=8)
     [row] = result["episodes"]
     assert (row["stop_reason"], row["stopped_by"]) == ("repeated", COUNTERPART)
-    # The counterpart's is Evenwhen's, and the conversation is not charged.
-    assert (charge(row, DEFAULT_RATES)["charged"], charge(row, DEFAULT_RATES)["why"]) == (False, REPEATED_ITSELF)
 
 
 def test_a_side_that_says_something_new_does_not_end_the_episode(tmp_path):

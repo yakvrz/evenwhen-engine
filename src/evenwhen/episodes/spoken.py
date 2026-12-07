@@ -76,10 +76,9 @@ each cue sent is kept, its moment, the response it was sent for, when the
 counterpart next began to speak and whether that was before the response
 ended (:func:`answered`), and so is each pause put into the counterpart's
 speech, where it was put, the utterance it was put into and how long it
-lasts. The turns are made from the timing on the developer's side
-(``episodes/call_spans.py``), with the calls and instructions the agent
-reported on its line, which the call gives back, or else its spans. The words
-the turns read are kept
+lasts. The turns are made from the timing in ``episodes/call_spans.py``,
+with the calls and instructions the agent reported on its line, which the
+call gives back, or else its spans. The words the turns read are kept
 as ``words``: the agent's the transcriber's, and the counterpart's what its
 session said, aligned to the transcriber's words of its track, wherever
 that played (:func:`~evenwhen.package.said_words.turn_words`). Each

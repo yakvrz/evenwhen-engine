@@ -1,5 +1,5 @@
 """``evenwhen run`` on a package reached as a voice: its counterpart a live
-session and its transcriber named by default, priced by the seconds each
+session and its transcriber named by default, their cost estimated by the seconds each
 carries, each call lasting at most ``--max-call-seconds``, and refused at its
 start where a seat's rate gives no figure for them, its key is not set, or a
 flag names what a live session takes none of, but never over the route of a
@@ -16,7 +16,6 @@ import copy
 import hashlib
 import io
 import json
-import math
 import re
 import shutil
 import wave
@@ -35,7 +34,6 @@ from evenwhen.core.completion import ProviderCompletion
 from evenwhen.core.contracts import COUNTERPART_STAGE, EPISODE_SCHEMA, HEARING_STAGE
 from evenwhen.core.data import read_jsonl
 from evenwhen.core.endings import ACCEPTED, AGENT, call_seconds, held
-from evenwhen.core.pricing import DEFAULT_RATES, price_usd
 from evenwhen.core.refusal import RefusedValue
 from evenwhen.core.transcript import UNTRANSCRIBED
 from evenwhen.episodes.model_prompt import SPOKEN_PROMPT_VERSION
@@ -43,7 +41,6 @@ from evenwhen.episodes.model_simulated_user import ModelSimulatedUser
 from evenwhen.episodes.voice_channel import CHANNEL_WAIT_SECONDS
 from evenwhen.estimates import call as estimate_call
 from evenwhen.estimates import pages as estimate_pages
-from evenwhen.estimates import price as estimate_price
 from evenwhen.evaluation import carried, judge_setup, judging, readings
 from evenwhen.evaluation.answers_lint import lint_answers
 from evenwhen.evaluation.estimate_request import synthetic_conversations
@@ -186,26 +183,6 @@ def test_the_call_limit_bounds_how_long_the_estimate_prices_an_episode(tmp_path)
         f"model cost upper bound: ${total['usd_at_the_token_cap']:.4f}. This isn't a forecast, and "
         "a budget doesn't have to cover it: it assumes every attempt's call lasting "
         "--max-call-seconds")
-
-
-def test_the_price_of_a_call_is_at_most_the_time_limit_and_the_last_words_in_minutes(tmp_path):
-    """Conversations x (the time limit's minutes, with the agent's last words played out once it
-    says it is done, x $0.145) + conversations x (rules that can reach the judge x $0.004)."""
-    package = load(voice_desk.package(tmp_path))
-    price = estimate_price.price_of_a_run(
-        package, SimpleNamespace(calls=2.0, page=1_000.0, longest=1_000.0), DEFAULT_RATES,
-        conversations=3, spoken=True, max_turns=32, max_call_seconds=120.0, replies=0.0)
-    rules = price["upper_bound"]["rules_judged_a_conversation"]
-    conversations = price["conversations"]
-    most = math.ceil(120 + package.speaks.done_after_silence)
-    assert price["upper_bound"]["seconds_a_conversation"] == most
-    assert price["fee"]["usd_upper_bound"] == pytest.approx(
-        conversations * most / 60 * 0.145 + conversations * rules * 0.004)
-    assert (f"each conversation lasts 120 seconds, the call's time limit, with the agent's last "
-            f"words played out, {most} seconds, at $0.145 a minute") in price["assumes"]
-    assert "--" not in price["assumes"]
-    assert price["likely"]["seconds"] == round(
-        conversations * min(estimate_call.SECONDS_A_CALL_PRIOR, 120))
 
 
 def test_the_estimate_reserves_each_session_with_its_wait_for_the_agents_channel(tmp_path):
@@ -485,17 +462,7 @@ def test_a_spoken_run_whose_rows_hold_no_measures_is_judged_and_measured_from_it
     [episode] = report["conversations"]
     assert episode["metrics"]["duration"] == row["speech"]["recordings"]["agent"]["seconds"]
     assert report["metrics"]["conversations"] == 1
-    # The call ended of its own accord and was judged: charged by the second,
-    # from the line's start to the end of the last words said on it, by its
-    # utterances, rounded up.
     assert row["stop_reason"] in ("done", "silence")
-    said = math.ceil(max(one["ended"] for one in row["speech"]["utterances"]))
-    rules = episode["charge"]["rules_judged"]
-    fee = price_usd(DEFAULT_RATES, seconds=said, rules_judged=rules)
-    assert episode["charge"] == {"charged": True, "seconds": said, "rules_judged": rules,
-                                 "fee_usd": fee, "price_usd": fee}
-    assert report["charges"]["seconds"] == said
-    assert (report["charges"]["charged"], report["charges"]["not_charged"]) == (1, 0)
     assert "Quality metrics\n" in (run / "report.md").read_text(encoding="utf-8")
     assert list(read_jsonl(run / run_artifacts.EPISODES)) == rows
 
@@ -794,10 +761,6 @@ def test_a_call_its_time_limit_cut_off_is_judged_on_what_came_before_and_measure
     assert episode["execution"]["state"] == "interrupted"
     assert episode["metrics"]["duration"] > 0
     assert report["metrics"]["conversations"] == 1
-    # The customer pays for what ran, whether or not a brief check read the call.
-    assert episode["charge"]["charged"] is True and "why" not in episode["charge"]
-    assert episode["charge"]["seconds"] > 0
-    assert episode["charge"]["price_usd"] > 0
 
 
 def test_reading_an_answers_file_against_a_spoken_run_measures_no_call(spoken_run, tmp_path,
@@ -922,24 +885,13 @@ class _HearsItCalm(Judge):
         super().__init__(("The desk speaks calmly.", (), no_breach("Nothing hurried.")))
 
 
-def test_a_call_the_agent_failed_without_a_word_is_charged_its_seconds(tmp_path, monkeypatch):
-    """Evenwhen's service charges a call it conducted at its seconds, whatever ended it: the
-    report's charges and the run's price count each call the desk hung up on unanswered."""
+def test_a_call_the_agent_hung_up_on_unanswered_fails_as_the_agents_and_keeps_its_seconds(
+        tmp_path, monkeypatch):
     ran, _package = _judged_run(tmp_path, monkeypatch, "--audio-judge-model", "scripted-hearing",
                                 hearing=_HearsItCalm(), hang_up_on=(1, 1011))
     rows = list(read_jsonl(tmp_path / "run" / run_artifacts.EPISODES))
     assert rows and all((row["status"], row["stopped_by"]) == ("failed", "agent")
                         and not held(row) and call_seconds(row) > 0 for row in rows), ran["stderr"]
-    report = json.loads((tmp_path / "run" / run_artifacts.REPORT).read_text(encoding="utf-8"))
-    charged = {one["conversation_id"]: one["charge"] for one in report["conversations"]}
-    for row in rows:
-        assert charged[row["episode"]]["charged"]
-        assert charged[row["episode"]]["seconds"] == call_seconds(row)
-    seconds = sum(call_seconds(row) for row in rows)
-    assert report["charges"]["seconds"] == seconds
-    assert report["charges"]["price_usd"] == pytest.approx(
-        sum(one["price_usd"] for one in charged.values()))
-    assert report["charges"]["price_usd"] >= price_usd(DEFAULT_RATES, seconds=seconds) > 0
 
 
 def test_a_judged_run_of_a_requirement_given_the_recording_needs_a_judge_that_hears(
@@ -985,11 +937,6 @@ def test_the_judge_that_hears_is_sent_the_recording_and_its_quote_of_a_span_stan
     written = (run / "report.md").read_text(encoding="utf-8")
     assert "Quality metrics\n" in written
     assert "from 0:0" in written
-    # A rule the audio judge read counts as one rule judged, and the call is charged by the second.
-    charged = report["conversations"][0]["charge"]
-    assert charged["rules_judged"] == sum(1 for one in report["conversations"][0]["requirements"]
-                                          if one.get("asked"))
-    assert charged["rules_judged"] > 0 and charged["seconds"] > 0
     rechecked = _ran(["recheck", str(run), "--package", str(package_dir)])
     assert rechecked["code"] == 0, rechecked["stdout"] + rechecked["stderr"]
     again = _ran(["judge", "--package", str(package_dir), "--run", str(run), "--judge-model",

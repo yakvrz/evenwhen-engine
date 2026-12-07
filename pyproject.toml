@@ -73,11 +73,9 @@ Issues = "https://github.com/yakvrz/evenwhen-engine/issues"
 where = ["src"]
 
 # The skills a coding agent reads, which `evenwhen skills` writes out; the templates of the files
-# `evenwhen init` writes; the survey the pre-spend estimate prices with; and the side each file
-# shipped is on, which a build of the developer's install reads.
+# `evenwhen init` writes; and the survey the pre-spend estimate prices with.
 [tool.setuptools.package-data]
-evenwhen = ["skills/*/SKILL.md", "package/templates/**/*", "core/token_prior_survey.json",
-            "sides.json"]
+evenwhen = ["skills/*/SKILL.md", "package/templates/**/*", "core/token_prior_survey.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -89,14 +87,13 @@ pythonpath = ["src"]
 # tests is shared out rather than run by one worker after the rest have
 # finished; the few module-scoped fixtures are then built once per worker that
 # takes a test of their file.
-# `-m 'not gate and not speaker_model and not language_model and not speech_recogniser and not wheel'` makes plain `pytest`
+# `-m 'not gate and not speaker_model and not language_model and not speech_recogniser'` makes plain `pytest`
 # the behaviour tier; the command line's own -m wins, so nothing here hides the
 # other tiers from someone asking for them.
-addopts = "-n auto --dist worksteal -m 'not gate and not speaker_model and not language_model and not speech_recogniser and not wheel'"
+addopts = "-n auto --dist worksteal -m 'not gate and not speaker_model and not language_model and not speech_recogniser'"
 markers = [
   "gate: a repo-wide invariant scan — landing boundary, not the inner loop",
   "speaker_model: runs the real speaker encoder, which needs the voice extra, its weights and the recorded calls SPEAKER_MODEL_CALLS names",
-  "wheel: builds the authoring wheel and installs it alone into a clean virtual environment, with uv and nothing downloaded",
   "language_model: runs the real language identification model, which needs the voice extra, its weights and the recorded calls LANGUAGE_MODEL_CALLS names",
   "speech_recogniser: runs the real speech recogniser, which needs the voice extra, its weights and the recorded calls SPEECH_RECOGNISER_CALLS names",
 ]
@@ -133,7 +130,6 @@ paths = ["src"]
 # Names vulture reports as unused that are reached another way.
 ignore_names = [
   "__getattr__",  # a module's attribute hook (authoring/__init__.py)
-  "most_input_tokens",  # Evenwhen's service holds the most a model call can cost with it
   "__signature__",  # read by inspect.signature
   "__qualname__",
   "http_error_30*",  # urllib's redirect handler methods (authoring/reply.py)
@@ -150,12 +146,7 @@ ignore_names = [
   "audio_judge_*",
   "counterpart_route_dialect",  # read by its role as the judging models' settings are
   "package_version_files",  # called by a library caller that takes a package in (package/loader.py)
-  "cost_without_money",  # called by Evenwhen's service (runs/withheld.py)
   "finished_by",  # read by a library caller that finishes a stopped run (core/unfinished.py)
-  "ServiceClient",  # the engine's side of Evenwhen's service, and the service it reaches,
-  "Service",  # each called by what carries the text between them (evaluation/service.py)
-  "CarriedLine",  # the agent's line carried beside the call's texts, each end held by what
-  "LineCarrier",  # carries them (episodes/carried_line.py)
 ]
 
 [tool.setuptools_scm]
