@@ -950,7 +950,7 @@ _NOT_SAID = re.compile(r"``[^`]*``|`[^`]*`|\"[^\"]*\"|\{[^}]*\}")
 _SPELLED_IN_CAPITALS = frozenset({
     "AI", "API", "ASCII", "ASR", "AST", "CDF", "CI", "CLI", "CPU", "CSS", "CWD", "DNS", "EOF", "EST",
     "FAQ", "FD", "HTML", "HTTP", "HTTPS", "IANA", "ID", "IO", "ISO", "JSON", "JSONL",
-    "LLM", "OS", "OTLP", "PCM", "POSIX", "README", "SDK", "SIP", "SNR", "SQL", "SSE", "TCP", "TLS",
+    "LLM", "MIT", "OS", "OTLP", "PCM", "POSIX", "README", "SDK", "SIP", "SNR", "SQL", "SSE", "TCP", "TLS",
     "TOML",
     "ULID", "SKU", "URL", "USD", "UTC", "UTF", "WAV", "YAML",
     "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "INVITE",
