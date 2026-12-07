@@ -1,6 +1,6 @@
 # The documentation site. Built with the same strict build CI gates on, and
-# deployed to GitHub Pages from `main`. Pages must be set to deploy from
-# GitHub Actions in the repository settings before the first run succeeds.
+# deployed to GitHub Pages from `main` while the repository is public. Pages
+# must be set to deploy from GitHub Actions in the repository settings.
 name: Docs
 
 on:
@@ -41,6 +41,7 @@ jobs:
 
   deploy:
     needs: build
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages

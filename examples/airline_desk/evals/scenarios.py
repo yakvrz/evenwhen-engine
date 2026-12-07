@@ -1,7 +1,6 @@
 """The situations the airline desk's conversations are played in."""
 from datetime import timedelta
 
-from evenwhen.authoring import brief, scenario
 from environment import (
     a_cancelled_flight,
     a_delayed_flight,
@@ -15,6 +14,7 @@ from environment import (
     today,
     two_upcoming_trips,
 )
+from evenwhen.authoring import brief, scenario
 
 OPENING = ("You are chatting with your airline's customer-service desk about your own bookings "
            "and travel, signed in to your account on the airline's website. Unless the rest of "

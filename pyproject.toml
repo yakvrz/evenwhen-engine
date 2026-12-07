@@ -123,6 +123,7 @@ select = ["E4", "E7", "E9", "E501", "F", "W", "B", "UP", "I"]
 # Requirement code loops over the points a rule applies at and calls judge() at
 # each, without naming the point (`for call in cancellations(): judge()`).
 "tests/evaluation/test_order_desk_outcomes.py" = ["B007"]
+"examples/*/evals/requirements.py" = ["B007"]
 # Copied verbatim into every exported record (cli/export.py): a rewrite would change
 # what a record contains.
 "src/evenwhen/{cli/record_check,core/quotes,core/endings,core/transcript}.py" = ["UP", "I"]

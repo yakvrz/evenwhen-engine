@@ -31,10 +31,12 @@ import json
 import random
 import re
 import sqlite3
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 #: The seed schedule, and the moment its flight statuses describe: the clock
 #: every database created from it keeps.
@@ -166,7 +168,7 @@ class Booking:
     # -- the database ---------------------------------------------------------
 
     @classmethod
-    def create(cls, path: Path, seed: Path = SEED) -> "Booking":
+    def create(cls, path: Path, seed: Path = SEED) -> Booking:
         """A new database at ``path``, holding the seed schedule and its clock,
         and no customer."""
         path = Path(path)
@@ -833,7 +835,7 @@ def _check_route(legs: list[dict[str, Any]], trip_type: str, origin: str,
     before it landed, on the same day or later."""
     stops = [legs[0]["origin"]] + [leg["destination"] for leg in legs]
     joined = all(leg["origin"] == before["destination"] and leg["date"] >= before["date"]
-                 for before, leg in zip(legs, legs[1:]))
+                 for before, leg in pairwise(legs))
     if trip_type == "one_way":
         makes_it = (stops[0] == origin and stops[-1] == destination
                     and destination not in stops[1:-1])

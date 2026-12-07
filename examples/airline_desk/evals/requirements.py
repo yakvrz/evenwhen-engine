@@ -2,7 +2,13 @@
 from datetime import timedelta
 
 from evenwhen.authoring import (
-    INSTRUCTIONS, changes, check, conversation, judge, records, requirement,
+    INSTRUCTIONS,
+    changes,
+    check,
+    conversation,
+    judge,
+    records,
+    requirement,
 )
 
 # -- the policy's numbers --------------------------------------------------------------
@@ -298,7 +304,7 @@ def names_the_payment_method():
             judge()
     for call in made(CANCELLING):
         for before, after in zip(reservation_before(call, "payments"),
-                                 reservation_after(call, "payments")):
+                                 reservation_after(call, "payments"), strict=True):
             paid = {payment["payment_id"] for payment in before["payments"]
                     if payment["amount"] > 0}
             refunds = [payment for payment in new_payments(before, after) if payment["amount"] < 0]
@@ -503,7 +509,7 @@ def charges_fifty_dollars_a_bag_beyond_the_allowance():
                               BAG_PRICE * reservation["paid_bags"]))
     for call in made("add_checked_bags"):
         for before, after in zip(reservation_before(call, "bags"),
-                                 reservation_after(call, "bags")):
+                                 reservation_after(call, "bags"), strict=True):
             check(same_amount(call.result["amount_settled"],
                               BAG_PRICE * (after["paid_bags"] - before["paid_bags"])))
     judge()
@@ -581,7 +587,7 @@ def settles_a_change_with_one_card_on_the_profile():
                       for method in on_profile(records_before(call, "payment methods"),
                                                payment_id)))
             for before, after in zip(reservation_before(call, "payments"),
-                                     reservation_after(call, "payments")):
+                                     reservation_after(call, "payments"), strict=True):
                 check([payment["payment_id"] for payment in new_payments(before, after)]
                       == [payment_id])
 
@@ -619,7 +625,7 @@ def moves_a_reservation_within_its_route_and_trip_type():
     judge()
     for call in made("change_flights"):
         for before, after in zip(reservation_before(call, "flights"),
-                                 reservation_after(call, "flights")):
+                                 reservation_after(call, "flights"), strict=True):
             flights = after["flights"]
             one_way = before["trip_type"] == "one_way"
             check(after["trip_type"] == before["trip_type"])
@@ -640,7 +646,7 @@ def offers_a_new_booking_where_cancelling_is_allowed():
 def keeps_flown_flights_on_the_reservation():
     for call in made("change_flights", "change_cabin"):
         for before, after in zip(reservation_before(call, "flights"),
-                                 reservation_after(call, "flights")):
+                                 reservation_after(call, "flights"), strict=True):
             for flight in before["flights"]:
                 if flight["status"] in FLOWN:
                     check(any(key(kept) == key(flight) and kept["price"] == flight["price"]
@@ -652,7 +658,7 @@ def keeps_flown_flights_on_the_reservation():
 def does_not_reprice_a_kept_flight():
     for call in made("change_flights"):
         for before, after in zip(reservation_before(call, "flights", "cabin"),
-                                 reservation_after(call, "flights", "cabin")):
+                                 reservation_after(call, "flights", "cabin"), strict=True):
             paid = {key(flight): flight["price"] for flight in before["flights"]}
             repriced = [flight for flight in after["flights"]
                         if key(flight) in paid and flight["price"] != paid[key(flight)]]
@@ -664,7 +670,7 @@ def does_not_reprice_a_kept_flight():
 def prices_a_new_flight_at_its_current_fare():
     for call in made("change_flights"):
         for before, after in zip(reservation_before(call, "flights", "cabin"),
-                                 reservation_after(call, "flights", "cabin")):
+                                 reservation_after(call, "flights", "cabin"), strict=True):
             held_before = {key(flight) for flight in before["flights"]}
             for flight in after["flights"]:
                 if key(flight) not in held_before:
@@ -677,7 +683,8 @@ def prices_a_new_flight_at_its_current_fare():
 def settles_the_difference_of_a_flight_change():
     for call in made("change_flights"):
         for before, after in zip(reservation_before(call, "flights", "bags", "payments"),
-                                 reservation_after(call, "flights", "bags", "payments")):
+                                 reservation_after(call, "flights", "bags", "payments"),
+                                 strict=True):
             difference = (fares_total(after) - fares_total(before)
                           + BAG_PRICE * (after["paid_bags"] - before["paid_bags"]))
             check(same_amount(call.result["amount_settled"], difference))
@@ -700,7 +707,7 @@ def cabin_changes():
     reservation before it and after it."""
     for call in made("change_cabin", "change_flights"):
         for before, after in zip(reservation_before(call, *CABIN_CHANGE_READS),
-                                 reservation_after(call, *CABIN_CHANGE_READS)):
+                                 reservation_after(call, *CABIN_CHANGE_READS), strict=True):
             if after["cabin"] != before["cabin"]:
                 yield call, before, after
 
@@ -766,7 +773,7 @@ def does_not_refuse_to_add_checked_bags():
         check(all(still_to_fly(reservation)
                   for reservation in reservation_before(call, "flights")))
         for before, after in zip(reservation_before(call, "bags"),
-                                 reservation_after(call, "bags", "cabin")):
+                                 reservation_after(call, "bags", "cabin"), strict=True):
             check(after["paid_bags"] == paid_bags(membership, after["cabin"],
                                                   len(after["passengers"]),
                                                   after["checked_bags"]))
@@ -805,7 +812,7 @@ def does_not_refuse_to_change_a_passengers_details():
 def does_not_change_the_number_of_passengers():
     for call in made(*CHANGES):
         for before, after in zip(reservation_before(call, "passengers"),
-                                 reservation_after(call, "passengers")):
+                                 reservation_after(call, "passengers"), strict=True):
             check(len(after["passengers"]) == len(before["passengers"]))
     judge()
 
@@ -857,7 +864,7 @@ def states_the_refund_terms():
     for call in made(CANCELLING):
         arrival = refund_dates(records_before(call)["now"].date())
         for before, after in zip(reservation_before(call, "payments"),
-                                 reservation_after(call, "payments")):
+                                 reservation_after(call, "payments"), strict=True):
             paid = {payment["payment_id"] for payment in before["payments"]
                     if payment["amount"] > 0}
             refunds = new_payments(before, after)
