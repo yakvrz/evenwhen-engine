@@ -379,6 +379,10 @@ class _Reached:
             monitoring.free_tool_id(self._tool)
         else:
             sys.settrace(self._before)
+        for file, path in self.sources.items():
+            for element, conditions in _filtered_comprehensions(path):
+                if any((file, line) in self.ran for line in conditions):
+                    self.ran |= {(file, line) for line in element}
 
     def _monitor(self, monitoring: Any) -> int | None:
         """Watch every line of the files' code, on a tool id no one holds."""
@@ -471,6 +475,27 @@ def lines_code_runs_on(source: Path) -> dict[int, str]:
 
     within(compile(source.read_text(encoding="utf-8"), str(source), "exec"), "", True)
     return lines
+
+
+def _filtered_comprehensions(source: Path) -> list[tuple[range, set[int]]]:
+    """Each comprehension of ``source`` with an ``if``: the lines of the value
+    it collects, and the lines of its conditions. Its value's lines count as
+    reached once a condition is, whether or not the condition held: Python
+    3.12 and later report the value's line as run when it tests the condition,
+    and Python 3.11 only when it holds, so the lines reached would otherwise
+    depend on the version."""
+    found: list[tuple[range, set[int]]] = []
+    for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
+        if not isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
+            continue
+        conditions = {line for generator in node.generators for condition in generator.ifs
+                      for line in range(condition.lineno, (condition.end_lineno or 0) + 1)}
+        if not conditions:
+            continue
+        values = (node.key, node.value) if isinstance(node, ast.DictComp) else (node.elt,)
+        found.append((range(min(one.lineno for one in values),
+                            max(one.end_lineno or one.lineno for one in values) + 1), conditions))
+    return found
 
 
 #: The names of the code of a comprehension, which runs where it stands.
