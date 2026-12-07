@@ -138,12 +138,29 @@ Playing and judging:  budget  run  judge  label  calibrate  approve  compare  co
 _EPILOG = "Environment: EVENWHEN_DEBUG=1 prints full tracebacks."
 
 
+class _HelpFormatter(argparse.RawDescriptionHelpFormatter):
+    """The description as written, and each command's help in a column set by the longest
+    command name with its indent, as Python 3.12 and later set it. Python 3.11 leaves the
+    commands' own indent out of that width, so the longest names wrap onto a line of their own."""
+
+    if sys.version_info < (3, 12):
+        def add_argument(self, action: argparse.Action) -> None:
+            if action.help is argparse.SUPPRESS:
+                return
+            invocation = self._format_action_invocation
+            lengths = [len(invocation(action)) + self._current_indent]
+            for subaction in self._iter_indented_subactions(action):
+                lengths.append(len(invocation(subaction)) + self._current_indent)
+            self._action_max_length = max(self._action_max_length, *lengths)
+            self._add_item(self._format_action, [action])
+
+
 def build_parser(commands: Collection[str] | None = None) -> argparse.ArgumentParser:
     """The command tree: every command, or those ``commands`` names alone. Each command's
     module is loaded as its options are added."""
     parser = _SuggestingParser(
         prog="evenwhen",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
+        formatter_class=_HelpFormatter,
         description=_DESCRIPTION,
         epilog=_EPILOG,
     )
