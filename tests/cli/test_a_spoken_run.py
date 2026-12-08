@@ -99,7 +99,7 @@ def _seats(live, transcription):
 
 def test_a_spoken_runs_counterpart_and_transcriber_have_their_defaults(tmp_path):
     package = voice_desk.package(tmp_path)
-    priced = _ran(_run(tmp_path, package, "--estimate"))
+    priced = _ran(_run(tmp_path, package, "--estimate", "--json"))
     assert priced["code"] in (0, None), priced["stderr"]
     estimate = json.loads(priced["stdout"].splitlines()[-1])["estimate"]
     sessions = estimate["playing"]["simulated_user"]
@@ -117,12 +117,12 @@ def test_a_spoken_runs_counterpart_and_transcriber_have_their_defaults(tmp_path)
 
 def test_a_spoken_runs_estimate_includes_the_brief_check_unless_it_is_turned_off(tmp_path):
     package = voice_desk.package(tmp_path)
-    priced = _ran(_run(tmp_path, package, "--estimate", judged=True))
+    priced = _ran(_run(tmp_path, package, "--estimate", "--json", judged=True))
     assert priced["code"] in (0, None), priced["stderr"]
     estimate = json.loads(priced["stdout"].splitlines()[-1])["estimate"]
     assert estimate["brief_checking"]["model"] == "google/gemini-3.8-flash"
     assert estimate["brief_checking"]["calls"] > 0
-    off = _ran(_run(tmp_path, package, "--estimate", {"brief_check": {"model": "none"}},
+    off = _ran(_run(tmp_path, package, "--estimate", "--json", {"brief_check": {"model": "none"}},
                     judged=True))
     assert off["code"] in (0, None), off["stderr"]
     assert "brief_checking" not in json.loads(off["stdout"].splitlines()[-1])["estimate"]
@@ -130,7 +130,7 @@ def test_a_spoken_runs_estimate_includes_the_brief_check_unless_it_is_turned_off
 
 def test_a_flag_a_live_session_takes_none_of_is_refused_on_a_spoken_run(tmp_path):
     refused = _ran(_run(tmp_path, voice_desk.package(tmp_path),
-                        {"simulated_user": {"temperature": 0.3}}, "--estimate"))
+                        {"simulated_user": {"temperature": 0.3}}, "--estimate", "--json"))
     assert refused["code"] == 1
     assert "a spoken run's simulated user is a live session with no model to set" in refused["stderr"]
     assert "remove [simulated_user].temperature from the profile" in refused["stderr"]
@@ -153,14 +153,14 @@ def test_a_seat_whose_rate_gives_no_figure_for_its_audio_is_refused_at_its_start
 
 def test_a_call_limit_that_is_not_one_is_refused(tmp_path):
     refused = _ran(_run(tmp_path, voice_desk.package(tmp_path), "--max-call-seconds", "0",
-                        "--estimate"))
+                        "--estimate", "--json"))
     assert refused["code"] == 1
     assert "--max-call-seconds must be finite and positive" in refused["stderr"]
 
 
 def test_the_call_limit_bounds_how_long_the_estimate_prices_an_episode(tmp_path):
-    priced = _ran(_run(tmp_path, voice_desk.package(tmp_path), "--max-call-seconds", "100",
-                       "--estimate"))
+    package = voice_desk.package(tmp_path)
+    priced = _ran(_run(tmp_path, package, "--max-call-seconds", "100", "--estimate", "--json"))
     assert priced["code"] in (0, None), priced["stderr"]
     estimate = json.loads(priced["stdout"].splitlines()[-1])["estimate"]
     episodes, a_second = estimate["conversations"], 0.05 / 60
@@ -169,22 +169,12 @@ def test_the_call_limit_bounds_how_long_the_estimate_prices_an_episode(tmp_path)
     again = 1 + estimate_call.PLAYED_AGAIN_PRIOR
     assert playing["usd_reserved"] == pytest.approx(session * episodes * again * a_second,
                                                     abs=1e-6)
-    assert playing["usd_at_the_token_cap"] == pytest.approx(session * episodes * 2 * a_second,
-                                                            abs=1e-6)
-    said = priced["stderr"].splitlines()
-    first = said.index(next(line for line in said if line.startswith("model cost: ")))
-    total = estimate["cost_usd"]
-    assert said[first] == (f"model cost: likely ${total['usd_projected']:.4f}, "
-                           f"${total['usd_reserved']:.4f} at the high end of the measured spread: "
-                           "Evenwhen's model calls on your provider keys. The agent's own model "
-                           "calls aren't included")
-    assert said[first + 1].startswith(
-        "  The likely figure takes each call to last 100 seconds, --max-call-seconds; the high "
-        "figure takes 100 seconds, allows for 25% of the conversations being played again")
-    assert said[first + 2].startswith(
-        f"model cost upper bound: ${total['usd_at_the_token_cap']:.4f}, which --max-cost must "
-        "cover. This isn't a forecast: it assumes every attempt's call lasting "
-        "--max-call-seconds")
+    printed = _ran(_run(tmp_path, package, "--max-call-seconds", "100", "--estimate"))["stdout"]
+    total = next(line.split() for line in printed.splitlines()
+                 if line.strip().startswith("total"))
+    assert total[1:] == [f"${estimate['cost_usd']['usd_projected']:.4f}",
+                         f"${estimate['cost_usd']['usd_reserved']:.4f}"]
+    assert "longer calls and conversations played again" in printed.splitlines()[-1]
 
 
 def test_the_estimate_reserves_each_session_with_its_wait_for_the_agents_channel(tmp_path):
@@ -193,7 +183,7 @@ def test_the_estimate_reserves_each_session_with_its_wait_for_the_agents_channel
     each call, and the likely figure the call alone, since a channel opens in
     a few seconds; the tracks hold the call alone."""
     priced = _ran(_run(tmp_path, voice_desk.package(tmp_path), "--max-call-seconds", "100",
-                       "--estimate"))
+                       "--estimate", "--json"))
     assert priced["code"] in (0, None), priced["stderr"]
     estimate = json.loads(priced["stdout"].splitlines()[-1])["estimate"]
     episodes, playing = estimate["conversations"], estimate["playing"]
@@ -202,8 +192,8 @@ def test_the_estimate_reserves_each_session_with_its_wait_for_the_agents_channel
     assert playing["usd_reserved"] == pytest.approx(
         (100 + CHANNEL_WAIT_SECONDS) * episodes * again * 0.05 / 60, abs=1e-6)
     assert estimate["transcribing"]["audio_seconds"] == pytest.approx(2 * 100 * episodes)
-    assert (f"the reserve and usd_at_the_token_cap add the {CHANNEL_WAIT_SECONDS:g} seconds a "
-            "session may wait for the agent's channel") in playing["basis"]
+    assert (f"adds the {CHANNEL_WAIT_SECONDS:g} seconds a session may wait for the agent's "
+            "channel") in playing["basis"]
 
 
 #: ``requirements.py`` whose one requirement reaches ``judge()`` only on a
@@ -270,7 +260,7 @@ def test_a_package_that_also_replies_in_writing_has_its_pages_counted_by_the_run
 
 
 #: The estimate of a run that pays for the judge, reached through OpenRouter.
-JUDGING = ({"judge": {"api_base_url": "https://openrouter.ai/api/v1"}}, "--estimate")
+JUDGING = ({"judge": {"api_base_url": "https://openrouter.ai/api/v1"}}, "--estimate", "--json")
 
 
 def _estimate(tmp_path, package, *extra):
@@ -296,29 +286,25 @@ def test_a_spoken_run_given_a_turn_limit_says_so_once_and_is_priced_by_its_call(
     assert given == plain
 
 
-def test_a_spoken_runs_likely_bill_follows_a_typical_call_and_its_ceiling_the_cap(tmp_path):
+def test_a_spoken_runs_likely_bill_follows_a_typical_call(tmp_path):
     """The likely figure and the reserve take each call to last their starting
-    figures, whatever ``--max-call-seconds`` allows above them, and say so; the
-    ceiling takes every call to last as long as it may."""
+    figures, whatever ``--max-call-seconds`` allows above them, and say so."""
     package = voice_desk.package(tmp_path)
     plain, _ = _estimate(tmp_path, package)
     raised, _ = _estimate(tmp_path, package, "--max-call-seconds", "1200")
-    total = plain["cost_usd"]
-    assert total["usd_projected"] < total["usd_at_the_token_cap"] / 4
     typical = estimate_call.SECONDS_A_CALL_PRIOR
     assert (raised["playing"]["simulated_user"]["usd"]
             == plain["playing"]["simulated_user"]["usd"])
     assert raised["transcribing"]["usd"] == plain["transcribing"]["usd"]
     for stage in ("playing", "transcribing"):
         assert raised[stage]["usd_reserved"] == plain[stage]["usd_reserved"]
-        assert raised[stage]["usd_at_the_token_cap"] > 1.9 * plain[stage]["usd_at_the_token_cap"]
         assert (f"a call assumed to last {typical:g} seconds, a starting figure"
                 in plain[stage]["basis"])
         assert (f"{estimate_call.SECONDS_A_CALL_RESERVED_PRIOR:g} seconds, a starting figure, the "
                 "length 9 in 10 calls") in plain[stage]["basis"]
     assert plain["playing"]["simulated_user"]["audio_seconds"] == pytest.approx(
         typical * plain["conversations"])
-    assert raised["cost_usd"]["usd_projected"] == total["usd_projected"]
+    assert raised["cost_usd"]["usd_projected"] == plain["cost_usd"]["usd_projected"]
 
 
 def test_a_text_runs_estimate_is_the_same_whichever_routes_the_package_declares(tmp_path):
@@ -387,7 +373,7 @@ def _profile(where: Path, **sections) -> tuple[str, str]:
 
 def _judged_estimate(spoken_run: dict, **sections) -> dict:
     priced = _ran(["judge", "--package", str(spoken_run["package"]), "--run",
-                   str(spoken_run["run"]), "--estimate",
+                   str(spoken_run["run"]), "--estimate", "--json",
                    *(_profile(spoken_run["run"].parent, **sections) if sections else ())])
     assert priced["code"] in (0, None), priced["stderr"]
     return json.loads(priced["stdout"].splitlines()[-1])["estimate"]
@@ -419,7 +405,7 @@ def test_judging_a_spoken_run_again_prices_no_brief_check_prompt_already_answere
     with judging_models(lambda args, model, role: judge):
         judged = _ran(argv)
         assert judged["code"] in (0, None), judged["stderr"]
-        priced = _ran([*argv, "--estimate"])
+        priced = _ran([*argv, "--estimate", "--json"])
     assert priced["code"] in (0, None), priced["stderr"]
     estimate = json.loads(priced["stdout"].splitlines()[-1])["estimate"]
     assert estimate["brief_checking"]["calls"] == 0
@@ -739,18 +725,17 @@ def agents_first_words():
 
 def test_the_estimate_prices_the_sessions_and_the_transcriber(
         tmp_path, monkeypatch):
-    ran, _package = _judged_run(tmp_path, monkeypatch, "--estimate")
+    ran, _package = _judged_run(tmp_path, monkeypatch, "--estimate", "--json")
     assert ran["code"] == 0, ran["stderr"]
     estimate = json.loads(ran["stdout"].splitlines()[-1])["estimate"]
     # A call taken to last the prior, shorter than the 600 seconds a call
     # may last.
     typical = estimate_call.SECONDS_A_CALL_PRIOR
     held = estimate_call.SECONDS_A_CALL_RESERVED_PRIOR
-    # The projection prices each episode once, the reserve each episode and the
-    # share assumed to be played again, and the figure at the cap every attempt
-    # as long as a call may last, each of those two with the session's wait for
-    # the agent's channel besides.
-    episodes, attempts = estimate["conversations"], 2
+    # The projection prices each episode once, and the reserve each episode and the
+    # share assumed to be played again, with the session's wait for the agent's channel
+    # besides.
+    episodes = estimate["conversations"]
     again = 1 + estimate_call.PLAYED_AGAIN_PRIOR
     playing = estimate["playing"]
     sessions, waited = playing["simulated_user"], CHANNEL_WAIT_SECONDS
@@ -758,17 +743,11 @@ def test_the_estimate_prices_the_sessions_and_the_transcriber(
     assert sessions["usd"] == pytest.approx(typical * episodes * 0.0002)
     assert playing["usd_reserved"] == pytest.approx(
         (held + waited) * episodes * again * 0.0002)
-    assert playing["usd_at_the_token_cap"] == pytest.approx(
-        (600 + waited) * episodes * attempts * 0.0002)
     assert "25% of the conversations played again, an assumption" in playing["basis"]
     transcribing = estimate["transcribing"]
     assert transcribing["audio_seconds"] == pytest.approx(2 * typical * episodes)
     assert transcribing["usd_reserved"] == pytest.approx(
         2 * held * episodes * again * 0.0001)
-    # At the cap, each track is heard whole and its speech that no word
-    # covers again, which is never more than the track.
-    assert transcribing["usd_at_the_token_cap"] == pytest.approx(
-        2 * 2 * 600 * episodes * attempts * 0.0001)
     assert "the two tracks of each conversation" in transcribing["basis"]
     assert estimate["cost_usd"]["usd_reserved"] >= (playing["usd_reserved"]
                                                     + transcribing["usd_reserved"])

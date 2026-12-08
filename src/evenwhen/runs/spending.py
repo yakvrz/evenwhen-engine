@@ -15,22 +15,17 @@ from evenwhen.core.refusal import Refusal
 from evenwhen.runs.artifacts import call_logs
 
 
-def upper_bound(estimate: Mapping[str, Any]) -> float:
-    """The most the estimated model calls can cost, every reply at its token limit."""
-    return float(estimate["estimate"]["cost_usd"]["usd_at_the_token_cap"])
-
-
 def refuse_over_the_limit(estimate: Mapping[str, Any], max_cost: float, command: str) -> None:
-    """Refuse a command whose estimate's upper bound is above ``max_cost``, before anything is
+    """Refuse a command whose estimate's high figure is above ``max_cost``, before anything is
     spent."""
-    most = upper_bound(estimate)
-    if most > max_cost:
+    high = float(estimate["estimate"]["cost_usd"]["usd_reserved"])
+    if high > max_cost:
         raise Refusal(
-            f"{command} could cost up to ${most:.4f}, above its limit of ${max_cost:.4f}, so "
-            "nothing was started",
-            f": raise --max-cost to {most:.2f} or more, or play fewer conversations",
-            cli_statement=f"{command} could cost up to ${most:.4f}, above --max-cost "
-            f"{max_cost:g}, so nothing was started")
+            f"{command} could cost ${high:.4f}, above its limit of ${max_cost:.4f}, so nothing "
+            "was started",
+            f": raise --max-cost to {high:.2f} or more, or play fewer conversations",
+            cli_statement=f"{command} could cost ${high:.4f} by its estimate's high figure, "
+            f"above --max-cost {max_cost:g}, so nothing was started")
 
 
 def _billed(row: Mapping[str, Any]) -> float:

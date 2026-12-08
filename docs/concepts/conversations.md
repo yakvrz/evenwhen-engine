@@ -7,7 +7,7 @@ each conversation with the token in `HOOKS_TOKEN`:
 ```bash
 export HOOKS_TOKEN=<the token>
 evenwhen run --package order_desk --agent-version order-desk-v1 \
-  --out-dir .evenwhen/runs/order_desk/first --max-cost 5
+  --out-dir .evenwhen/runs/order_desk/first --max-cost 1
 ```
 
 The run plays one conversation of each scenario, or `--per-scenario N`. For each conversation,

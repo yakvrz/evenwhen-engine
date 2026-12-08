@@ -18,7 +18,7 @@ from evenwhen.core.model_provider import (
     provider_for,
     reasoning_effort_refusal,
 )
-from evenwhen.core.model_rates import highest_rate, logged_tokens, rate_for_model, table_usd
+from evenwhen.core.model_rates import logged_tokens, rate_for_model, table_usd
 from evenwhen.core.provider_errors import TruncatedReplyError
 from evenwhen.core.provider_transport import _ChatTransport
 from evenwhen.core.reasoning_effort import REASONING_ALLOWANCE_TOKENS
@@ -144,7 +144,6 @@ def test_the_response_is_read_into_the_envelope_and_billed_at_the_table():
 
 def test_sonnet_is_priced_at_anthropics_list_price():
     assert rate_for_model(SONNET) == ("builtin", (2.00, 0.20, 10.00, 2.50))
-    assert highest_rate(SONNET, (2.00, 0.20, 10.00, 2.50)) == (2.00, 2.00, 10.00, 2.50)
 
 
 def test_a_call_cut_short_before_any_text_is_truncated_and_carries_its_usage():

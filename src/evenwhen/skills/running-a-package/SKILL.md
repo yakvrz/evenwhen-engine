@@ -82,14 +82,15 @@ evenwhen run --package <package> --agent-version <version> --out-dir <run> --est
 ```
 
 The estimate needs no key and spends nothing. It gives what Evenwhen's model calls for the run are
-likely to cost and an upper bound that assumes every reply at its token limit. Your agent's own
-model calls aren't in it. Run with a spending limit, in US dollars, at or above the upper bound:
+likely to cost and a high figure that allows for the spread of billed costs measured on recorded
+runs. Your agent's own model calls aren't in it. `--json` prints the whole estimate with what each
+figure rests on. Run with a spending limit, in US dollars, at or above the high figure:
 
 ```bash
 evenwhen run --package <package> --agent-version <version> --out-dir <run> --max-cost <usd>
 ```
 
-The run refuses to start if the upper bound is above `--max-cost`, and stops once what it has spent
+The run refuses to start if the high figure is above `--max-cost`, and stops once what it has spent
 reaches it, keeping what it paid for. A first run of one scenario, `--scenarios <name>`, shows the
 accounts, the snapshots and the agent's calls reaching the run, for a few cents. An `--out-dir` is
 for one run, so run the rest into a new directory. `--simulated-user-model` and `--judge-model` name

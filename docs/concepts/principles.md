@@ -21,7 +21,7 @@ Other principles balance this one:
 - **Separation:** a scenario sets up its account through your system's own write path.
   Your backend owns the records.
 - **Bounded execution:** a conversation obeys its turn limit, and a run obeys its
-  deadline. A run doesn't start if its estimate's upper bound is above `--max-cost`, and
+  deadline. A run doesn't start if its estimate's high figure is above `--max-cost`, and
   stops once what it spent reaches it.
 - **Evidence of coverage:** if neither code nor a model found that a rule was tested on a
   conversation, the rule didn't apply there, and no rate counts that as no flag.

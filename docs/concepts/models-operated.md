@@ -254,7 +254,8 @@ session for each conversation, opened at `{base}/live/sessions`.
 Both are billed by the second of audio ([What a call costs](#what-a-call-costs)). Before a run
 plays, the estimate takes each call to last as long as the package's recorded calls did on
 average, or 103 seconds before any is recorded, and never longer than `--max-call-seconds`. The
-upper bound prices every attempt at `--max-call-seconds`.
+high figure takes each call to last as long as 9 in 10 of the recorded calls did, or 151 seconds
+before any is recorded.
 
 ## The speaker encoder
 
@@ -321,18 +322,6 @@ published prices, USD per 1M tokens, below the long-context tier:
 | `openai/gpt-6-luna` | 0.10 | 0.01 | 0.50 |
 | `openai/gpt-6.1-terra` | 1.00 | 0.05 | 5.00 |
 | `xiaomi/mimo-v2.6-flash` | 0.14 | 0.0028 | 0.28 |
-
-The estimate's upper bound uses the highest rate any route and context tier of the model lists, so
-it holds through a failover and a long prompt:
-
-| Model | Input | Cache hit | Output |
-|---|---|---|---|
-| `anthropic/claude-opus-5.5` | 4.00 | 4.00 | 20.00 |
-| `deepseek/deepseek-v4.1-flash` | 0.375 | 0.375 | 1.50 |
-| `google/gemini-3.8-flash` | 1.35 | 1.35 | 6.75 |
-| `openai/gpt-6-luna` | 0.40 | 0.40 | 1.50 |
-| `openai/gpt-6.1-terra` | 2.00 | 2.00 | 10.00 |
-| `xiaomi/mimo-v2.6-flash` | 0.175 | 0.175 | 0.35 |
 
 A spoken run's simulated user and transcriber are priced by audio. The transcriber must return each
 word with its times: `whisper-1` through OpenAI's API, or `microsoft/mai-transcribe-2` through

@@ -24,7 +24,7 @@ package's recorded runs measured, weighed against a prior
 Before a pass asks any page, each model it is set with answers the trial's two
 pages (`evaluation/trial.py`), so where the pass asks any model anything, each
 model's calls are priced with the trial's two pages, each as it is written, and
-its reserve and its figure at the token cap with the most the trial can ask
+its reserve with the most the trial can ask
 (:func:`~evenwhen.estimates.pages.with_the_trial`). The trial's calls are
 marked in the call log, and no figure measured from recorded runs counts them.
 

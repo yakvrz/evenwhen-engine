@@ -11,7 +11,6 @@ from evenwhen.core.contracts import (
     COUNTERPART_STAGE,
     JUDGE_STAGE,
 )
-from evenwhen.episodes import MAX_ATTEMPTS
 from evenwhen.estimates import recorded_runs, token_priors
 from evenwhen.estimates.call import (
     call_length,
@@ -67,26 +66,24 @@ def run_estimate(package: Package, *, scenarios: Sequence[str], counterpart: Pri
     length = call_length(runs, max_call_seconds) if spoken else None
     replies = None if length is not None else likely_replies(runs, max_turns)
     if length is not None:
-        playing, transcribing = _spoken_playing(episodes, counterpart.model, transcriber, length,
-                                                max_call_seconds)
+        playing, transcribing = _spoken_playing(episodes, counterpart.model, transcriber, length)
     else:
         playing = estimate_episodes_usd(
             episodes, counterpart=counterpart, max_turns=max_turns, token_priors=priors,
-            attempts=MAX_ATTEMPTS, replies=replies)
+            replies=replies)
     transcribing_block = {"transcribing": transcribing} if transcribing is not None else {}
     pages = pages_of_a_run(package, scenarios=scenarios, synthetic=synthetic,
                            max_turns=None if spoken else max_turns, runs_root=runs_root,
                            judge=(judge.model or "", judge.reasoning_effort),
                            replies=None if replies is None else replies[0])
     if judge.model is None:
-        priced = cost_usd(float(playing.pop("usd")), float(playing["usd_at_the_token_cap"]),
-                          float(playing["usd_reserved"]), transcribing)
+        priced = cost_usd(float(playing["usd"]), float(playing["usd_reserved"]),
+                          transcribing)
         return {"estimate": {"conversations": episodes, "playing": playing,
                              **transcribing_block, "cost_usd": priced}}
     judging, brief_checking, re_reading = _judged(
         package, pages, episodes, runs=runs, priors=priors, runs_root=runs_root, judges=judges)
-    priced = cost_usd(float(playing.pop("usd")), float(playing["usd_at_the_token_cap"]),
-                      float(playing["usd_reserved"]),
+    priced = cost_usd(float(playing["usd"]), float(playing["usd_reserved"]),
                       judging, brief_checking, transcribing, re_reading)
     return {"estimate": {"conversations": episodes, "playing": playing,
                          **transcribing_block, "judging": judging,
@@ -115,13 +112,11 @@ def _token_priors(package: Package, runs_root: Path | None, counterpart_model: s
 
 
 def _spoken_playing(episodes: int, counterpart_model: str, transcriber: str,
-                    length: Any, max_call_seconds: float) -> tuple[dict[str, Any], dict[str, Any]]:
+                    length: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     """What a spoken run's counterpart sessions and its transcriber cost, each call taken to last
     ``length``."""
-    return (sessions_estimate(episodes, counterpart_model=counterpart_model,
-                              length=length, max_call_seconds=max_call_seconds),
-            transcribing_estimate(episodes, transcriber=transcriber,
-                                  length=length, max_call_seconds=max_call_seconds))
+    return (sessions_estimate(episodes, counterpart_model=counterpart_model, length=length),
+            transcribing_estimate(episodes, transcriber=transcriber, length=length))
 
 
 def _judged(package: Package, pages: Any, episodes: int, *, runs: Sequence[Path],
@@ -148,24 +143,17 @@ def _judged(package: Package, pages: Any, episodes: int, *, runs: Sequence[Path]
     return judging, brief_checking, re_reading
 
 
-def cost_usd(total: float, at_the_cap: float, reserved: float,
-             *judging: Mapping[str, Any] | None) -> dict[str, Any]:
-    """What the run is projected to cost, its high figure, what it comes to where every call
-    takes the dearest route and every reply runs to its token cap: ``total``, ``reserved`` and
-    ``at_the_cap`` and each stage of ``judging`` priced, the judge's, the brief check's and the
+def cost_usd(total: float, reserved: float, *judging: Mapping[str, Any] | None) -> dict[str, Any]:
+    """What the run is likely to cost and its high figure: ``total`` and ``reserved``, the
+    playing's, and each stage of ``judging`` priced, the judge's, the brief check's and the
     second pass's.
 
-    No USD figure is a ceiling. A call's cost is the tokens it carries, which a
-    prior estimates; the token cap bounds how long a reply runs, and nothing
-    bounds a prompt. The projection is the likely cost, priced at the route
-    each call is sent to; the high figure, ``usd_reserved``, is each
-    stage's projection raised by the spread of billed over projected that
-    recorded passes measured; the figure at the token cap is the worst the
-    routes and the replies can do, which ``--max-cost`` must cover."""
+    The likely figure is priced at the route each call is sent to; the high figure,
+    ``usd_reserved``, is each stage's likely figure raised by the spread of billed over
+    projected that recorded passes measured, which ``--max-cost`` must cover. Neither is a
+    ceiling: a call's cost is the tokens it carries, which a prior estimates."""
     for stage in judging:
         if stage is not None:
             total += stage["usd"]
             reserved += stage["usd_reserved"]
-            at_the_cap += stage["usd_at_the_token_cap"]
-    return {"usd_projected": round(total, 6), "usd_reserved": round(reserved, 6),
-            "usd_at_the_token_cap": round(at_the_cap, 6)}
+    return {"usd_projected": round(total, 6), "usd_reserved": round(reserved, 6)}

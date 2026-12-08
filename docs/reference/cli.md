@@ -232,15 +232,16 @@ the exit status.
 
 ### Estimates and the spending limit
 
-`--estimate` prints what the command's model calls are likely to cost and the most they can cost,
-then exits. It needs no key, calls no model and writes nothing. The figures, on stderr, are the
-likely cost (`usd_projected`), a high figure from the spread recorded passes measured
-(`usd_reserved`), and the upper bound with every reply at its token limit (`usd_at_the_token_cap`).
-The full estimate is JSON on stdout. The second pass is included. The agent's own model calls are
-yours and not included.
+`--estimate` prints what the command's model calls are likely to cost and a high figure, then
+exits. It needs no key, calls no model and writes nothing. It prints how many conversations it would
+play or judge, then each stage's likely cost and high figure and their totals. The high figure is
+the likely cost raised by the spread of billed over projected that recorded passes measured
+([Estimates and spending limits](../guides/operations.md)). The second pass is included. The
+agent's own model calls are yours and not included. `--json` prints the whole estimate as JSON
+instead, with what each figure rests on; it's refused without `--estimate`.
 
 `--max-cost <usd>` is required unless `--estimate` is given. The command refuses to start if the
-estimate's upper bound is above it, naming the figure it would need. Once started, it counts what
+estimate's high figure is above it, naming the figure it would need. Once started, it counts what
 its calls have cost from the run's call logs and stops when that reaches the limit, keeping what it
 paid for: it stops as it does at its [deadline](#the-deadline), and can be resumed or judged again
 the same way. `show <run> --cost` reports what a run's calls cost.
@@ -248,8 +249,8 @@ the same way. `show <run> --cost` reports what a run's calls cost.
 ### Playing without judging
 
 `--no-judge` plays and records the conversations and judges nothing. A `--judge-model` beside it is
-refused, and the estimate and `--max-cost` cover only the playing. `evenwhen judge` judges the run
-later.
+refused, and so is a profile that sets `[second_pass]`, unless its `model` is `"none"`. The
+estimate and `--max-cost` cover only the playing. `evenwhen judge` judges the run later.
 
 ### Exit status
 
@@ -362,8 +363,8 @@ don't fit `RECORDS` as it is now.
   and judges them there, leaving `--run` untouched. The conversations must be of the schema this
   version writes. Run the same command again to resume.
 - `--max-parallelism` sets how many calls go to the judging models at once (default 32).
-- `--estimate` and `--max-cost` work as on `run`, as do the [deadline](#the-deadline) and the
-  [second pass](#the-second-pass).
+- `--estimate`, `--json` and `--max-cost` work as on `run`, as do the [deadline](#the-deadline) and
+  the [second pass](#the-second-pass).
 
 ### calibrate
 

@@ -142,6 +142,6 @@ def run(args: argparse.Namespace) -> None:
     except NoAgentVersion as missing:
         raise SystemExit(missing.cli_text) from None
     if result.estimate is not None:
-        print_the_estimate(result.estimate)
+        print_the_estimate(result.estimate, verb="play", as_json=args.json)
     if result.failed:
         raise SystemExit(1)

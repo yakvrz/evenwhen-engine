@@ -33,7 +33,7 @@ from evenwhen.core.provider_errors import ProviderStatusError
 from evenwhen.core.refusal import Refusal, RefusedValue
 from evenwhen.core.route_dialects import dialect_at
 from evenwhen.estimates import pages as estimate_pages
-from evenwhen.estimates import render, token_priors
+from evenwhen.estimates import token_priors
 from evenwhen.evaluation.estimate_request import conversations_put, judged_rows_of
 from evenwhen.evaluation.page import QUOTED_AGAIN_OPENS
 from evenwhen.jobs import judging_pass, run_files
@@ -566,7 +566,7 @@ def test_a_profiles_env_file_is_loaded_in_place_of_dot_env(tmp_path, monkeypatch
     (tmp_path / "profile.toml").write_text('[provider]\nenv_file = "profile.env"\n')
     where = (["run", "--agent-version", "desk-v1", "--out-dir", str(desk.runs_of(tmp_path) / "next")]
              if command == "run" else ["judge", "--run", str(out)])
-    printed = desk.printed([*where, "--package", str(package_dir), "--estimate", "--profile",
+    printed = desk.printed([*where, "--package", str(package_dir), "--estimate", "--json", "--profile",
                             "profile.toml"])
     assert json.loads(printed.splitlines()[-1])["estimate"]["judging"]["model"] == \
         DEFAULT_JUDGE_MODEL
@@ -583,7 +583,7 @@ def test_judging_a_run_again_warns_where_its_snapshots_do_not_fit_records_as_it_
     said = io.StringIO()
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(said):
         code = lab_command.main(["judge", "--package", str(changed), "--run", str(first["out"]),
-                         "--estimate", *desk.MAX_COST, *desk.profiled(tmp_path)])
+                         "--estimate", "--json", *desk.MAX_COST, *desk.profiled(tmp_path)])
     assert code == 0, said.getvalue()
     snapshots = len(list(read_jsonl(first["out"] / "snapshots.jsonl")))
     assert (f"warning: {snapshots} of the run's {snapshots} snapshots don't fit RECORDS as "
@@ -1353,7 +1353,7 @@ def _estimated_judging(tmp_path, package, out_dir, effort="none"):
     """The judging ``run --estimate`` prices for four episodes of each
     scenario, judged by the scripted judge at ``effort``."""
     printed = desk.printed(["run", "--package", str(package), "--out-dir", str(out_dir),
-                        "--per-scenario", "4", "--estimate", "--judge-model", "scripted-judge",
+                        "--per-scenario", "4", "--estimate", "--json", "--judge-model", "scripted-judge",
                         *desk.profiled(tmp_path, judge={"reasoning_effort": effort})])
     return json.loads(printed)["estimate"]["judging"]
 
@@ -1394,9 +1394,6 @@ def test_the_estimate_counts_the_dry_runs_pages_until_the_judges_calls_measure_t
         f"4 conversations at {an_episode:.0f} prompts per conversation: {pages / 4:.0f} per "
         "conversation, measured over 4 judged conversations of this package's calls to "
         "scripted-judge")
-    page = render.render_estimate({"judging": recorded})
-    assert recorded["basis"] not in page and recorded["upper_bound_basis"] not in page
-    assert f"{recorded['dry_run_upper_bound']}  judging.dry_run_upper_bound" in page
 
 
 def test_the_judged_episodes_counted_are_those_of_the_package_its_runs_recorded(
@@ -1423,7 +1420,7 @@ def test_judging_a_run_again_pays_only_for_the_pages_its_judge_has_not_answered(
 
     def estimate(judge, effort):
         printed = desk.printed(["judge", "--package", str(first["package"]), "--run",
-                            str(first["out"]), "--estimate", "--judge-model", judge,
+                            str(first["out"]), "--estimate", "--json", "--judge-model", judge,
                             *desk.profiled(tmp_path, judge={"reasoning_effort": effort})])
         return json.loads(printed)["estimate"]["judging"]
 

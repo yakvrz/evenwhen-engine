@@ -240,6 +240,9 @@ def _with_its_profile(args: argparse.Namespace) -> None:
     args.deadline_seconds = profile.settings.get("deadline_seconds", DEFAULT_DEADLINE_SECONDS)
     if not math.isfinite(args.deadline_seconds) or args.deadline_seconds <= 0:
         raise RefusedValue("the profile's [limits].deadline_seconds must be finite and positive")
+    if args.json and not args.estimate:
+        raise RefusedValue("--json prints an estimate", cli_statement="--json prints an "
+                           "estimate: pass it with --estimate")
     if not args.estimate and args.max_cost is None:
         raise RefusedValue(f"{args.command} calls models that cost money, and names no limit",
                            cli_statement=f"{args.command} needs --max-cost USD, the most it may "

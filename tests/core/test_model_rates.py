@@ -5,9 +5,9 @@ import json
 import pytest
 
 from evenwhen.core import contracts, logged_calls, model_rates
-from evenwhen.core.model_rates import BUILTIN_MODEL_RATES, HIGHEST_ROUTE_RATES, price_call
+from evenwhen.core.model_rates import BUILTIN_MODEL_RATES, price_call
 from evenwhen.core.route_dialects import dialect_at
-from evenwhen.estimates import playing, render, token_priors
+from evenwhen.estimates import playing, token_priors
 from evenwhen.evaluation.estimate_interface import PricedModel
 
 DEEPSEEK = "deepseek/deepseek-v4.1-flash"
@@ -107,80 +107,24 @@ def test_the_episode_estimate_scales_linearly_with_episode_count():
         ten["counterpart"]["usd"] * 10, abs=10 * 5e-5)
 
 
-def test_the_episode_estimate_projects_each_episode_once_and_every_attempt_at_the_cap():
-    """An episode is played again only after an attempt fails on
-    Evenwhen's part, so the projection prices it once; the figure at the
-    token cap prices every attempt the run may start, at the dearest route,
-    each reply at its token cap."""
-    once = _estimate(10)
-    reserved = _estimate(10, attempts=2)
-
-    assert reserved["conversations"] == 10
-    assert reserved["attempts_per_episode"] == 2
-    assert reserved["attempted_episodes_upper_bound"] == 20
-    assert reserved["counterpart"]["calls"] == once["counterpart"]["calls"]
-    assert reserved["usd"] == once["usd"]
-    assert reserved["agent_informational"]["turns"] == once["agent_informational"]["turns"]
-    assert reserved["usd_at_the_token_cap"] == pytest.approx(
-        2 * once["usd_at_the_token_cap"], abs=2e-6)
-    tokens = once["counterpart"]["avg_tokens_per_call"]
-    at_the_dearest = once["counterpart"]["calls"] * price_call(
-        HIGHEST_ROUTE_RATES[DEEPSEEK], tokens["cache_miss"], tokens["cache_hit"], 700,
-        tokens["cache_write"])
-    assert once["usd_at_the_token_cap"] == pytest.approx(at_the_dearest, rel=1e-3)
-    assert once["usd_at_the_token_cap"] > once["usd"]
-    assert reserved["basis"].startswith("10 conversations, each priced once")
-    assert "usd_at_the_token_cap prices all 20 attempted conversations" in reserved["basis"]
-    rendered = render.render_estimate(reserved)
-    assert "20  attempted_conversations_upper_bound" in rendered
-    assert "basis:" not in rendered
+def test_the_episode_estimate_prices_each_conversation_once_and_raises_it_by_the_spread():
+    """A conversation is played again only after an attempt fails on Evenwhen's part, so the
+    projection prices it once; the high figure is that raised by the measured spread."""
+    estimate = _estimate(10)
+    assert estimate["basis"] == "10 conversations, each priced once"
+    assert estimate["usd_reserved"] >= estimate["usd"] > 0
+    assert estimate["spread_basis"].startswith("the projection times ")
 
 
-def test_a_counterpart_that_reasons_is_priced_at_the_cap_with_its_reasoning_allowance():
-    """A reply of a counterpart that reasons stops at its reply budget and
-    the effort's reasoning allowance, and the figure at the token cap prices
-    every reply there; the projection stays the measured replies', and its
-    basis says the survey's calls reasoned at none."""
-    from evenwhen.core.reasoning_effort import REASONING_ALLOWANCE_TOKENS
-
+def test_a_counterpart_that_reasons_is_priced_at_its_measured_replies():
+    """The projection of a counterpart that reasons stays the measured replies', and its basis
+    says the survey's calls reasoned at none."""
     plain = _estimate(10)
-    cap = 700 + REASONING_ALLOWANCE_TOKENS["low"]
     reasoned = _estimate(10, reasoning_effort="low")
-    tokens = reasoned["counterpart"]["avg_tokens_per_call"]
-    assert reasoned["usd_at_the_token_cap"] == pytest.approx(
-        reasoned["counterpart"]["calls"] * price_call(
-            HIGHEST_ROUTE_RATES[DEEPSEEK], tokens["cache_miss"], tokens["cache_hit"], cap,
-            tokens["cache_write"]), rel=1e-3)
-    assert reasoned["usd_at_the_token_cap"] - plain["usd_at_the_token_cap"] == pytest.approx(
-        reasoned["counterpart"]["calls"] * REASONING_ALLOWANCE_TOKENS["low"] / 1e6
-        * HIGHEST_ROUTE_RATES[DEEPSEEK][2], rel=1e-3)
     assert reasoned["usd"] == plain["usd"]
     assert "reasoning at low is priced only as far as measured calls' replies include it" in (
         reasoned["counterpart"]["token_prior_basis"])
     assert "reasoning" not in plain["counterpart"]["token_prior_basis"]
-
-
-def test_the_rendered_estimate_prints_each_count_as_the_estimate_holds_it():
-    """A projected count carries its fraction: the text table prints the
-    figure the estimate holds, never a whole number the estimate does not
-    contain."""
-    estimate = _estimate(4)
-    calls = estimate["counterpart"]["calls"]
-    assert calls != int(calls), "the sample needs a fractional projection to say anything"
-    rendered = render.render_estimate(estimate)
-    assert f"{calls:g}  simulated_user.calls" in rendered
-
-
-def test_the_rendered_estimate_says_what_each_figure_stands_on_is_the_json_on_stdout():
-    """The printed view gives the figures, never the prose they stand on: its
-    last line says where that is."""
-    estimate = _estimate(3)
-    rendered = render.render_estimate(estimate)
-    assert rendered.splitlines()[-1] == (
-        "  Each stage's basis and spread_basis, which explain each figure, are in the full "
-        "estimate: the JSON on stdout.")
-    assert estimate["basis"] not in rendered
-    assert "--json" not in rendered
 
 
 def test_a_turn_limit_caps_the_replies_a_conversation_and_never_scales_them_down():
@@ -204,33 +148,10 @@ def test_replies_measured_for_the_package_take_the_place_of_the_survey():
 
 
 def test_the_default_model_is_priced_builtin():
-    # Priced before any call, at the route a call is sent to, and at the
-    # dearest route for the figure at the token cap. Pinned here so a rate
-    # edit gets caught rather than silently drifting.
+    # Priced before any call, at the route a call is sent to. Pinned here so a rate edit gets
+    # caught rather than silently drifting.
     assert BUILTIN_MODEL_RATES[DEEPSEEK] == (0.03, 0.01, 0.50)
-    assert HIGHEST_ROUTE_RATES[DEEPSEEK] == (0.375, 0.375, 1.50)
     assert model_rates.rate_for_model(DEEPSEEK) == ("builtin", BUILTIN_MODEL_RATES[DEEPSEEK])
-
-
-def test_terras_dearest_route_prices_its_figure_at_the_token_cap():
-    """Terra is priced at its route's rate and capped at its dearest route's, with no cache
-    discount assumed there."""
-    terra = "openai/gpt-6.1-terra"
-    assert HIGHEST_ROUTE_RATES[terra] == (2.00, 2.00, 10.00, 2.50)
-    assert model_rates.highest_rate(terra, BUILTIN_MODEL_RATES[terra]) == HIGHEST_ROUTE_RATES[terra]
-
-
-def test_the_highest_rate_is_never_below_the_rate_a_model_is_priced_at():
-    """The dearest route's rate stands over the rate the projection uses,
-    component by component; a rate above it, as an operator may declare,
-    raises it, and a model no route table lists is its own highest."""
-    assert model_rates.highest_rate(DEEPSEEK, BUILTIN_MODEL_RATES[DEEPSEEK]) == (
-        0.375, 0.375, 1.50, 0.375)
-    assert model_rates.highest_rate(DEEPSEEK, (0.1, 0.5, 9.0)) == (0.375, 0.5, 9.0, 0.375)
-    assert model_rates.highest_rate("acme/judge", (0.5, 0.05, 1.5)) == (0.5, 0.05, 1.5)
-    for model, rate in BUILTIN_MODEL_RATES.items():
-        highest = model_rates.highest_rate(model, rate)
-        assert all(top >= one for top, one in zip(highest, rate, strict=False))
 
 
 def test_historical_averages_are_keyed_by_the_registered_stage_constants():
@@ -298,27 +219,3 @@ def test_a_logged_row_is_one_line_whatever_separators_its_text_holds(tmp_path):
     log.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows),
                    encoding="utf-8")
     assert list(logged_calls.logged_rows(log)) == rows
-
-
-def test_a_spoken_estimate_says_what_call_length_and_attempts_the_high_figure_assumes():
-    """On a spoken run the line after the money figures says how long each call is taken to
-    last in each figure and what share of conversations played again the high figure allows
-    for."""
-    estimate = {"cost_usd": {"usd_projected": 0.89, "usd_reserved": 1.75,
-                             "usd_at_the_token_cap": 50.0},
-                "playing": {"attempts_per_episode": 2, "seconds_a_call": 92.0,
-                            "seconds_a_call_reserved": 140.0, "played_again_share": 0.1,
-                            "calls_measured": 19, "max_call_seconds": 150.0},
-                "transcribing": {"usd": 0.07}}
-    lines = render.render_estimate(estimate).splitlines()
-    assert lines[0] == ("model cost: likely $0.8900, $1.7500 at the high end of the measured "
-                        "spread: Evenwhen's model calls on your provider keys. The agent's own "
-                        "model calls aren't included")
-    assert lines[1] == (
-        "  The likely figure takes each call to last 92 seconds, from this package's 19 recorded "
-        "calls; the high figure takes 140 seconds, allows for 10% of the conversations "
-        "being played again, as one that fails before the agent replies is, and for the "
-        "judging's measured spread.")
-    assert "seconds_a_call" not in render.render_estimate(estimate)
-    del estimate["transcribing"]
-    assert "The likely figure takes" not in render.render_estimate(estimate)

@@ -1071,7 +1071,7 @@ def test_parameters_that_are_no_json_object_are_refused_as_the_scenario_is_decla
 
 def test_a_spoken_run_of_a_registered_package_is_refused(swept):
     package = _package(swept, _registration(URL))
-    ran = _ran(_run(swept, package, "--spoken", "--estimate"))
+    ran = _ran(_run(swept, package, "--spoken", "--estimate", "--json"))
     assert ran["code"] == 1
     assert "--spoken plays spoken conversations" in ran["stderr"]
 

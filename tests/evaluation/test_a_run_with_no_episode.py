@@ -64,7 +64,7 @@ def test_a_run_whose_every_episode_failed_to_run_writes_its_report_naming_each(t
         for episode in sorted(failed, key=[row["episode"] for row in read_jsonl(
             out / "planned_episodes.jsonl")].index)]
     # A resume plays every one of them again, its failed attempts kept on what it obtains.
-    priced = resume(tmp_path, out, "--estimate")
+    priced = resume(tmp_path, out, "--estimate", "--json")
     assert desk.concluded(priced), priced["stderr"]
     assert json.loads(priced["stdout"])["estimate"]["conversations"] == 4
     resumed = resume(tmp_path, out, customer=Customer(CONVERSATIONS))

@@ -99,7 +99,7 @@ def test_one_resume_or_judge_at_a_time_goes_on_with_a_run(tmp_path):
     out = desk.runs_of(tmp_path) / "locked"
     stopped_by_its_deadline(tmp_path, out)
     with locked(out / run_artifacts.RUN_LOCK):
-        for extra in ((), ("--estimate",)):
+        for extra in ((), ("--estimate", "--json",)):
             refused = resume(tmp_path, out, *extra, customer=Customer(CONVERSATIONS[2:]))
             assert refused["code"] != 0
             assert f"is locked: another `run` or `judge` is working on it, holding " \

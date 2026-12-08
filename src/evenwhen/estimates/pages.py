@@ -76,12 +76,6 @@ _INSTRUCTIONS_TOKENS = 4500
 CHARACTERS_PER_TOKEN = 4.15
 
 
-#: The most calls the executor makes of one page it puts to a model: the
-#: page, and the page asked again where a reply's quote is not found, each
-#: asked once more where its reply cannot be read (`evaluation/outcome.py`).
-ASKS_A_PAGE = 2 * ASKS
-
-
 def _happening_tokens(one: Message | Response) -> float:
     if isinstance(one, Message):
         return _MESSAGE_TOKENS
@@ -91,9 +85,7 @@ def _happening_tokens(one: Message | Response) -> float:
 class Judging(NamedTuple):
     """The pages a judging model is asked, as the estimate counts them: how
     many calls, the page tokens of each, what the count stands on, and the
-    dry run's ceiling on it where it has one; the most calls the executor
-    can make of them, ``calls_at_most``, each page at every ask it can take
-    (:data:`ASKS_A_PAGE`), ``calls`` where it is not given; the calls the
+    dry run's ceiling on it where it has one; the calls the
     reserve is never below, ``reserved_calls``, the likely calls with the
     trial's at its most, ``calls`` where it is not given; its pages by the
     requirement each asks and by the prefix each begins with, each by how
@@ -110,7 +102,6 @@ class Judging(NamedTuple):
     basis: str
     upper_bound: float | None = None
     ceiling: str = ""
-    calls_at_most: float | None = None
     reserved_calls: float | None = None
     requirements: Mapping[str, float] = {}
     prefixes: Mapping[str, float] = {}
@@ -235,7 +226,6 @@ def pages_of_a_run(package: Package, *, scenarios: Sequence[str],
                   "replies and the agent's answers to them")
     return Judging(len(scenarios) * an_episode, page, f"{basis}{_ASSUMED_LENGTH}",
                    upper_bound=len(scenarios) * most, ceiling=ceiling,
-                   calls_at_most=len(scenarios) * len(package.requirements) * ASKS_A_PAGE,
                    requirements=requirements, prefixes=prefixes, longest=longest,
                    placed=_placed_of_a_run(package, recorded, synthetic, asking, prefix_of,
                                            many=len(scenarios) > 1))
@@ -529,8 +519,7 @@ def with_the_trial(judging: Judging, asks: bool) -> Judging:
     written; and at its most, each of its pages twice, since a page whose
     reply cannot be read, or was truncated before it wrote one, is asked once
     more, and the page asked again as often, since a reply whose quote is not
-    found is asked again on it, in ``calls_at_most``, which the figure at the
-    token cap prices, and in ``reserved_calls``, which the reserve does. A
+    found is asked again on it, in ``reserved_calls``, which the reserve prices. A
     pass that asks nothing asks no trial."""
     if not asks:
         return judging
@@ -539,22 +528,18 @@ def with_the_trial(judging: Judging, asks: bool) -> Judging:
     calls = judging.calls + len(likely)
     return judging._replace(
         calls=calls, page=(judging.calls * judging.page + sum(likely)) / calls,
-        calls_at_most=(judging.calls if judging.calls_at_most is None
-                       else judging.calls_at_most) + most,
         reserved_calls=(judging.calls if judging.reserved_calls is None
                         else judging.reserved_calls) + most,
         basis=f"{judging.basis}; and the smoke test's {len(likely)} prompts, sent to the model "
               "before the pass sends any other, each priced once as written. At most, each is "
               f"sent {ASKS} times and as many again on the retry prompt, {most} calls, which "
-              "usd_reserved and usd_at_the_token_cap price, since a prompt whose reply can't be "
-              "read is sent again, and one whose quote isn't found is sent again on the retry "
-              "prompt")
+              "the high figure prices, since a prompt whose reply can't be read is sent again, "
+              "and one whose quote isn't found is sent again on the retry prompt")
 
 
 def with_asked_again(judging: Judging, share: float, basis: str) -> Judging:
     """``judging`` with a call more for ``share`` of its pages, each asked
-    again, which ``basis`` states. The most calls it can make already count
-    every page asked again."""
+    again, which ``basis`` states."""
     return judging._replace(
         calls=judging.calls * (1 + share),
         reserved_calls=(None if judging.reserved_calls is None
@@ -646,7 +631,6 @@ def briefs_of_a_pass(package: Package, run_path: Path,
                    f"{len(pages)} of this run's {counted(episodes, 'judged conversation')} have a "
                    f"brief check prompt {brief_check} hasn't answered yet; each is priced as "
                    f"written, at {CHARACTERS_PER_TOKEN} characters per token",
-                   calls_at_most=len(pages) * ASKS_A_PAGE,
                    prefixes={brief_prefix(package.names): float(len(pages))} if pages else {},
                    longest=max(pages, default=0.0))
 
@@ -660,7 +644,6 @@ def briefs_of_a_run(episodes: int, judging: Judging, names: tuple[str, str]) -> 
     return Judging(float(episodes), judging.page,
                    f"{counted(episodes, 'conversation')} at one prompt per conversation, each "
                    "priced like the run's judge prompts, which hold the conversation and more",
-                   calls_at_most=episodes * ASKS_A_PAGE,
                    prefixes={brief_prefix(names): float(episodes)} if episodes else {})
 
 
@@ -702,7 +685,7 @@ def pages_of_a_pass(run_path: Path,
                    f"judge on this run's {counted(episodes, 'judged conversation')}, with each "
                    f"rule's code run with no model, are prompts {judge} hasn't answered yet; each "
                    f"is priced as written, at {CHARACTERS_PER_TOKEN} characters per token",
-                   calls_at_most=len(pages) * ASKS_A_PAGE, prefixes=prefixes,
+                   prefixes=prefixes,
                    longest=max(pages, default=0.0),
                    placed=placed_in_conversations(conversations.values()))
 

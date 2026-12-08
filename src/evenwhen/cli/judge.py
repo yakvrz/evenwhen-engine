@@ -74,6 +74,6 @@ def run(args: argparse.Namespace) -> None:
     except NothingToJudge as nothing:
         raise SystemExit(nothing.cli_text) from None
     if result.estimate is not None:
-        print_the_estimate(result.estimate)
+        print_the_estimate(result.estimate, verb="judge", as_json=args.json)
     if result.failed:
         raise SystemExit(1)

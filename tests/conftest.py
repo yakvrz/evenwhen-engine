@@ -195,11 +195,10 @@ def write_file(path: Any, value: Any = "{}") -> Any:
 
 
 #: Two models the rate tables price beside the default, for the tests that
-#: read the tables: each its rate at the route a call is sent to and at the
-#: dearest route, as a curated row holds them.
+#: read the tables, each at the rate of the route a call is sent to.
 TABLED_RATES = {
-    "acme/judge-small": ((0.20, 0.02, 1.20, 0.25), (0.80, 0.08, 3.60, 1.00)),
-    "acme/judge-large": ((2.00, 0.20, 12.00, 2.50), (8.00, 0.80, 36.00, 10.00)),
+    "acme/judge-small": (0.20, 0.02, 1.20, 0.25),
+    "acme/judge-large": (2.00, 0.20, 12.00, 2.50),
 }
 
 
@@ -208,9 +207,8 @@ def tabled(monkeypatch):
     """The rate tables, with :data:`TABLED_RATES` among their rows."""
     from evenwhen.core import model_rates
 
-    for model, (sent_to, dearest) in TABLED_RATES.items():
-        monkeypatch.setitem(model_rates.BUILTIN_MODEL_RATES, model, sent_to)
-        monkeypatch.setitem(model_rates.HIGHEST_ROUTE_RATES, model, dearest)
+    for model, rate in TABLED_RATES.items():
+        monkeypatch.setitem(model_rates.BUILTIN_MODEL_RATES, model, rate)
 
 
 #: The agent and the counterpart, as a turn names its sender.

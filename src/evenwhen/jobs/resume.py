@@ -311,5 +311,5 @@ def with_the_played(estimate: Mapping[str, Any],
                 "cost_usd": {
                     **left["cost_usd"],
                     **{figure: round(left["cost_usd"][figure] + held["cost_usd"][figure], 6)
-                       for figure in ("usd_projected", "usd_reserved", "usd_at_the_token_cap")}}}
+                       for figure in ("usd_projected", "usd_reserved")}}}
     return {"estimate": combined}

@@ -422,8 +422,8 @@ def test_a_build_with_nothing_new_goes_on(tmp_path):
         name for name, runs in STEPS["check"] if runs], built["steps"]
     assert built["code"] == 0, built["steps"][-1]
     assert "Evenwhen: the comparison ran." in built["said"]
-    assert "model cost: likely $" in built["summary"] and "price: " not in built["summary"]
-    assert "second pass: likely $" in built["summary"]
+    assert "  total  " in built["summary"] and "price: " not in built["summary"]
+    assert "  second pass  " in built["summary"]
     assert "## New flags from code checks: 0" in built["summary"]
     # It holds no flag, so no model re-read anything, and nothing was refused for that.
     assert "nothing to re-read" in built["steps"][-2]["stdout"]

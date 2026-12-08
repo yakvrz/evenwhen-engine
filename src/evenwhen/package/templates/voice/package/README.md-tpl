@@ -123,7 +123,7 @@ evenwhen run --package $name --agent-version order-desk-voice-v1 \
   --out-dir .evenwhen/runs/$name/first-call --estimate
 ```
 
-It says what Evenwhen's model calls for the call are likely to cost, and an upper bound that
+It says what Evenwhen's model calls for the call are likely to cost, and a high figure that
 `--max-cost` must cover. The voice line is the agent's side of the call, and the estimate never prices the
 agent's side. Its live session is opened
 with your `OPENAI_API_KEY` and billed to it, outside the estimate, at about $$0.05 a minute
@@ -180,13 +180,14 @@ stops at the first step that fails, and says which hook or endpoint failed and w
 same words a run would. Evenwhen calls no model and spends nothing. The voice line opens
 its own live session for the call, billed to your `OPENAI_API_KEY` for those few seconds.
 
-Then make the call, with `--max-cost` set to at least the estimate's upper bound, in US
-dollars. The run stops if what it has spent reaches that figure:
+Then make the call, with `--max-cost` set to at least the estimate's high figure, in US
+dollars; a dollar covers this call with room. The run stops if what it has spent reaches
+that figure:
 
 ```sh
 evenwhen run --package $name --agent-version order-desk-voice-v1 \
   --scenarios asks_to_cancel_an_order_still_processing \
-  --out-dir .evenwhen/runs/$name/first-call --max-cost <dollars>
+  --out-dir .evenwhen/runs/$name/first-call --max-cost 1
 ```
 
 Then see the call: what was said, by whom and when, where a rule was flagged, and the

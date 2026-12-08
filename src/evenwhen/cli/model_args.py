@@ -30,14 +30,18 @@ def _usd(value: str) -> float:
 
 
 def add_cost_args(parser: argparse.ArgumentParser, *, what: str) -> None:
-    """``--estimate`` and ``--max-cost``, for a command whose model calls are ``what``."""
+    """``--estimate``, ``--json`` and ``--max-cost``, for a command whose model calls are
+    ``what``."""
     parser.add_argument("--estimate", action="store_true",
-                        help=f"Say what {what} are likely to cost and the most they can cost, "
-                             "then exit without calling a model. Needs no key")
+                        help=f"Say what {what} are likely to cost and a high figure, then exit "
+                             "without calling a model. Needs no key")
+    parser.add_argument("--json", action="store_true",
+                        help="With --estimate, print the whole estimate as JSON, with what each "
+                             "figure rests on")
     parser.add_argument("--max-cost", type=_usd, default=None, metavar="USD",
                         help="The most this command may spend, in US dollars. Required unless "
                              "--estimate. The command refuses to start where the estimate's "
-                             "upper bound is above it, and stops once what it has spent reaches "
+                             "high figure is above it, and stops once what it has spent reaches "
                              "it, keeping what it paid for")
 
 

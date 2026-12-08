@@ -12,7 +12,7 @@ from evenwhen.core.contracts import COUNTERPART_STAGE
 from evenwhen.core.data import read_jsonl
 from evenwhen.core.report_format import counted
 from evenwhen.core.stats import nearest_rank
-from evenwhen.episodes import ATTEMPT_MARK, MAX_ATTEMPTS
+from evenwhen.episodes import ATTEMPT_MARK
 from evenwhen.episodes.voice_channel import CHANNEL_WAIT_SECONDS
 from evenwhen.estimates import spread
 from evenwhen.estimates.pages import (
@@ -163,8 +163,8 @@ def _a_reserved_call(seconds: float, max_call_seconds: float) -> str:
                "lasted or less, until this package has recorded calls"))
 
 
-def sessions_estimate(episodes: int, *, counterpart_model: str, length: CallLength,
-                      max_call_seconds: float) -> dict[str, Any]:
+def sessions_estimate(episodes: int, *, counterpart_model: str,
+                      length: CallLength) -> dict[str, Any]:
     """What the counterpart's live sessions cost on a spoken run of
     ``episodes`` episodes, at its model's rate a second, each session open
     for its episode: projected, a session for each episode whose call lasts ``length.likely``
@@ -172,59 +172,42 @@ def sessions_estimate(episodes: int, *, counterpart_model: str, length: CallLeng
     seconds the agent's channel takes to open; reserved, a session whose call lasts
     ``length.reserved`` for each episode and for the share ``length.again`` of them played
     again, each open before its call as long as it may wait for the agent's channel,
-    :data:`CHANNEL_WAIT_SECONDS`; and at the cap, a session for every attempt whose call lasts
-    as long as a call may, ``max_call_seconds``, which bounds a spoken episode, with that wait
-    before it."""
+    :data:`CHANNEL_WAIT_SECONDS`."""
     priced_from, a_second = _audio_rate(counterpart_model, "the simulated user")
-    attempted = episodes * MAX_ATTEMPTS
     session = length.likely
     usd = round(episodes * session * a_second, 6)
     reserved = episodes * (1 + length.again) * (length.reserved + CHANNEL_WAIT_SECONDS)
-    return {"conversations": episodes, "attempts_per_episode": MAX_ATTEMPTS,
-            "attempted_episodes_upper_bound": attempted,
+    return {"conversations": episodes,
             "seconds_a_call": round(length.likely, 1),
             "seconds_a_call_reserved": round(length.reserved, 1),
             "played_again_share": round(length.again, 4), "calls_measured": length.calls,
-            "max_call_seconds": max_call_seconds,
             "basis": (f"{counted(episodes, 'conversation')}, each a simulated user session for "
                       f"{length.likely_basis}. A conversation that fails on Evenwhen's "
                       "side, or on your systems before the agent replied, is played again from "
                       "the start, so the estimate prices each conversation once; the reserve "
-                      f"prices each call at {length.reserved_basis}, and {length.again_basis}; "
-                      "and usd_at_the_token_cap prices every attempt's call at the longest a "
-                      f"call may last, {max_call_seconds:g} seconds; the reserve and "
-                      f"usd_at_the_token_cap add the {CHANNEL_WAIT_SECONDS:g} seconds a session "
-                      "may wait for the agent's channel"),
+                      f"prices each call at {length.reserved_basis}, and {length.again_basis}, "
+                      f"and adds the {CHANNEL_WAIT_SECONDS:g} seconds a session may wait for the "
+                      "agent's channel"),
             COUNTERPART_STAGE: {"model": counterpart_model, "sessions": episodes,
                                 "audio_seconds": round(episodes * session, 3), "usd": usd,
                                 "priced_from": priced_from},
             "usd": usd,
-            "usd_at_the_token_cap": round(
-                attempted * (max_call_seconds + CHANNEL_WAIT_SECONDS) * a_second, 6),
             "usd_reserved": round(reserved * a_second, 6)}
 
 
-def transcribing_estimate(episodes: int, *, transcriber: str, length: CallLength,
-                          max_call_seconds: float) -> dict[str, Any]:
+def transcribing_estimate(episodes: int, *, transcriber: str,
+                          length: CallLength) -> dict[str, Any]:
     """What the transcriber costs on a spoken run of ``episodes`` episodes,
     at its model's rate a second: the two whole tracks of each episode,
     each as long as its call, ``length.likely`` (:func:`call_length`), projected;
     each as long as ``length.reserved``, for each episode and for the share ``length.again``
-    of them played again, reserved; and those of every
-    attempt as long as a call may last, ``max_call_seconds``, at the cap,
-    each heard twice, since the stretches of a track transcribed again
-    never add up to more than the track."""
+    of them played again, reserved."""
     priced_from, a_second = _audio_rate(transcriber, "the transcriber")
-    attempted = episodes * MAX_ATTEMPTS
     heard = 2 * length.likely * episodes
     reserved = 2 * length.reserved * episodes * (1 + length.again)
     return {"model": transcriber, "audio_seconds": round(heard, 3),
             "usd": round(heard * a_second, 6), "priced_from": priced_from,
             "usd_reserved": round(reserved * a_second, 6),
-            "usd_at_the_token_cap": round(2 * 2 * max_call_seconds * attempted * a_second, 6),
             "basis": (f"the two tracks of each conversation, for {length.likely_basis}, "
                       f"transcribed once it ends; the reserve takes each call at "
-                      f"{length.reserved_basis}, and {length.again_basis}; and "
-                      "usd_at_the_token_cap every attempt at the longest a call may last, "
-                      f"{max_call_seconds:g} seconds, with each track's speech that no word "
-                      "covers transcribed again")}
+                      f"{length.reserved_basis}, and {length.again_basis}")}

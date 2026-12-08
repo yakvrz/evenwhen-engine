@@ -66,7 +66,7 @@ def _judged(recorded: dict, *extra: str) -> tuple[Any, str, str]:
 
 def test_the_estimate_of_a_recording_carried_costs_its_judging_alone(recorded):
     """Its conversations were played by the run that recorded them, so only judging costs."""
-    code, printed, said = _judged(recorded, "--estimate")
+    code, printed, said = _judged(recorded, "--estimate", "--json")
     assert code in (0, None), said
     estimate = json.loads(printed.splitlines()[-1])["estimate"]
     assert "price" not in estimate and "playing" not in estimate
@@ -244,7 +244,7 @@ def test_a_carried_run_is_priced_from_what_the_recordings_calls_measured(recorde
         row["latency_ms"] = 3000
     (recorded["out"] / "call_logs" / "judge.jsonl").write_text(
         "".join(json.dumps(row) + "\n" for row in rows))
-    code, printed, said = _judged(recorded, "--estimate", "--max-parallelism", "2")
+    code, printed, said = _judged(recorded, "--estimate", "--json", "--max-parallelism", "2")
     assert code in (0, None), said
     estimate = json.loads(printed)["estimate"]
     assert "measured on this package at this model" in estimate["judging"]["token_prior_basis"]

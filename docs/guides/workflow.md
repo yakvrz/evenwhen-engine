@@ -59,8 +59,8 @@ evenwhen run --package order_desk --agent-version order-desk-v1 \
 
 `--setups` calls the set-up hook for every scenario, one account each, with no agent. `--connect`
 reaches the agent and the hooks once, as a run would, with no model. The estimate needs no key and
-spends nothing: it gives the likely cost of Evenwhen's model calls and the upper bound, which
-`--max-cost` must cover. The run refuses to start if the upper bound is above `--max-cost`, and
+spends nothing: it gives the likely cost of Evenwhen's model calls and a high figure, which
+`--max-cost` must cover. The run refuses to start if the high figure is above `--max-cost`, and
 stops once it has spent that much. It plays every scenario against the agent, judges every rule on
 each conversation, re-reads the judge's flags with a stronger model, and writes `report.md` ([A
 first run](../getting-started/first-run.md)).
@@ -130,9 +130,9 @@ set `FAIL_ON_REGRESSION` ([The CI check](ci-check.md)).
 
 ```bash
 evenwhen run --package order_desk --agent-version order-desk-v1 --per-scenario 6 \
-  --out-dir .evenwhen/runs/order_desk/v1 --max-cost 5
+  --out-dir .evenwhen/runs/order_desk/v1 --max-cost 1
 evenwhen run --package order_desk --agent-version order-desk-v2 --per-scenario 6 \
-  --out-dir .evenwhen/runs/order_desk/v2 --max-cost 5
+  --out-dir .evenwhen/runs/order_desk/v2 --max-cost 1
 evenwhen compare .evenwhen/runs/order_desk/v1 .evenwhen/runs/order_desk/v2
 evenwhen compare --paired .evenwhen/runs/order_desk/v1 .evenwhen/runs/order_desk/v2 \
   --out-dir comparison

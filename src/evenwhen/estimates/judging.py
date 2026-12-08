@@ -1,6 +1,6 @@
 """What a judging model's pages cost: each page priced against what the
-package's recorded runs measured, the cold cache, the reserve and the figure
-at the token cap; the brief check's pages alike."""
+package's recorded runs measured, the cold cache and the reserve; the brief check's pages
+alike."""
 from __future__ import annotations
 
 import math
@@ -14,7 +14,6 @@ from evenwhen.core.contracts import (
     NO_REASONING,
 )
 from evenwhen.core.judge_protocol import PROTOCOL_VERSION
-from evenwhen.core.reasoning_effort import REASONING_ALLOWANCE_TOKENS
 from evenwhen.estimates import spread
 from evenwhen.estimates import token_priors as priors
 from evenwhen.estimates.pages import (
@@ -329,24 +328,15 @@ def judging_estimate(judging: Judging, model: PricedModel, *,
     the high figure, is that raised by the spread of billed over
     projected (``spread.spread_multiplier``), which ``spread_basis``
     states, and never below its likely calls with the trial's at its most,
-    at the same price. Every call's reply, reasoning and all, stops at its
-    token cap: the model's reply budget and its effort's reasoning
-    allowance. So the figure states ``output_tokens_upper_bound``, the cap
-    over every call the executor can make of the pages, each at every ask it
-    can take, the trial's included, and ``usd_at_the_token_cap``, those calls
-    with every reply at the cap, at the highest rate any route of the model
-    bills. No USD figure is a ceiling: a call's cost is the tokens it
+    at the same price. No USD figure is a ceiling: a call's cost is the tokens it
     carries."""
     judge_model, reasoning_effort = model.model, model.reasoning_effort
     _, rates = model_rates.rate_for_model(judge_model)
-    highest = model_rates.highest_rate(judge_model, rates)
-    cap = model.max_tokens + REASONING_ALLOWANCE_TOKENS[reasoning_effort]
     judge = _judge_pricing(token_priors, reasoning_effort, route_dialect=model.route_dialect,
                            stage=stage,
                            new=new_prefix_share(judging, judge_model, token_priors),
                            placed=new_and_placed(judging, judge_model, token_priors))
     calls = math.ceil(judging.calls)
-    most = calls if judging.calls_at_most is None else math.ceil(judging.calls_at_most)
     floor = calls if judging.reserved_calls is None else math.ceil(judging.reserved_calls)
     miss, hit, write = judge.prompt(judging.page)
     if audio is not None:
@@ -354,14 +344,13 @@ def judging_estimate(judging: Judging, model: PricedModel, *,
     a_call = model_rates.price_call(rates, miss, hit, judge.reply(), write) * judge.charged
     usd = calls * a_call
     multiplier, spread_basis = spread.spread_multiplier(token_priors, stage)
-    at_the_cap = most * model_rates.price_call(highest, miss, hit, cap, write)
     return {"calls": calls, "model": judge_model, "usd": round(usd, 6),
             "usd_reserved": round(max(usd * multiplier, floor * a_call), 6),
-            "output_tokens_upper_bound": most * cap, "usd_at_the_token_cap": round(at_the_cap, 6),
             "seconds_a_call": _seconds_a_call(token_priors, stage),
             **({"dry_run_upper_bound": math.ceil(judging.upper_bound)}
                if judging.upper_bound is not None else {}),
-            "basis": judging.basis, **({"ceiling": judging.ceiling} if judging.ceiling else {}),
+            "basis": judging.basis,
+            **({"upper_bound_basis": judging.ceiling} if judging.ceiling else {}),
             "token_prior_basis": judge.basis,
             **({"audio_basis": audio[1]} if audio is not None else {}),
             "spread_basis": (f"{spread_basis}; and never below {floor} calls, its likely calls "

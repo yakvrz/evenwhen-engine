@@ -210,7 +210,7 @@ it. Each reports a failure in the same words a run would.
 ## 8. Run it and read the report
 
 The estimate needs no key and spends nothing. The run reaches its models through OpenRouter, with the key in
-`OPENROUTER_API_KEY`, and spends at most `--max-cost` US dollars, which must cover the estimate's upper bound.
+`OPENROUTER_API_KEY`, and spends at most `--max-cost` US dollars, which must cover the estimate's high figure.
 `--agent-version` names the version of your agent you're testing.
 
 Run one scenario first: add `--scenarios <name>` to the commands below, and check with `evenwhen show <run>
@@ -219,7 +219,7 @@ Run one scenario first: add `--scenarios <name>` to the commands below, and chec
 ```bash
 evenwhen run --package my_agent --agent-version <agent version> --out-dir .evenwhen/runs/first --estimate
 evenwhen run --package my_agent --agent-version <agent version> --out-dir .evenwhen/runs/first \
-  --max-cost <at least the upper bound>
+  --max-cost <at least the high figure>
 evenwhen report .evenwhen/runs/first --out first-results
 evenwhen verify .evenwhen/runs/first
 ```

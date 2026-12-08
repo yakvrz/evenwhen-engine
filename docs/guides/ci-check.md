@@ -21,7 +21,7 @@ What to expect:
   fail the job on its own.
 - **A flag from the LLM judge counts only if the second pass confirmed it or didn't re-read it**
   ([The second pass](#the-second-pass)).
-- **No command spends more than `--max-cost`.** Each refuses to start if its estimate's upper bound
+- **No command spends more than `--max-cost`.** Each refuses to start if its estimate's high figure
   is above the limit, and stops once it has spent it ([How spending is capped](#how-spending-is-capped)).
 - **The baseline has 4 conversations per scenario.** With fewer, a problem that shows up only some
   of the time can look new. The list asks whether a rule and scenario are flagged at all, not how
@@ -40,7 +40,7 @@ agent and its package. Then:
 - add the repository variable `EVENWHEN_MAX_COST_USD`, in dollars. Each Evenwhen command in a job
   gets it as `--max-cost`: the nightly `run`, and on a pull request the `judge` of the baseline and
   the `run` of the new version, each separately. The nightly run plays every scenario 4 times, so
-  size the limit for its estimate's upper bound;
+  size the limit for its estimate's high figure, with room;
 - optionally, commit a file listing the scenarios a pull request plays, and add the repository
   variable `EVENWHEN_SCENARIOS` with its path;
 - add each credential your package's `registration.json` names as a secret, and list each under the
@@ -203,10 +203,9 @@ Each side is a run directory, a report next to a run, or a directory containing 
 ## How spending is capped
 
 The step `Estimate the run` runs `run --estimate`, which calls no model, and writes the estimate to
-the top of the job's summary: the likely cost of Evenwhen's model calls, a higher figure that
-allows for the measured spread, and the upper bound, every possible call with its reply at the
-token limit. `--max-cost` has to cover the upper bound: `run` and `judge` refuse to start, with no
-call made, when it is higher than the limit, which fails the step.
+the top of the job's summary: the likely cost of Evenwhen's model calls and a high figure that
+allows for the measured spread. `--max-cost` has to cover the high figure: `run` and `judge` refuse
+to start, with no call made, when it is higher than the limit, which fails the step.
 
 Once started, a command stops when what it has spent reaches `--max-cost`, keeping what it paid
 for. The estimate includes the second pass at an assumed share of flagged prompts; if more flags

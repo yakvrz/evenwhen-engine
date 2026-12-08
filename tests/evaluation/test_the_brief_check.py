@@ -528,7 +528,7 @@ def test_judging_the_run_again_asks_no_brief_page_already_answered(tmp_path):
     assert desk.concluded(ran), ran["stderr"]
     again = _Both()
     judged = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run",
-                                str(out), "--max-parallelism", "1", *SCRIPTED, "--estimate"],
+                                str(out), "--max-parallelism", "1", *SCRIPTED, "--estimate", "--json"],
                      the_judge=again, profile=BRIEFED)
     assert desk.concluded(judged), judged["stderr"]
     assert json.loads(judged["stdout"])["estimate"]["brief_checking"]["calls"] == 0
@@ -606,7 +606,7 @@ def test_a_run_naming_no_brief_check_reads_no_brief(tmp_path):
 def test_a_written_run_turns_the_brief_check_on_by_naming_its_model(tmp_path):
     def estimated(name: str, **sections) -> dict:
         profile = write_profile(tmp_path / f"{name}.toml", base=UNNAMED, **sections)
-        out, ran = _played(tmp_path, "--estimate", "--profile", str(profile))
+        out, ran = _played(tmp_path, "--estimate", "--json", "--profile", str(profile))
         assert desk.concluded(ran), ran["stderr"]
         return json.loads(ran["stdout"].splitlines()[-1])["estimate"]
 

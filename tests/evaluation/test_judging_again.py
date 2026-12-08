@@ -562,7 +562,7 @@ def test_judging_a_run_again_keeps_the_models_it_was_judged_with_unless_the_comm
     again = ["judge", "--package", str(package_of(tmp_path)), "--run", str(out), "--profile",
              str(unnamed)]
 
-    priced = command(tmp_path, [*again, "--estimate"], the_judge=_BriefsKept())
+    priced = command(tmp_path, [*again, "--estimate", "--json"], the_judge=_BriefsKept())
     assert desk.concluded(priced), priced["stderr"]
     assert (f"note: judged with what {out} was last judged with, where this command names no "
             "other: the judge, scripted-judge; the brief check, scripted-judge; the second "
@@ -581,7 +581,7 @@ def test_judging_a_run_again_keeps_the_models_it_was_judged_with_unless_the_comm
     no_brief_check = write_profile(tmp_path / "unnamed" / "none.toml",
                                    base={"tracing": {"spans_wait_seconds": 0}},
                                    brief_check={"model": "none"})
-    left_out = command(tmp_path, [*again[:-1], str(no_brief_check), "--estimate"],
+    left_out = command(tmp_path, [*again[:-1], str(no_brief_check), "--estimate", "--json"],
                        the_judge=_BriefsKept())
     assert desk.concluded(left_out), left_out["stderr"]
     assert "brief_checking" not in json.loads(left_out["stdout"].splitlines()[-1])["estimate"]

@@ -19,7 +19,7 @@ Version 1.0 makes the command line, the package format and the files a run write
 - **The stored files** at schema version 1 ([Stored file schemas](../reference/schemas.md)). Files
   written before 1.0 are not read: play such a run again.
 - **Spending.** `run --estimate` and `judge --estimate` need no key and spend nothing. A real run
-  or judging needs `--max-cost`: it's refused if the estimate's upper bound is above that figure,
+  or judging needs `--max-cost`: it's refused if the estimate's high figure is above that figure,
   and it stops when what it has spent reaches it.
 
 Versions follow semantic versioning: a command line, package or profile that works on 1.0 works
@@ -53,7 +53,7 @@ on every later 1.x version.
   end with every model scripted, both untouched and with a report's result or quote changed after
   the run.
 - **The spending limit.** The tests run scripted models whose calls are billed at known prices:
-  a run is refused before any call when the estimate's upper bound is above `--max-cost`, and a
+  a run is refused before any call when the estimate's high figure is above `--max-cost`, and a
   run stops within one call of reaching it.
 
 ## What doesn't have evidence yet

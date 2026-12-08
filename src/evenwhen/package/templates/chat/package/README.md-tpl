@@ -91,7 +91,7 @@ no mocks, and spends nothing:
 evenwhen run --package $name --agent-version order-desk-v1 --out-dir .evenwhen/runs/$name/first --estimate
 ```
 
-It says what Evenwhen's model calls for the run are likely to cost, and an upper bound
+It says what Evenwhen's model calls for the run are likely to cost, and a high figure
 that `--max-cost` must cover. `--agent-version` is the version
 of the agent you're testing. The command names no model, so the run uses Evenwhen's
 defaults, which `evenwhen run --help` lists. The mock agent is scripted and calls no
@@ -138,13 +138,14 @@ and says which hook or endpoint failed, what came back and what was expected. Ne
 flag calls a model or spends anything. `agent_service.py` prints that its spans didn't
 reach a run, because no run is listening yet. That's expected, and the chat carries on.
 
-Then run it, with `--max-cost` set to at least the estimate's upper bound, in US dollars.
-The run stops if what it has spent reaches that figure. It reaches its models through
+Then run it, with `--max-cost` set to at least the estimate's high figure, in US dollars;
+a dollar covers this package's first run with room. The run stops if what it has spent
+reaches that figure. It reaches its models through
 OpenRouter, with the key in `OPENROUTER_API_KEY`:
 
 ```sh
 evenwhen run --package $name --agent-version order-desk-v1 \
-  --out-dir .evenwhen/runs/$name/first --max-cost <dollars>
+  --out-dir .evenwhen/runs/$name/first --max-cost 1
 ```
 
 The run listens for the agent's spans at `http://127.0.0.1:4319/v1/traces`, which is

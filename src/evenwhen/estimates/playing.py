@@ -5,8 +5,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from evenwhen.core import contracts, endings
-from evenwhen.core.model_rates import highest_rate, price_call, price_calls, resolve_model_rates
-from evenwhen.core.reasoning_effort import REASONING_ALLOWANCE_TOKENS
+from evenwhen.core.model_rates import price_calls
 from evenwhen.core.report_format import counted
 from evenwhen.estimates.spread import spread_multiplier
 from evenwhen.estimates.token_priors import (
@@ -44,10 +43,9 @@ def price_stage_calls(
 PROJECTION_NOTE = (
     "Projected from average tokens per call (the builtin survey, weighted against what recorded "
     "runs' call logs measured where available: see each figure's token_prior_basis), not this "
-    "run's real prompts. A count named ``*_upper_bound`` is an upper bound from the run's "
-    "structure, and a count named ``*_projected`` is an estimate. Every USD figure is a "
-    "projection based on those averages, whatever bound its count has. The real figure can land "
-    "well below or above the projection. Treat USD as a planning figure, never a cap."
+    "run's real prompts. Every USD figure is a projection based on those averages. The real "
+    "figure can land well below or above the projection. Treat USD as a planning figure, never "
+    "a cap."
 )
 
 
@@ -58,7 +56,6 @@ def estimate_episodes_usd(
     max_turns: int | None = None,
     model_rates: Mapping[str, tuple[float, ...]] | None = None,
     token_priors: Mapping[str, Any] | None = None,
-    attempts: int = 1,
     replies: tuple[float, str] | None = None,
 ) -> dict[str, Any]:
     """Project the turns of the episodes a run plans: the counterpart's,
@@ -68,31 +65,20 @@ def estimate_episodes_usd(
     ``replies`` is the simulated user's calls a conversation and what that rests on, as the
     package's recorded runs give them (:func:`_calls_a_conversation`).
 
-    ``attempts`` is how many attempts the run may start at each episode. An
-    episode is played again only after an attempt fails on Evenwhen's
-    side, so the projection prices each episode once; ``usd_at_the_token_cap``
-    prices every attempt, each call at the highest rate any route of the
-    model bills (:func:`highest_rate`) and its reply at its token cap, the
-    counterpart's reply budget and the reasoning allowance of its effort: the most the
-    playing can come to at these priors, since nothing bounds a prompt.
+    An episode is played again only after an attempt fails on Evenwhen's side, so the
+    projection prices each episode once.
 
     ``token_priors`` is ``resolve_token_priors``' return, the
     counterpart's tokens a call are ``counterpart_call``'s over it, and the
     table's figure is scaled by ``charge_ratio``'s over it at the route the
     counterpart's model is sent to.
-    The playing's ``usd_reserved``, beside its ``usd_at_the_token_cap``, is
-    the counterpart's projection raised by the
+    The playing's ``usd_reserved`` is the counterpart's projection raised by the
     spread of billed over projected (:func:`spread_multiplier`), which
     ``spread_basis`` states."""
-    completion_token_cap = (counterpart.max_tokens
-                            + REASONING_ALLOWANCE_TOKENS[counterpart.reasoning_effort])
-    if attempts < 1:
-        raise ValueError("attempts must be >= 1")
     tokens, prior_basis = counterpart_call(token_priors, max_turns, counterpart.reasoning_effort)
     charged, charged_basis = charge_ratio(
         ((token_priors or {}).get("measured") or {}).get(contracts.COUNTERPART_STAGE),
         counterpart.route_dialect)
-    attempted = episodes * attempts
     surveyed = HISTORICAL_AVG_CALLS_PER_EPISODE[contracts.COUNTERPART_STAGE]
     an_episode, basis = replies if replies is not None else _calls_a_conversation(max_turns)
     calls = episodes * an_episode
@@ -108,16 +94,10 @@ def estimate_episodes_usd(
     multiplier, spread_basis = spread_multiplier(token_priors, contracts.COUNTERPART_STAGE)
     return {
         "conversations": episodes,
-        "attempts_per_episode": attempts,
-        "attempted_episodes_upper_bound": attempted,
-        "basis": _attempts_basis(episodes, attempts),
+        "basis": f"{counted(episodes, 'conversation')}, each priced once",
         contracts.COUNTERPART_STAGE: priced,
         f"{contracts.AGENT_STAGE}_informational": _agent_turns(turns),
         "usd": round(float(priced["usd"]), 6),
-        "usd_at_the_token_cap": round(attempted * an_episode * price_call(
-            highest_rate(counterpart.model,
-                         resolve_model_rates(overrides=model_rates)[counterpart.model]),
-            tokens[0], tokens[1], completion_token_cap, tokens[3]), 6),
         "usd_reserved": round(float(priced["usd"]) * multiplier, 6),
         "spread_basis": spread_basis,
     }
@@ -152,15 +132,3 @@ def _agent_turns(turns: float) -> dict[str, Any]:
                 "and outside the Evenwhen estimate, and its label doesn't identify a priced "
                 "model. Estimate a development deployment's provider spend separately.",
     }
-
-
-
-def _attempts_basis(episodes: int, attempts: int) -> str:
-    """How the episodes are priced against the attempts the run may start,
-    in the words the estimate prints beside the figures."""
-    if attempts == 1:
-        return f"{counted(episodes, 'conversation')}, each priced once"
-    return (f"{counted(episodes, 'conversation')}, each priced once. A conversation that fails on "
-            f"Evenwhen's side is played again from the start under a new ID, up to {attempts} "
-            f"attempts each, and usd_at_the_token_cap prices all {episodes * attempts} attempted "
-            "conversations")

@@ -37,8 +37,10 @@ def main() -> None:
         for checking in (("verify", "runs/none"),
                          ("recheck", "runs/none", "--package", "first_package")):
             invoke(*checking, expected=1)
-        estimated = json.loads(invoke("run", "--package", "first_package", "--agent-version", "smoke",
-                                      "--out-dir", "runs/first_package/first", "--estimate"))
+        estimate = ("run", "--package", "first_package", "--agent-version", "smoke",
+                    "--out-dir", "runs/first_package/first", "--estimate")
+        assert invoke(*estimate).startswith("2 conversations to play\n")
+        estimated = json.loads(invoke(*estimate, "--json"))
         assert estimated["estimate"]["conversations"] == 2, estimated
         invoke("skills", "--out-dir", "skills")
         written = sorted(path.parent.name for path in (cwd / "skills").glob("*/SKILL.md"))

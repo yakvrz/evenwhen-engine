@@ -20,7 +20,7 @@ from evenwhen.core.provider_transport import _ChatTransport
 from evenwhen.core.reasoning_effort import REASONING_ALLOWANCE_TOKENS
 from evenwhen.core.route_dialects import dialect_at
 from evenwhen.episodes.settings import PlayingLimits
-from evenwhen.estimates.token_priors import HISTORICAL_AVG_CALLS_PER_EPISODE, PRIOR_WEIGHT_CALLS
+from evenwhen.estimates.token_priors import PRIOR_WEIGHT_CALLS
 from evenwhen.evaluation.estimate_interface import PricedJudges, PricedModel
 from evenwhen.evaluation.estimate_request import synthetic_conversations
 from evenwhen.runs.cost_markdown import to_markdown
@@ -107,7 +107,7 @@ def test_a_temperature_beside_reasoning_is_refused_before_it_estimates(tmp_path)
         "model": "openai/gpt-5.6-luna", "api_base_url": ROUTER, "reasoning_effort": "low",
         "temperature": 0.3})
     with refuses("a judge with reasoning isn't sent a temperature"):
-        main(["judge", "--package", str(tmp_path), "--run", str(tmp_path), "--estimate",
+        main(["judge", "--package", str(tmp_path), "--run", str(tmp_path), "--estimate", "--json",
               "--profile", str(profile)])
 
 
@@ -135,12 +135,12 @@ def test_a_brief_check_that_must_reason_is_refused_effort_none_before_it_estimat
     off = write_profile(tmp_path / "off.toml",
                         brief_check={"model": named, "reasoning_effort": "none"})
     with refuses(re.escape(f"[brief_check].reasoning_effort: {refusal}")):
-        main([*argv, "--estimate", "--profile", str(off)])
+        main([*argv, "--estimate", "--json", "--profile", str(off)])
     warm = write_profile(tmp_path / "warm.toml", brief_check={"model": named, "temperature": 0.3})
     with refuses(
             "the brief check's temperature 0.3 is set beside its reasoning effort low: a brief "
             "check with reasoning isn't sent a temperature") as refused:
-        main([*argv, "--estimate", "--profile", str(warm)])
+        main([*argv, "--estimate", "--json", "--profile", str(warm)])
     assert str(refused.value).endswith("Drop [brief_check].temperature")
 
 
@@ -238,7 +238,7 @@ def test_the_judge_command_refuses_a_route_that_cannot_reason_before_it_estimate
     profile = write_profile(tmp_path / "profile.toml", judge={
         "model": "openai/gpt-4.1", "api_base_url": ROUTER, "reasoning_effort": "high"})
     with refuses(re.escape("[judge].reasoning_effort: 'openai/gpt-4.1'")):
-        main(["judge", "--package", str(tmp_path), "--run", str(tmp_path), "--estimate",
+        main(["judge", "--package", str(tmp_path), "--run", str(tmp_path), "--estimate", "--json",
               "--profile", str(profile)])
 
 
@@ -256,7 +256,7 @@ def test_run_refuses_an_effort_the_counterparts_route_cannot_take_before_it_esti
         "model": "openai/gpt-4.1", "api_base_url": ROUTER, "reasoning_effort": "low"})
     with refuses(re.escape(f"[simulated_user].reasoning_effort: {refusal}")):
         main(["run", "--package", str(ORDER_DESK), "--out-dir", str(tmp_path / "run"),
-              "--no-judge", "--estimate", "--profile", str(profile)])
+              "--no-judge", "--estimate", "--json", "--profile", str(profile)])
 
 
 def test_run_refuses_a_counterpart_temperature_beside_reasoning_before_it_estimates(tmp_path):
@@ -270,13 +270,13 @@ def test_run_refuses_a_counterpart_temperature_beside_reasoning_before_it_estima
             "the simulated user's temperature 0.2 is set beside its reasoning effort low: a "
             "simulated user with reasoning isn't sent a temperature") as refused:
         main(["run", "--package", str(ORDER_DESK), "--out-dir", str(tmp_path / "run"),
-              "--no-judge", "--estimate", "--profile", str(warm("google/gemini-3.8-flash"))])
+              "--no-judge", "--estimate", "--json", "--profile", str(warm("google/gemini-3.8-flash"))])
     # That model is refused reasoning off, so the refusal offers only dropping
     # the temperature; a model that takes none is offered it too.
     assert str(refused.value).endswith("Drop [simulated_user].temperature")
     with refuses(re.escape('or run it with [simulated_user].reasoning_effort = "none"')):
         main(["run", "--package", str(ORDER_DESK), "--out-dir", str(tmp_path / "run"),
-              "--no-judge", "--estimate",
+              "--no-judge", "--estimate", "--json",
               "--profile", str(warm("deepseek/deepseek-v4.1-flash"))])
 
 
@@ -301,16 +301,10 @@ def test_the_estimate_rises_with_the_effort_and_names_its_prior(tmp_path, tabled
         assert f"the reasoning at {effort} assumed at" in priced[effort]["token_prior_basis"]
 
 
-def test_the_estimate_states_the_token_cap_beside_the_projection(tmp_path, tabled):
+def test_the_estimate_names_the_reasoning_it_assumes(tmp_path, tabled):
     from evenwhen.estimates.judging import _REASONING_TOKENS
 
-    priors = priors_at(tmp_path)
-    for effort in ("none", *EFFORTS):
-        judging = _judging(effort, priors)
-        cap = 3200 + REASONING_ALLOWANCE_TOKENS[effort]
-        assert judging["output_tokens_upper_bound"] == judging["calls"] * cap
-        assert judging["usd_at_the_token_cap"] > judging["usd"]
-    basis = _judging("high", priors)["token_prior_basis"]
+    basis = _judging("high", priors_at(tmp_path))["token_prior_basis"]
     assert f"assumed at {_REASONING_TOKENS['high']} tokens per call" in basis
 
 
@@ -401,45 +395,22 @@ def _run_estimate(model, out_dir, *, counterpart_reasoning_effort="none",
                         runs_root=recorded_runs_of(out_dir))["estimate"]
 
 
-def test_a_runs_estimate_states_the_token_cap_in_its_cost_alone(tmp_path, tabled):
+def test_a_runs_estimate_totals_its_stages(tmp_path, tabled):
     estimate = _run_estimate(SMALL, tmp_path, judge_reasoning_effort="medium")
     assert set(estimate) == {"conversations", "playing", "judging", "cost_usd"}
     priced = estimate["cost_usd"]
-    assert priced["usd_at_the_token_cap"] == pytest.approx(
-        estimate["playing"]["usd_at_the_token_cap"]
-        + estimate["judging"]["usd_at_the_token_cap"], abs=1e-5)
-    assert priced["usd_at_the_token_cap"] > priced["usd_projected"]
+    for figure, stage in (("usd_projected", "usd"), ("usd_reserved", "usd_reserved")):
+        assert priced[figure] == pytest.approx(
+            estimate["playing"][stage] + estimate["judging"][stage], abs=1e-5)
+    assert priced["usd_reserved"] >= priced["usd_projected"]
 
 
-def test_a_runs_estimate_prices_the_counterpart_at_its_token_cap_with_its_reasoning(
-        tmp_path, tabled):
-    """The playing's figure at the token cap prices each of the
-    counterpart's replies at its reply budget and the reasoning allowance of
-    its effort, as a judging model's is."""
-    plain = _run_estimate(SMALL, tmp_path / "plain")["playing"]
-    low = _run_estimate(SMALL, tmp_path / "low", counterpart_reasoning_effort="low")["playing"]
-    # Every attempt the run may start at each of the two episodes, of eight
-    # turns at most, which allow four replies.
-    calls = (low["attempted_episodes_upper_bound"]
-             * min(HISTORICAL_AVG_CALLS_PER_EPISODE[contracts.COUNTERPART_STAGE], 4))
-    assert low["usd_at_the_token_cap"] - plain["usd_at_the_token_cap"] == pytest.approx(
-        calls * REASONING_ALLOWANCE_TOKENS["low"] / 1e6
-        * model_rates.HIGHEST_ROUTE_RATES[SMALL][2], rel=1e-3)
-    assert low["counterpart"]["usd"] == plain["counterpart"]["usd"]
-
-
-def test_the_projection_is_priced_at_the_route_and_the_cap_at_the_dearest(tmp_path, tabled):
-    """A model priced at another's route but listing no dearer one projects
-    what the other projects; only the figure at the token cap takes the
-    other's dearest route, in the judging and in the playing."""
+def test_a_model_priced_at_anothers_route_projects_what_the_other_projects(tmp_path, tabled):
     route = ",".join(str(one) for one in model_rates.BUILTIN_MODEL_RATES[SMALL])
     with mock.patch.dict(os.environ, {model_rates.MODEL_RATES_ENV: f"acme/one-route={route}"}):
         tabled_route = _run_estimate(SMALL, tmp_path / "small")
         one_route = _run_estimate("acme/one-route", tmp_path / "one_route")
-    assert tabled_route["cost_usd"]["usd_projected"] == one_route["cost_usd"]["usd_projected"]
-    for part in ("judging", "playing"):
-        assert tabled_route[part]["usd_at_the_token_cap"] > one_route[part][
-            "usd_at_the_token_cap"]
+    assert tabled_route["cost_usd"] == one_route["cost_usd"]
 
 
 def test_the_judge_reasons_at_high_unless_told_otherwise():

@@ -1,40 +1,16 @@
-"""The pre-spend estimate is the operator's decision point, so it has to be
-readable there. The discriminator is the reader's: can they act on the figure
-without opening ``src/``?
-
-Two rules, each with its denominator read from the implementation:
-
-1. **No serialized structure on the human channel.** The JSON on stdout is the
-   machine surface; stderr is where the operator reads a number before approving
-   spend, and a ``json.dumps`` of a whole estimate is one line of up to a few
-   thousand characters with the decision-bearing numbers buried between
-   multi-sentence ``note`` fields.
-2. **Every figure a builder produces reaches the rendered line, and the
-   prose each stands on stays in the JSON.** The denominator is what the
-   builders actually return, so a new priced component cannot be added and
-   quietly go unmentioned; a ``basis`` is a hundred words a stage, so the
-   rendered line says where it is and never prints it.
-
-Rule 2 also pins the arithmetic. A headline is the number being approved, so it
-may not double-count: neither two bounds on one quantity, nor a block's
-components added to the total that block already states.
-"""
+"""The estimate is read before anything is spent, so it has to be readable: no serialized
+structure on stderr, and ``--estimate`` prints each stage's likely cost and high figure, their
+totals and what the high figure is, in words and with no field names. The whole estimate is
+printed only with ``--json``."""
 from __future__ import annotations
 
 import ast
+import re
 from pathlib import Path
 
-import pytest
-
-from evenwhen.core.route_dialects import dialect_at
-from evenwhen.estimates import playing, render
-from evenwhen.evaluation.estimate_interface import PricedModel
+from evenwhen.estimates import render
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "evenwhen"
-
-#: The models these tests price stand in the rate tables.
-pytestmark = pytest.mark.usefixtures("tabled")
-
 
 # -- rule 1: the human channel carries no serialized structure -------------------------
 
@@ -70,129 +46,67 @@ def test_no_serialized_structure_on_the_human_channel():
     assert not offenders, (
         "stderr is where the operator reads a number before approving spend; a "
         "json.dumps of the whole structure is not readable there. Render the "
-        "decision-bearing figures (render.render_estimate is the one for "
-        "estimates) and leave the structure to the JSON on stdout:\n"
+        "figures (render.render_estimate is the one for estimates) and leave the "
+        "structure to --json:\n"
         + "\n".join(f"  {p}:{line}  {src[:90]}" for p, line, src in offenders))
 
 
-# -- rule 2: every figure a builder produces reaches the rendered line -----------------
-
-# Sampled inputs, one per estimate builder. The key set is asserted against the builders
-# the playing estimate actually defines, so a new builder fails here until it is rendered and
-# checked rather than silently shipping an unreadable estimate.
-_SAMPLES = {
-    "estimate_episodes_usd": lambda: playing.estimate_episodes_usd(
-        120, counterpart=PricedModel("acme/judge-small", dialect_at("https://openrouter.ai/api/v1"), "low",
-                                     700)),
-}
+# -- what --estimate prints ----------------------------------------------------------------
 
 
-def _builders() -> set[str]:
-    return {n for n in dir(playing)
-            if n.startswith("estimate_") and n.endswith("_usd")
-            and callable(getattr(playing, n))}
+def _stage(usd: float, reserved: float) -> dict:
+    return {"usd": usd, "usd_reserved": reserved, "basis": "a hundred words of what it rests on"}
 
 
-def test_every_estimate_builder_is_sampled():
-    assert _SAMPLES.keys() == _builders(), (
-        "playing's estimate builders and this file's samples disagree — an "
-        f"unsampled builder is an unchecked estimate: {sorted(_builders() ^ _SAMPLES.keys())}")
+_JUDGED = {"conversations": 2, "playing": _stage(0.009, 0.0235),
+           "judging": _stage(0.0026, 0.0049), "second_pass": _stage(0.0099, 0.0298),
+           "cost_usd": {"usd_projected": 0.0215, "usd_reserved": 0.0582}}
 
 
-# Pricing metadata — the token priors, rates and prose the structure keeps and the operator
-# reading a spend figure does not. Deliberately this file's own list rather than one
-# the renderer exports: a denominator that shares its key patterns with the renderer moves
-# with the thing it measures, so narrowing those patterns would drop a figure from the
-# numerator and the denominator at once and the gate would pass over it.
-#
-# Leaves and blocks are listed apart, since a block holds the spend being approved and a
-# leaf beside it only says how it was priced.
-_METADATA_LEAVES = frozenset({"note", "token_prior_basis", "priced_from", "model", "stage"})
-_METADATA_BLOCKS = frozenset({"avg_tokens_per_call", "rate_usd_per_1m_tokens"})
+def _rows(rendered: str) -> dict[str, tuple[str, str]]:
+    """Each row of the table: its stage, and its likely and high figures."""
+    return {line.rsplit(None, 2)[0].strip(): tuple(line.split()[-2:])
+            for line in rendered.splitlines() if line.startswith("  ") and "$" in line}
 
 
-def _decision_leaves(node, path=()) -> list[tuple[str, str, object]]:
-    """(dotted label, leaf key, value) for every figure a builder returns that is
-    not pricing metadata — read from the builder's own output, nothing else."""
-    out = []
-    if not isinstance(node, dict):
-        return out
-    for key, value in node.items():
-        here = path + (str(key),)
-        if isinstance(value, dict):
-            if key not in _METADATA_BLOCKS:
-                out.extend(_decision_leaves(value, here))
-            continue
-        if key in _METADATA_LEAVES:
-            continue
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            out.append((".".join(here), str(key), value))
-    return out
+def test_it_prints_each_stage_and_the_total_likely_and_high():
+    rendered = render.render_estimate(_JUDGED, verb="play")
+    assert rendered.splitlines()[0] == "2 conversations to play"
+    assert _rows(rendered) == {"playing": ("$0.0090", "$0.0235"),
+                               "judging": ("$0.0026", "$0.0049"),
+                               "second pass": ("$0.0099", "$0.0298"),
+                               "total": ("$0.0215", "$0.0582")}
 
 
-def _texts(node) -> list[str]:
-    """Every text a builder returns, at any depth: what its figures stand on."""
-    if isinstance(node, dict):
-        return [text for value in node.values() for text in _texts(value)]
-    return [node] if isinstance(node, str) else []
+def test_it_names_no_field_and_prints_no_basis():
+    rendered = render.render_estimate(_JUDGED, verb="play")
+    assert not re.search(r"\w_\w|\w\.\w+_", rendered.replace("--max-cost", "")), rendered
+    assert "a hundred words" not in rendered
 
 
-def _rendered_labels(rendered: str) -> set[str]:
-    """The label of every figure the rendered estimate prints: the word after a
-    figure, whatever follows it on the line."""
-    labels = set()
-    for line in rendered.splitlines()[1:]:
-        line = line.strip()
-        if line.startswith("$") or line[:1].isdigit():
-            labels.add([word for word in line.split() if word != "$"][1])
-    return {label for label in labels if label}
+def test_its_last_line_says_what_the_high_figure_allows_for_and_what_max_cost_must_be():
+    last = render.render_estimate(_JUDGED, verb="play").splitlines()[-1]
+    assert "9 in 10 recorded runs" in last
+    assert "twice the likely number of flags in the second pass" in last
+    assert "--max-cost must be at least the high figure" in last
+    unjudged = {key: value for key, value in _JUDGED.items() if key != "second_pass"}
+    assert "flags" not in render.render_estimate(unjudged, verb="play")
 
 
-def _is_rendered(label: str, key: str, shown: set[str]) -> bool:
-    label, key = render._label_shown(label), render._label_shown(key)
-    return any(s == label or s.endswith("." + key) or s == key for s in shown)
+def test_a_call_names_its_transcriber_and_what_its_high_figure_allows_for():
+    spoken = {**_JUDGED, "transcribing": _stage(0.001, 0.002)}
+    rendered = render.render_estimate(spoken, verb="play")
+    assert _rows(rendered)["transcribing"] == ("$0.0010", "$0.0020")
+    assert "longer calls and conversations played again" in rendered.splitlines()[-1]
 
 
-def test_every_decision_bearing_figure_reaches_the_rendered_line():
-    missing = []
-    for name, build in sorted(_SAMPLES.items()):
-        estimate = build()
-        shown = _rendered_labels(render.render_estimate(estimate))
-        for label, key, value in _decision_leaves(estimate):
-            if not _is_rendered(label, key, shown):
-                missing.append(f"{name}: {label} ({value}) is not rendered")
-    assert not missing, (
-        "an estimate builder produces a decision-bearing figure the operator never "
-        "sees — it exists only in the JSON on stdout:\n  " + "\n  ".join(missing))
+def test_a_resumed_runs_judging_of_what_it_played_counts_in_its_judging():
+    resumed = {**_JUDGED, "played": {"judging": _stage(0.001, 0.002)}}
+    assert _rows(render.render_estimate(resumed, verb="play"))["judging"] == ("$0.0036",
+                                                                              "$0.0069")
 
 
-def test_the_rendered_line_prints_no_prose_and_says_where_it_is():
-    for name, build in sorted(_SAMPLES.items()):
-        estimate = build()
-        rendered = render.render_estimate(estimate)
-        assert _texts(estimate), name
-        printed = [text for text in _texts(estimate) if len(text) > 20 and text in rendered]
-        assert not printed, f"{name} prints the prose its figures stand on: {printed}"
-        assert rendered.splitlines()[-1].endswith("are in the full estimate: the JSON on "
-                                                  "stdout."), name
-
-
-def test_each_json_path_the_estimate_names_is_a_path_into_what_it_prints():
-    """The run prints ``{"estimate": ...}`` on stdout, and the closing line
-    names each total by its whole path there, so it is found without the
-    docs."""
-    import re
-
-    for name, build in sorted(_SAMPLES.items()):
-        estimate = build()
-        if "cost_usd" not in estimate:
-            continue
-        printed = {"estimate": estimate}
-        paths = re.findall(r"\bestimate(?:\.\w+)+", render.render_estimate(estimate))
-        assert {path.rsplit(".", 1)[1] for path in paths} == {
-            "usd_projected", "usd_reserved", "usd_at_the_token_cap"}, name
-        for path in paths:
-            held = printed
-            for part in path.split("."):
-                held = held[part]
-            assert isinstance(held, (int, float)), (name, path)
+def test_judging_counts_the_conversations_it_judges():
+    judged = {key: value for key, value in _JUDGED.items() if key != "playing"}
+    assert render.render_estimate(judged, verb="judge").splitlines()[0] == (
+        "2 conversations to judge")

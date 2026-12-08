@@ -77,8 +77,7 @@ def second_pass_estimate(second_pass: PricedModel, prompts: float, page: float, 
     number of them, the high figure :data:`RESERVED_FLAG_SHARE` times as many, and
     it is priced again once they are known. ``prompts`` is how many
     prompts the judge is put and hasn't answered, each of ``page`` tokens; :func:`flag_share`
-    says how many of them it takes to come to a flag, and ``usd_every_prompt_flagged`` and the
-    figure at the token cap price every one of them instead. ``flagged``, for a played run, is
+    says how many of them it takes to come to a flag. ``flagged``, for a played run, is
     how many flags the judge's answers kept beside it already give that ``second_pass`` hasn't
     re-read (:func:`flags_kept`), each re-read whatever the share. Each page re-read begins as
     every page that asks a requirement does, so where no recorded call at the second pass's model
@@ -108,11 +107,9 @@ def second_pass_estimate(second_pass: PricedModel, prompts: float, page: float, 
 
     likely = priced(flagged + math.ceil(prompts * share))
     reserved = priced(flagged + math.ceil(prompts * min(1.0, share * RESERVED_FLAG_SHARE)))
-    every = priced(flagged + math.ceil(prompts))
     return {"model": second_pass.model, "reasoning_effort": second_pass.reasoning_effort,
             "assumes": basis, "calls": likely["calls"], "usd": likely["usd"],
-            "usd_reserved": reserved["usd_reserved"], "usd_every_prompt_flagged": every["usd"],
-            "usd_at_the_token_cap": every["usd_at_the_token_cap"]}
+            "usd_reserved": reserved["usd_reserved"]}
 
 
 def flags_kept(run_path: Path, pages: Sequence[Page], *, judge: str,

@@ -65,41 +65,6 @@ BUILTIN_MODEL_RATES: dict[str, tuple[float, ...]] = {
     "microsoft/mai-transcribe-2": (0.0, 0.0, 0.0, 0.0, 0.10 / 3600),
 }
 
-#: The highest rate any listed route and context tier of each model bills, from
-#: OpenRouter's endpoints API (https://openrouter.ai/api/v1/models/<id>/endpoints).
-#: It prices an estimate's ``usd_at_the_token_cap`` and nothing else, so the figure
-#: ``--max-cost`` is checked against survives a failover to the dearest route
-#: and a prompt past the long-context threshold. The projection is priced at the
-#: route a call is sent to (``BUILTIN_MODEL_RATES``).
-HIGHEST_ROUTE_RATES: dict[str, tuple[float, ...]] = {
-    # The dearest listed provider, with no cache discount assumed; through
-    # Anthropic's API, its one route.
-    "anthropic/claude-opus-5.5": (4.00, 4.00, 20.00, 5.00),
-    "claude-opus-5-5": (4.00, 4.00, 20.00, 5.00),
-    "claude-sonnet-5-5": (2.00, 2.00, 10.00, 2.50),
-    "deepseek/deepseek-v4.1-flash": (0.375, 0.375, 1.50),
-    "google/gemini-3.8-flash": (1.35, 1.35, 6.75),
-    "openai/gpt-6-luna": (0.40, 0.40, 1.50, 0.50),
-    "openai/gpt-6.1-terra": (2.00, 2.00, 10.00, 2.50),
-    "xiaomi/mimo-v2.6-flash": (0.175, 0.175, 0.35),
-}
-
-
-def highest_rate(model: str, rates: tuple[float, ...]) -> tuple[float, ...]:
-    """The most a token of each kind bills on any route of ``model``: its
-    :data:`HIGHEST_ROUTE_RATES` rate where it lists the model, and never below
-    ``rates``, the rate the model is priced at, which is all a model it does
-    not list has."""
-    listed = HIGHEST_ROUTE_RATES.get(model)
-    if listed is None:
-        return rates
-
-    def whole(rate: tuple[float, ...]) -> tuple[float, ...]:
-        return (*rate[:3], rate[3] if len(rate) > 3 else rate[0])
-
-    return tuple(max(one, other) for one, other in zip(whole(rates), whole(listed), strict=True))
-
-
 def resolve_model_rates(
     *, overrides: Mapping[str, tuple[float, ...]] | None = None,
 ) -> dict[str, tuple[float, ...]]:

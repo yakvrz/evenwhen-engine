@@ -20,7 +20,7 @@ def test_compare_says_what_it_takes_where_a_directory_holds_no_report(tmp_path, 
 def test_an_abbreviated_option_is_refused_rather_than_ignored(tmp_path, capsys, abbreviated):
     (tmp_path / "m.toml").write_text('[models]\njudge = "google/gemini-3.8-flash"\n')
     with pytest.raises(SystemExit) as refused:
-        lab_command.main(["run", "--package", "p", "--out-dir", str(tmp_path / "o"), "--estimate",
+        lab_command.main(["run", "--package", "p", "--out-dir", str(tmp_path / "o"), "--estimate", "--json",
               *abbreviated])
     assert refused.value.code == 2
     assert f"unrecognized arguments: {' '.join(abbreviated)}" in capsys.readouterr().err

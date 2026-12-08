@@ -316,6 +316,11 @@ def test_none_leaves_it_out(tmp_path):
     assert "second_pass" not in _summary(played) and played["reader"].pages == []
 
 
+def test_none_beside_no_judge_is_taken(tmp_path):
+    played = _played(tmp_path, "unjudged", "--no-judge", profile=NONE)
+    assert played["code"] == 0, played["stderr"]
+
+
 # -- what is refused before anything is spent ---------------------------------------------------
 
 
@@ -328,6 +333,7 @@ REASONING = {"judge": {"reasoning_effort": "high"}}
      "the second pass is the same as the judge"),
     (("--judge-model", "openai/gpt-6.1-terra"), REASONING,
      "the second pass is the same as the judge"),
+    (("--no-judge",), SECOND_PASS, "[second_pass].model, but --no-judge judges nothing"),
 ])
 def test_a_run_refuses_what_could_not_re_read_anything(tmp_path, extra, profile, said):
     played = _played(tmp_path, "refused", *extra, profile=profile)
@@ -403,27 +409,29 @@ def test_a_reader_that_fails_its_trial_stops_nothing(tmp_path):
 
 def test_the_estimate_includes_it_and_states_what_it_assumes(tmp_path):
     package = desk.package(tmp_path)
-    alone = _summary(_played(tmp_path, "priced", "--estimate", profile=NONE, package=package))["estimate"]
+    alone = _summary(_played(tmp_path, "priced", "--estimate", "--json", profile=NONE, package=package))["estimate"]
     assert "second_pass" not in alone
-    ran = _played(tmp_path, "priced", "--estimate", profile=SECOND_PASS, package=package)
+    ran = _played(tmp_path, "priced", "--estimate", "--json", profile=SECOND_PASS, package=package)
     priced = _summary(ran)["estimate"]
     said = priced["second_pass"]
-    for total, part in (("usd_projected", "usd"), ("usd_reserved", "usd_reserved"),
-                        ("usd_at_the_token_cap", "usd_at_the_token_cap")):
+    for total, part in (("usd_projected", "usd"), ("usd_reserved", "usd_reserved")):
         assert priced["cost_usd"][total] == pytest.approx(alone["cost_usd"][total] + said[part],
                                                           abs=2e-6)
-    assert "figures above include" in ran["stderr"]
     assert said["model"] == STRONGER and said["reasoning_effort"] == "high"
     assert said["assumes"].startswith("10% of the judge's prompts give a flag, an assumption")
-    assert said["calls"] > 0 and 0 < said["usd"] < said["usd_every_prompt_flagged"]
+    assert said["calls"] > 0 and said["usd"] > 0
     # A run's flags vary widely around the likely share: the reserve takes twice as many.
     assert said["usd"] < said["usd_reserved"]
-    assert "second pass: likely $" in ran["stderr"] and "It assumes 10%" in ran["stderr"]
     assert not ran["reader"].pages and not (ran["out"]).exists()
+    printed = _ran(["run", "--package", package, "--out-dir", ran["out"], "--agent-version",
+                    "desk-v1", "--per-scenario", "4", "--estimate"], profile=SECOND_PASS)
+    row = next(line.split() for line in printed["stdout"].splitlines()
+               if line.strip().startswith("second pass"))
+    assert row[2:] == [f"${said['usd']:.4f}", f"${said['usd_reserved']:.4f}"]
 
 
 def test_the_default_estimate_prices_the_default_model(tmp_path):
-    said = _summary(_played(tmp_path, "priced", "--estimate"))["estimate"]["second_pass"]
+    said = _summary(_played(tmp_path, "priced", "--estimate", "--json"))["estimate"]["second_pass"]
     assert (said["model"], said["reasoning_effort"]) == ("openai/gpt-6.1-terra", "high")
 
 
@@ -432,7 +440,7 @@ def test_the_estimate_measures_the_share_from_the_packages_runs(tmp_path):
     judged = _played(tmp_path, "first", *NAMED_JUDGE, profile=_with(UNREASONED, NONE),
                      package=package)
     assert judged["code"] == 0, judged["stderr"]
-    priced = _summary(_played(tmp_path, "next", "--estimate", *NAMED_JUDGE,
+    priced = _summary(_played(tmp_path, "next", "--estimate", "--json", *NAMED_JUDGE,
                               profile=_with(UNREASONED, SECOND_PASS),
                               package=package))["estimate"]["second_pass"]
     assert "4 of the 7 prompts this package's runs sent scripted-judge" in priced["assumes"]
@@ -440,15 +448,14 @@ def test_the_estimate_measures_the_share_from_the_packages_runs(tmp_path):
 
 def test_judge_estimates_it_too(tmp_path):
     played = _played(tmp_path, "played", "--no-judge")
-    ran = _ran(["judge", "--package", played["package"], "--run", played["out"], "--estimate"],
+    ran = _ran(["judge", "--package", played["package"], "--run", played["out"], "--estimate", "--json"],
                profile=SECOND_PASS)
     assert ran["code"] == 0, ran["stderr"]
     assert _summary(ran)["estimate"]["second_pass"]["calls"] > 0
-    assert "It assumes" in ran["stderr"]
 
 
 def _judged_again_estimate(played: dict) -> dict:
-    ran = _ran(["judge", "--package", played["package"], "--run", played["out"], "--estimate",
+    ran = _ran(["judge", "--package", played["package"], "--run", played["out"], "--estimate", "--json",
                 *NAMED_JUDGE], profile=_with(UNREASONED, SECOND_PASS))
     assert ran["code"] == 0, ran["stderr"]
     return _summary(ran)["estimate"]
@@ -481,10 +488,10 @@ def test_a_resumed_run_keeps_its_second_pass(tmp_path, monkeypatch):
                                                f"{STRONGER}=1,0.1,2")
     out = desk.runs_of(tmp_path) / "resumed"
     stopped_by_its_deadline(tmp_path, out, "--max-cost", "50", profile=SECOND_PASS)
-    estimated = resume(tmp_path, out, "--estimate", profile=SECOND_PASS)
+    estimated = resume(tmp_path, out, "--estimate", "--json", profile=SECOND_PASS)
     assert desk.concluded(estimated), estimated["stderr"]
     assert json.loads(estimated["stdout"])["estimate"]["second_pass"]["model"] == STRONGER
-    refused = resume(tmp_path, out, "--estimate",
+    refused = resume(tmp_path, out, "--estimate", "--json",
                      profile={"second_pass": {"model": "another-model"}})
     assert "another-model isn't what it was played with" in refused["stderr"]
 
@@ -493,7 +500,7 @@ def test_a_run_played_with_none_resumes_with_none(tmp_path, monkeypatch):
     price_and_shorten(monkeypatch)
     out = desk.runs_of(tmp_path) / "resumed"
     stopped_by_its_deadline(tmp_path, out)
-    estimated = resume(tmp_path, out, "--estimate")
+    estimated = resume(tmp_path, out, "--estimate", "--json")
     assert desk.concluded(estimated), estimated["stderr"]
     assert "second_pass" not in json.loads(estimated["stdout"])["estimate"]
 

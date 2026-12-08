@@ -9,7 +9,7 @@
 #     agent on the scenarios listed in the file EVENWHEN_SCENARIOS names (every scenario
 #     if there's none), re-reads its flags, and lists the flags the baseline doesn't have.
 #
-# Each Evenwhen command is given --max-cost: it doesn't start if its estimate's upper bound
+# Each Evenwhen command is given --max-cost: it doesn't start if its estimate's high figure
 # is above that, and stops once it has spent that much. Nothing the check finds fails the job
 # unless you set FAIL_ON_REGRESSION under its env. Re-reading the flags is on by default and
 # never fails a job: if it stops partway it warns, and the flags it didn't re-read count. To
@@ -117,7 +117,7 @@ jobs:
             "$SECOND_PASS_MODEL" "$SECOND_PASS_EFFORT" > "$RUNNER_TEMP/profile.toml"
           evenwhen run --package "$PACKAGE" --agent-version "$AGENT_VERSION" --out-dir "$RUN_DIR" \
             --per-scenario 4 --profile "$RUNNER_TEMP/profile.toml" --max-cost "$MAX_COST_USD" \
-            --estimate 2>&1 > /dev/null | tee -a "$GITHUB_STEP_SUMMARY"
+            --estimate 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Play every scenario
         run: |
@@ -256,7 +256,7 @@ jobs:
           evenwhen run --package "$PACKAGE" --agent-version "$AGENT_VERSION" --out-dir "$RUN_DIR" \
             --profile "$RUNNER_TEMP/profile.toml" --max-cost "$MAX_COST_USD" \
             ${scenarios[@]:+--scenarios "${scenarios[@]}"} \
-            --estimate 2>&1 > /dev/null | tee -a "$GITHUB_STEP_SUMMARY"
+            --estimate 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Judge the baseline under this package
         run: |

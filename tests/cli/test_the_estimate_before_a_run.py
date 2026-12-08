@@ -7,6 +7,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -35,23 +36,31 @@ def _ran(*argv: object) -> dict:
     return {"code": code, "stdout": printed.getvalue(), "stderr": said.getvalue()}
 
 
-def _said(ran: dict) -> list[str]:
-    return [line for line in ran["stderr"].splitlines() if not line.startswith(("note", "warning"))]
-
-
 def _unreasoned(tmp_path: Path) -> Path:
     """The scripted profile, its judge reasoning at none."""
     return write_profile(tmp_path / "unreasoned.toml", judge={"reasoning_effort": "none"})
 
 
 def test_the_estimate_prints_the_model_cost(tmp_path):
-    ran = _ran("run", "--package", package_of(tmp_path), "--out-dir", tmp_path / "run",
-               "--agent-version", "v1", "--judge-model", "scripted-judge", "--estimate",
-               "--profile", _unreasoned(tmp_path))
+    argv = ("run", "--package", package_of(tmp_path), "--out-dir", tmp_path / "run",
+            "--agent-version", "v1", "--judge-model", "scripted-judge", "--estimate",
+            "--profile", _unreasoned(tmp_path))
+    ran = _ran(*argv)
     assert ran["code"] in (0, None), ran["stderr"]
-    assert _said(ran)[0].startswith("model cost: likely $")
-    estimate = json.loads(ran["stdout"].splitlines()[-1])["estimate"]
+    printed = ran["stdout"].splitlines()
+    assert re.fullmatch(r"\d+ conversations? to play", printed[0])
+    estimate = json.loads(_ran(*argv, "--json")["stdout"])["estimate"]
+    total = next(line.split() for line in printed if line.strip().startswith("total"))
+    assert total[1:] == [f"${estimate['cost_usd']['usd_projected']:.4f}",
+                         f"${estimate['cost_usd']['usd_reserved']:.4f}"]
     assert estimate["cost_usd"]["usd_projected"] > 0
+
+
+def test_json_without_estimate_is_refused(tmp_path):
+    ran = _ran("run", "--package", package_of(tmp_path), "--out-dir", tmp_path / "run",
+               "--agent-version", "v1", "--max-cost", "1", "--json")
+    assert ran["code"] not in (0, None)
+    assert "--json prints an estimate: pass it with --estimate" in str(ran["code"]) + ran["stderr"]
 
 
 def test_a_run_records_its_estimate_in_its_lineage(tmp_path):
@@ -69,7 +78,7 @@ def test_judging_a_played_run_estimates_the_model_cost_and_writes_no_report(tmp_
             "scripted-judge", "--profile", _unreasoned(tmp_path), "--estimate")
     ran = _ran(*argv)
     assert ran["code"] in (0, None), ran["stderr"]
-    assert _said(ran)[0].startswith("model cost: likely $")
+    assert re.fullmatch(r"\d+ conversations? to judge", ran["stdout"].splitlines()[0])
     assert not (out / run_artifacts.REPORT).exists()
     judged = command(tmp_path, [one if isinstance(one, str) else str(one) for one in argv[:-1]],
                      the_judge=desk.judge())

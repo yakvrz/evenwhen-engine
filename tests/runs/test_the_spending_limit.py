@@ -64,7 +64,7 @@ def test_a_command_that_would_spend_needs_a_limit_and_an_estimate_does_not(tmp_p
                 f"what it would cost first") in f"{code}{said.getvalue()}"
     assert not out.exists()
     estimated = command(tmp_path, ["run", "--package", str(package), "--out-dir", str(out),
-                                   "--per-scenario", "4", "--estimate"])
+                                   "--per-scenario", "4", "--estimate", "--json"])
     assert estimated["code"] in (0, None), estimated["stderr"]
     assert not out.exists()
 
@@ -93,9 +93,9 @@ def test_a_run_stops_once_what_it_spent_reaches_its_limit(tmp_path, monkeypatch)
     price_and_shorten(monkeypatch)
     out = desk.runs_of(tmp_path) / "stopped"
     priced = command(tmp_path, ["run", "--package", str(package_of(tmp_path)), "--out-dir",
-                                str(out), "--per-scenario", "4", "--estimate"])
-    most = json.loads(priced["stdout"])["estimate"]["cost_usd"]["usd_at_the_token_cap"]
-    limit = f"{most + 2:.2f}"
+                                str(out), "--per-scenario", "4", "--estimate", "--json"])
+    high = json.loads(priced["stdout"])["estimate"]["cost_usd"]["usd_reserved"]
+    limit = f"{high + 2:.2f}"
     customer = _Dear()
     stopped = play(tmp_path, out, "--max-cost", limit, customer=customer)
     assert stopped["code"] == 1, stopped["stderr"]

@@ -137,7 +137,7 @@ evenwhen validate --package <package> --connect
 evenwhen run --package <package> --agent-version <version> --scenarios <scenario> \
   --out-dir .evenwhen/runs/<package>/first --estimate
 evenwhen run --package <package> --agent-version <version> --scenarios <scenario> \
-  --out-dir .evenwhen/runs/<package>/first --max-cost <at least the upper bound>
+  --out-dir .evenwhen/runs/<package>/first --max-cost <at least the high figure>
 ```
 
 `validate --connect` sets up the first scenario's account, opens the agent's channel, sends the
@@ -153,21 +153,29 @@ opens no live session of its own; the agent's side may call its own models, on y
 | `--agent-version` | the name of the agent version, recorded on the run |
 | `--per-scenario N` | N calls of each scenario, each on a new account |
 | `--max-parallelism N` | how many calls are placed at once; keep it within what the agent can take. Providers also cap how many live sessions run at once: a call whose channel doesn't open while others are under way says so |
-| `--max-call-seconds S` | the longest a call may last, 600 seconds by default. A call it cuts short is judged on what came before ([A truncated conversation](../concepts/results.md#a-truncated-conversation)), and a lower limit lowers the upper bound |
+| `--max-call-seconds S` | the longest a call may last, 600 seconds by default. A call it cuts short is judged on what came before ([A truncated conversation](../concepts/results.md#a-truncated-conversation)), and a limit below the estimate's call length lowers the estimate |
 | `--voice NAME` | the simulated user's voice, as its model names it, `marin` by default |
 
 The estimate needs no key and spends nothing. For the package `evenwhen init --voice` writes, one
 call of each scenario:
 
 ```text
-model cost: likely $0.2062, $0.4353 at the high end of the measured spread: Evenwhen's model calls on your provider keys. The agent's own model calls aren't included
-model cost upper bound: $10.0401, which --max-cost must cover. This isn't a forecast: it assumes every attempt's call lasting --max-call-seconds, and every possible model call, at its model's most expensive route, with its reply at the token limit
+2 conversations to play
+
+                 likely     high
+  playing       $0.1717  $0.3563
+  transcribing  $0.0114  $0.0210
+  judging       $0.0028  $0.0053
+  brief check   $0.0098  $0.0216
+  second pass   $0.0104  $0.0312
+  total         $0.2062  $0.4353
+
+The high figure allows for billed costs running as far above the likely figure as they did on 9 in 10 recorded runs, for longer calls and conversations played again, and for twice the likely number of flags in the second pass. --max-cost must be at least the high figure, and the command stops when what it has spent reaches --max-cost. Neither figure includes the agent's own model calls.
 ```
 
-`--max-cost` must be at least the upper bound, or the run refuses to start. The upper bound assumes
-every call, and every call placed again after a failure, lasts the whole `--max-call-seconds`, and
-every reply runs to its token limit; no real run comes near it. Once started, the run stops when it
-has spent `--max-cost`, so it never spends more ([A first run](../getting-started/first-run.md)).
+`playing` is the simulated user's live sessions. `--max-cost` must be at least the high figure, or
+the run refuses to start. Once started, the run stops when it has spent `--max-cost`, so it never
+spends more ([A first run](../getting-started/first-run.md)).
 
 The transcriber and the brief check are set in a profile passed with `--profile`, under
 `[transcriber]` and `[brief_check]`; `[brief_check] model = "none"` turns the brief check off

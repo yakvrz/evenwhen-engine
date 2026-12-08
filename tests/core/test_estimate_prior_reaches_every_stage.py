@@ -462,16 +462,6 @@ def test_no_run_of_charges_scales_the_estimate_below_the_floor(tmp_path):
     assert _pricing(measured).charged == CHARGE_SHARE_FLOOR
 
 
-def test_the_figure_at_the_token_cap_stays_the_tables(tmp_path):
-    """The charges scale the projection, never the worst case an approver
-    reads beside it."""
-    charged = _judging(priors_at(_charged(tmp_path / "a", contracts.JUDGE_STAGE, 0.25)))
-    unscaled = _judging(priors_at(runs_root_with(tmp_path / "b", calls(
-        contracts.JUDGE_STAGE, 40, prompt_tokens=1_000, output_tokens=50))))
-    assert charged["usd"] < unscaled["usd"]
-    assert charged["usd_at_the_token_cap"] == unscaled["usd_at_the_token_cap"]
-
-
 def test_a_zero_charge_where_the_table_bills_above_zero_is_no_charge(tmp_path):
     """A run of zero charges on a model the table prices says nothing of what
     the calls cost: it is billed from the table and measures no share."""

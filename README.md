@@ -12,7 +12,7 @@ evenwhen validate --package order_desk         # check it, with no model and no 
 evenwhen run --package order_desk --out-dir .evenwhen/runs/first \
   --agent-version order-desk-v1 --estimate     # what a run would cost, with no key
 evenwhen run --package order_desk --out-dir .evenwhen/runs/first \
-  --agent-version order-desk-v1 --max-cost 7   # play and judge, spending at most $7
+  --agent-version order-desk-v1 --max-cost 1   # play and judge, spending at most $1
 evenwhen report .evenwhen/runs/first --out results   # the results as one HTML page
 ```
 

@@ -39,7 +39,7 @@ def test_resume_plays_the_episodes_left_and_ends_as_one_run_played_in_one_go(tmp
     out = desk.runs_of(tmp_path) / "resumed"
     stopped_by_its_deadline(tmp_path, out)
     before = lineage_of(out)
-    estimated = resume(tmp_path, out, "--estimate")
+    estimated = resume(tmp_path, out, "--estimate", "--json")
     assert desk.concluded(estimated), estimated["stderr"]
     estimate = json.loads(estimated["stdout"])["estimate"]
     # The episodes left, played and judged; and the judging of the two the
@@ -104,7 +104,7 @@ def test_resume_refuses_a_flag_that_changes_the_run_and_a_changed_package(tmp_pa
     unjudged = resume(tmp_path, out, "--no-judge")
     assert "--no-judge would change it" in unjudged["stderr"]
     # A flag that names the value the run was played with is no change.
-    same = resume(tmp_path, out, "--max-turns", "32", "--agent-version", "desk-v1", "--estimate")
+    same = resume(tmp_path, out, "--max-turns", "32", "--agent-version", "desk-v1", "--estimate", "--json")
     assert desk.concluded(same), same["stderr"]
     # The package's files have changed since the run was played.
     requirements = package_of(tmp_path) / "requirements.py"
@@ -128,12 +128,12 @@ def test_a_run_whose_package_has_moved_resumes_under_it_where_package_names_it(t
     (tmp_path / "elsewhere").mkdir()
     moved = played_at.rename(tmp_path / "elsewhere" / played_at.name)
     before = _files(out)
-    unnamed = resume(tmp_path, out, "--estimate")
+    unnamed = resume(tmp_path, out, "--estimate", "--json")
     assert unnamed["code"] != 0
     assert (f"was played under the package at {played_at.resolve()}, which isn't a "
             "directory. Pass --package naming the package") in unnamed["stderr"]
     assert _files(out) == before
-    named = resume(tmp_path, out, "--package", str(moved), "--estimate")
+    named = resume(tmp_path, out, "--package", str(moved), "--estimate", "--json")
     assert desk.concluded(named), named["stderr"]
     assert json.loads(named["stdout"])["estimate"]["conversations"] == 2
 
@@ -194,24 +194,24 @@ def test_resume_removes_the_reports_judged_before_it(tmp_path):
 def test_resume_refuses_another_route_to_the_counterpart_or_other_code(tmp_path):
     out = desk.runs_of(tmp_path) / "elsewhere"
     stopped_by_its_deadline(tmp_path, out, customer=Routed(hold=CONVERSATIONS[2][0]))
-    routed = resume(tmp_path, out, "--estimate")
+    routed = resume(tmp_path, out, "--estimate", "--json")
     assert routed["code"] != 0
     assert "called the simulated user's model through https://scripted.invalid/v1" in (
         routed["stderr"])
-    same = resume(tmp_path, out, "--estimate", profile={"simulated_user": {"api_base_url": "https://scripted.invalid/v1"}})
+    same = resume(tmp_path, out, "--estimate", "--json", profile={"simulated_user": {"api_base_url": "https://scripted.invalid/v1"}})
     assert desk.concluded(same), same["stderr"]
     # Run from a source tree, another git revision is other code; whether the
     # working tree has changes is not compared.
     played = lineage_of(out)["code_revision"]
     other = {"vcs": "git", "git_sha": "0" * 40, "dirty": False}
     with mock.patch.object(code_revision, "capture_code_revision", lambda: other):
-        moved = resume(tmp_path, out, "--estimate", profile={"simulated_user": {"api_base_url": "https://scripted.invalid/v1"}})
+        moved = resume(tmp_path, out, "--estimate", "--json", profile={"simulated_user": {"api_base_url": "https://scripted.invalid/v1"}})
     assert moved["code"] != 0
     assert (f"was played by Evenwhen's source tree at {played['git_sha']}, and this is "
             f"its source tree at {'0' * 40}") in moved["stderr"]
     dirtied = {**played, "dirty": not played.get("dirty")}
     with mock.patch.object(code_revision, "capture_code_revision", lambda: dirtied):
-        same = resume(tmp_path, out, "--estimate", profile={"simulated_user": {"api_base_url": "https://scripted.invalid/v1"}})
+        same = resume(tmp_path, out, "--estimate", "--json", profile={"simulated_user": {"api_base_url": "https://scripted.invalid/v1"}})
     assert desk.concluded(same), same["stderr"]
 
 
@@ -228,10 +228,10 @@ def test_installed_evenwhen_is_named_by_its_version_alone(tmp_path):
     project = {"vcs": "git", "git_sha": "1" * 40, "dirty": True}
     with mock.patch.object(code_revision, "capture_environment", installed("1.4.0")), \
             mock.patch.object(code_revision, "capture_code_revision", lambda: project):
-        same = resume(tmp_path, out, "--estimate")
+        same = resume(tmp_path, out, "--estimate", "--json")
     assert desk.concluded(same), same["stderr"]
     with mock.patch.object(code_revision, "capture_environment", installed("1.5.0")):
-        upgraded = resume(tmp_path, out, "--estimate")
+        upgraded = resume(tmp_path, out, "--estimate", "--json")
     assert upgraded["code"] != 0
     assert "was played by Evenwhen 1.4.0, and this is Evenwhen 1.5.0" in (
         upgraded["stderr"])
@@ -250,14 +250,14 @@ def test_resume_takes_back_the_counterparts_effort_and_a_run_recording_none_play
     def resumed_at(out: Path) -> str:
         with mock.patch.object(play_job, "RunToEstimate",
                                wraps=play_job.RunToEstimate) as priced:
-            estimated = resume(tmp_path, out, "--estimate")
+            estimated = resume(tmp_path, out, "--estimate", "--json")
         assert desk.concluded(estimated), estimated["stderr"]
         return _asked(priced).counterpart.reasoning_effort
 
     reasoned = desk.runs_of(tmp_path) / "reasoned"
     stopped_by_its_deadline(tmp_path, reasoned, customer=Reasoned(hold=CONVERSATIONS[2][0]))
     assert resumed_at(reasoned) == "medium"
-    other = resume(tmp_path, reasoned, "--estimate",
+    other = resume(tmp_path, reasoned, "--estimate", "--json",
                    profile={"simulated_user": {"reasoning_effort": "low"}})
     assert other["code"] != 0
     assert ("[simulated_user] reasoning_effort low isn't what it was played with, medium"
@@ -267,7 +267,7 @@ def test_resume_takes_back_the_counterparts_effort_and_a_run_recording_none_play
     stopped_by_its_deadline(tmp_path, recorded_none)
     assert "reasoning_effort" not in lineage_of(recorded_none)["config"]["counterpart"]["provider"]
     assert resumed_at(recorded_none) == "none"
-    other = resume(tmp_path, recorded_none, "--estimate",
+    other = resume(tmp_path, recorded_none, "--estimate", "--json",
                    profile={"simulated_user": {"reasoning_effort": "low"}})
     assert other["code"] != 0
     assert ("[simulated_user] reasoning_effort low isn't what it was played with, none"

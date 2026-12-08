@@ -112,7 +112,7 @@ def pass_estimate(package: Package, run_path: Path,
                             if brief_checking is not None else {}),
                          **({"second_pass": re_reading} if re_reading is not None else {}),
                          **_wall_clock(at_once, judging, brief_checking),
-                         "cost_usd": cost_usd(0.0, 0.0, 0.0, judging, brief_checking,
+                         "cost_usd": cost_usd(0.0, 0.0, judging, brief_checking,
                                               re_reading)}}
 
 

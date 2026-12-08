@@ -142,9 +142,8 @@ operations and `snapshot`.
 ## Estimate
 
 What `run --estimate` or `judge --estimate` expects the command's model calls to cost, with no key
-and no model call: the likely cost (`usd_projected`), a high figure from the spread recorded passes
-measured (`usd_reserved`), and the upper bound (`usd_at_the_token_cap`), which `--max-cost` must
-cover.
+and no model call: the likely cost (`usd_projected`), and a high figure from the spread recorded
+passes measured (`usd_reserved`), which `--max-cost` must cover.
 
 ## Event
 
@@ -183,6 +182,13 @@ in `report.json`.
 The things a brief is about, each with its label: a dict from the words the text uses to the things,
 or a list, which labels each thing by its kind. On a prompt, each appears under its label, such as
 `the order`.
+
+## High figure
+
+The estimate's figure that `--max-cost` must cover, `usd_reserved`: each stage's likely cost raised
+by the spread of billed over projected that recorded passes measured, the 90th percentile, and on a
+spoken run, by longer calls and conversations played again. A command stops when what it has spent
+reaches `--max-cost`, whatever the estimate said.
 
 ## Instructions
 
@@ -486,11 +492,6 @@ conversation](../concepts/results.md#a-truncated-conversation)).
 ## Turn
 
 One go in the conversation: a message from the simulated user or a response from the agent.
-
-## Upper bound
-
-The most an estimate can come to: `usd_at_the_token_cap`, with every possible call made and every
-reply at its token limit.
 
 ## Utterance
 

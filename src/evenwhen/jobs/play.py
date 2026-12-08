@@ -57,6 +57,7 @@ from evenwhen.jobs.models import (
     BRIEF_CHECK,
     COUNTERPART,
     JUDGE,
+    NO_SECOND_PASS,
     Judges,
     JudgingModels,
     judged_by,
@@ -151,6 +152,24 @@ class _Run:
     limits: PlayingLimits
 
 
+def _refuse_a_second_pass(settings: PlaySettings) -> None:
+    """Refuse a run that judges nothing but sets a second pass, which only reads the judge's
+    flags again."""
+    if settings.second_pass_model == NO_SECOND_PASS:
+        return
+    named = [key for key, setting in (("model", "second_pass_model"),
+                                      ("reasoning_effort", "second_pass_reasoning_effort"))
+             if setting in settings.chosen]
+    if named:
+        keys = " and ".join(f"[second_pass].{key}" for key in named)
+        said = (f"the profile sets {keys}, but the run judges nothing for a second pass to read "
+                "again")
+        raise Refusal(said, f": remove [second_pass] from the profile, or set its model to "
+                      f"\"{NO_SECOND_PASS}\"",
+                      cli_statement=f"the profile sets {keys}, but --no-judge judges nothing "
+                      "for a second pass to read again")
+
+
 def _the_run(request: PlayRequest) -> _Run:
     """What the run is played and judged under, each part refused where its settings, the
     package or the run resumed rule it out."""
@@ -163,7 +182,9 @@ def _the_run(request: PlayRequest) -> _Run:
                       "it played", "pass --package, or --resume to resume the run in --out-dir "
                       "under the package it played", cli_statement="")
     judge_model = brief_check_model = second_pass_model = None
-    if not settings.no_judge:
+    if settings.no_judge:
+        _refuse_a_second_pass(settings)
+    else:
         judge_model = refused_judge_model(settings)
         settings, second_pass_model = the_second_pass_model(settings, judge_model)
     package = load_package(settings.package, observer, request.loading, origin=settings.origin,

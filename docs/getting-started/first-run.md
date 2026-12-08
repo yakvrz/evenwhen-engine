@@ -13,34 +13,27 @@ evenwhen run --package order_desk --agent-version order-desk-v1 \
   --out-dir .evenwhen/runs/order_desk/first --estimate
 ```
 
-It prints to stderr (the full estimate goes to stdout as JSON):
+It prints:
 
 ```text
-model cost: likely $0.0216, $0.0582 at the high end of the measured spread: Evenwhen's model calls on your provider keys. The agent's own model calls aren't included
-model cost upper bound: $6.8909, which --max-cost must cover. This isn't a forecast: it assumes every possible model call, at its model's most expensive route, with its reply at the token limit
-            2  conversations
-          7.3  playing.simulated_user.calls
-  $    0.0090  playing.simulated_user.usd
-          7.2  playing.agent_informational.turns   (the agent's side: your key pays)
-            7  judging.calls
-  $    0.0026  judging.usd
-  $    0.0216  cost_usd.usd_projected
-  $    0.0582  cost_usd.usd_reserved
-  $    6.8909  cost_usd.usd_at_the_token_cap
-  [...]
-second pass: likely $0.0099 by openai/gpt-6.1-terra, $0.0222 if every prompt gets a flag. The figures above include the likely cost. It runs under the same --max-cost. [...]
+2 conversations to play
+
+                likely     high
+  playing      $0.0090  $0.0235
+  judging      $0.0026  $0.0049
+  second pass  $0.0099  $0.0298
+  total        $0.0216  $0.0582
+
+The high figure allows for billed costs running as far above the likely figure as they did on 9 in 10 recorded runs, and for twice the likely number of flags in the second pass. --max-cost must be at least the high figure, and the command stops when what it has spent reaches --max-cost. Neither figure includes the agent's own model calls.
 ```
 
-The first line is what the run will likely cost, and the high end of the spread measured on recorded runs.
-The second is the upper bound: every model call the run could make, at its model's most expensive route,
-with every reply at the token limit. No run comes near it, but `--max-cost` must cover it, so a run can
-never be started that could spend more than you allowed.
+`playing` is the simulated user, `judging` the judge, and the second pass re-reads each prompt the judge
+flags with a stronger model.
 
-`playing` is the simulated user and `judging` the judge. The judge's prompt count comes from running each
-rule's code, with no model, on synthetic conversations as long as `--max-turns` allows. The second pass
-re-reads each prompt the judge flags with a stronger model; its cost depends on how many flags there are,
-so the last line prices it on an assumption. The agent's own turns are counted and never priced: the
-scaffold's agent is scripted, and your own agent's model calls are billed to you outside Evenwhen.
+The judge's prompt count comes from running each rule's code, with no model, on synthetic conversations
+as long as `--max-turns` allows. The agent's own turns are never priced: the scaffold's agent is scripted,
+and your own agent's model calls are billed to you outside Evenwhen. `--json` prints the whole estimate,
+with what each figure rests on.
 
 ## Start the mocks
 
@@ -113,11 +106,11 @@ run, because no run is listening yet; that's expected.
 
 The run needs the provider's key, `OPENROUTER_API_KEY`, in your environment or in `.env`
 ([Installation](install.md#provider-setup)), and `--max-cost`, the most it may spend in US dollars, at
-least the estimate's upper bound:
+least the estimate's high figure:
 
 ```bash
 evenwhen run --package order_desk --agent-version order-desk-v1 \
-  --out-dir .evenwhen/runs/order_desk/first --max-cost 7
+  --out-dir .evenwhen/runs/order_desk/first --max-cost 1
 ```
 
 The run stops once what it has spent reaches `--max-cost`, keeping what it paid for. It listens for the

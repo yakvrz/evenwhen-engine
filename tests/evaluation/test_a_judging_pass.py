@@ -355,7 +355,7 @@ def test_the_judges_answers_are_kept_under_its_stage_and_read_back_by_it(unjudge
 def _estimate(tmp_path: Path, *argv: str) -> dict:
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
-        assert lab_command.main([*argv, *MODELS, "--estimate",
+        assert lab_command.main([*argv, *MODELS, "--estimate", "--json",
                                  *desk.profiled(tmp_path, **UNREASONED)]) == 0
     return json.loads(printed.getvalue().splitlines()[-1])["estimate"]
 
