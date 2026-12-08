@@ -18,7 +18,6 @@ from evenwhen.episodes.deadline import Deadline
 from evenwhen.evaluation.stop_watcher import CHECKED_EVERY
 from evenwhen.jobs.judge_again import judge
 from evenwhen.jobs.play import play
-from evenwhen.jobs.play_settings import PlayRequest
 from four_files import variant
 from library_runs import _request
 from test_a_registered_agent import RATES
@@ -122,24 +121,17 @@ def test_a_run_whose_agent_stops_answering_part_way_is_finished_by_resuming(tmp_
     assert not resumed.failed and (run / "report.json").is_file()
 
 
-def test_a_run_no_span_reached_is_finished_by_resuming_with_no_spans_allowed(tmp_path):
+def test_a_run_no_span_reached_stops_and_cannot_be_resumed(tmp_path):
     # The desk reports no tool call of its own, and exports no span.
     silent = desk.SCRIPTED_AGENT.replace("        if call is None:\n", "        if True:\n")
     package = variant(tmp_path, files={"agent.py": silent})
     run = desk.runs_of(tmp_path) / "no_spans"
-    def asked(customer, *, spans: bool, **settings) -> PlayRequest:
-        request = _request(package, run, ScriptedClients(customer, desk.judge()),
-                           settings={"no_judge": True, **settings})
-        return dataclasses.replace(request, settings=dataclasses.replace(
-            request.settings, allow_no_spans=not spans))
-
-    stopped = play(asked(desk.Customer(), spans=True))
-    assert stopped.failed
-    assert stopped.unfinished == Unfinished("no_spans", BY_RESUMING, allow_no_spans=True)
-    with pytest.raises(Refusal):
-        play(asked(desk.Customer(), spans=True, resume=True))
-    resumed = play(asked(desk.Customer(desk.CONVERSATIONS[1:]), spans=False, resume=True))
-    assert not resumed.failed and resumed.unfinished is None
+    stopped = play(_request(package, run, ScriptedClients(desk.Customer(), desk.judge()),
+                            settings={"no_judge": True}))
+    assert stopped.failed and stopped.unfinished is None
+    with pytest.raises(Refusal, match="no span from the agent reached it"):
+        play(_request(package, run, ScriptedClients(desk.Customer(), desk.judge()),
+                      settings={"no_judge": True, "resume": True}))
 
 
 def test_a_run_whose_judging_a_provider_failed_is_finished_by_judging(tmp_path):
@@ -162,6 +154,6 @@ def test_a_judging_stopped_short_is_finished_by_judging_again(tmp_path):
     stopped = judge(_judging(found, run, told, deadline=Deadline(time.monotonic() - 60.0, 1.0)))
     assert stopped.failed and stopped.unfinished == Unfinished("deadline", BY_JUDGING)
     assert told.stated and not any(one.startswith("judge: ") for one in told.stated)
-    assert "judge: the 1s limit from --deadline-seconds" in told.statuses()
+    assert "judge: the 1s deadline passed during judging" in told.statuses()
     finished = judge(_judging(found, run, Collected()))
     assert not finished.failed and finished.unfinished is None

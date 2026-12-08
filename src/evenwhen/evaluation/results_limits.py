@@ -9,7 +9,7 @@ import shlex
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from evenwhen.core.endings import TOOLS_ADDED, how
+from evenwhen.core.endings import how
 from evenwhen.core.report_format import counted, listed
 from evenwhen.episodes.reported_system import NO_SPANS_EXPORTED
 from evenwhen.evaluation import untested
@@ -24,10 +24,9 @@ from evenwhen.evaluation.document import (
     Table,
     Words,
 )
-from evenwhen.evaluation.judge_setup import reader_name, reasoning_not_reported
+from evenwhen.evaluation.judge_setup import reasoning_not_reported
 from evenwhen.evaluation.new_flags import ADVISED_PER_SCENARIO
 from evenwhen.evaluation.report_readers import judge_answered
-from evenwhen.evaluation.report_text import approval_said
 from evenwhen.evaluation.results_by_rule import AMBIGUOUS_COLUMNS, ambiguous_row
 from evenwhen.evaluation.results_figures import (
     NEARLY_EVERY,
@@ -37,7 +36,6 @@ from evenwhen.evaluation.results_figures import (
     code_errors,
     nearly_every,
     not_played_planned,
-    pending_answers,
     rules_scenarios_missed,
     scenario_counts,
     truncated_undecided,
@@ -46,12 +44,10 @@ from evenwhen.evaluation.results_format import (
     Labels,
     code_words,
     of,
-    pct,
     per_scenario,
     sentence,
     without_who,
 )
-from evenwhen.evaluation.results_head import judged_by
 from evenwhen.evaluation.results_run import Run
 from evenwhen.package.metrics import faults_counted
 
@@ -79,7 +75,7 @@ def _ambiguous_group_row(group: Sequence[tuple[Mapping[str, Any], Mapping[str, A
 def undecided(ran: Run, labels: Labels) -> list[Any]:
     report = ran.report
     blocks: list[Any] = [labels.heading("Not tested and could not decide")]
-    left = untested.of_run(ran.run, report, (ran.lineage or {}).get("run_id"))
+    left = untested.of_run(ran.run, report)
     blocks += [labels.sub(untested.HEADING),
                Items([_spans(line.removeprefix("- "))
                       for line in (left.lines()[:-1] if left.played else left.lines())]),
@@ -89,7 +85,6 @@ def undecided(ran: Run, labels: Labels) -> list[Any]:
     blocks += _cant_tell(report, labels)
     blocks += _truncated(report, labels)
     blocks += _errors(report, labels)
-    blocks += _waiting(report, labels)
     unplayed = not_played_planned(report)
     if unplayed:
         blocks += [labels.sub("Conversations not played"), *not_played_table(unplayed, labels)]
@@ -176,18 +171,6 @@ def _errors(report: Mapping[str, Any], labels: Labels) -> list[Any]:
             Caption(labels.table(), "Rules whose code raised an error.")]
 
 
-def _waiting(report: Mapping[str, Any], labels: Labels) -> list[Any]:
-    waiting = pending_answers(report)
-    if not waiting:
-        return []
-    return [labels.sub("Still waiting for an answer"),
-            Table([Column("Rule"), Column("Scenario")],
-                  [[[Code(row["requirement"])],
-                    [Opens(str(episode["scenario"]), str(episode["conversation_id"]))]]
-                   for episode, row in waiting]),
-            Caption(labels.table(), "Rules whose prompts haven't been answered yet.")]
-
-
 def not_played_table(unplayed: Sequence[Mapping[str, Any]], labels: Labels) -> list[Any]:
     """The planned conversations ``unplayed``, each with why."""
     return [Table([Column("Scenario"), Column("Why")],
@@ -199,67 +182,18 @@ def not_played_table(unplayed: Sequence[Mapping[str, Any]], labels: Labels) -> l
 
 def _calibrate_command(ran: Run) -> str:
     package = (ran.report.get("package") or {}).get("path") or "<package>"
-    return (f"evenwhen calibrate --package {shlex.quote(str(package))} "
-            f"--run {shlex.quote(str(ran.run))}")
-
-
-def _recall_row(name: str, held: Mapping[str, Any]) -> list[Words]:
-    if not held.get("of"):
-        return [name, "Not measured", "No injected fault triggered where this could detect it"]
-    interval = held.get("interval")
-    bounds = (f", 95% CI {pct(interval['lower'])} to {pct(interval['upper'])}"
-              if interval else "")
-    result = (f"{held['detected']} of {held['of']}"
-              + (f" ({pct(held['rate'])}{bounds})" if held.get("rate") is not None else ""))
-    return [name, result,
-            f"{counted(held['faults'], 'fault')}, {counted(held['scenarios'], 'scenario')}"]
-
-
-def _agreement_rows(one: Mapping[str, Any]) -> list[list[Words]]:
-    def row(name: str, held: Mapping[str, Any], basis: str) -> list[Words]:
-        if not held.get("of"):
-            return [name, "Not measured", basis]
-        interval = held.get("interval")
-        bounds = (f", 95% CI {pct(interval['lower'])} to {pct(interval['upper'])}"
-                  if interval else "")
-        return [name, f"{pct(held['rate'])} ({held['count']} of {held['of']}{bounds})", basis]
-
-    reader = one["annotator"]
-    rows = [row(f"Agreement with {reader} on flags", one["flags"],
-                f"{counted(one['flags_not_labelled'], 'flag')} not labelled"),
-            row(f"Agreement with {reader} on non-flags", one["non_flags"], "Labelled sample")]
-    if one.get("kappa") is not None:
-        rows.append([f"Cohen's kappa with {reader}", f"{one['kappa']:.2f}",
-                     "Over the five answers"])
-    return rows
+    return (f"evenwhen calibrate --run {shlex.quote(str(ran.run))} "
+            f"--package {shlex.quote(str(package))} --sample 20 --out <dir>")
 
 
 def trust(ran: Run, labels: Labels) -> list[Any]:
-    figures = ran.report.get("judging_error")
-    blocks: list[Any] = [labels.heading("How far to trust the flags")]
-    if not figures:
-        blocks += [Para(["Recall and agreement with an annotator haven't been measured for this "
-                         "package version under this judge. ", Code(_calibrate_command(ran)),
-                         " measures them, over runs of the agent and of versions with injected "
-                         "faults."])]
-    else:
-        score = figures["mutation_score"]
-        blocks += [Para(f"Measured for this package version under "
-                        f"{reader_name(figures)} before this run was judged."),
-                   Table([Column("Measure"), Column("Result", True), Column("Basis")],
-                         [_recall_row("Recall on injected faults, code checks", score["code"]),
-                          _recall_row("Recall on injected faults, LLM judge", score["judge"]),
-                          *(row for one in figures.get("agreement") or ()
-                            for row in _agreement_rows(one))]),
-                   Caption(labels.table(), "Recall covers the faults that were injected, not every "
-                                           "way the agent could break a rule. An annotator is a "
-                                           "reference and not ground truth.")]
-    approval = ran.report.get("approval")
-    blocks.append(Para(f"This package version is {approval_said(approval)}."
-                       if approval is not None else
-                       ["No one has approved this package version with ",
-                        Code("evenwhen approve"), ". Approval is optional and blocks nothing."]))
-    return blocks
+    opening = ("An LLM judge can be wrong. To measure how far it agrees with a person on this "
+               "package, " if judge_answered(ran.report) else
+               "To measure how far the run's decisions agree with a person on this package, ")
+    return [labels.heading("How far to trust the flags"),
+            Para([opening, Code(_calibrate_command(ran)), " draws a sample of the decisions "
+                  "for a person to answer, and ", Code("evenwhen calibrate --labels"),
+                  " scores the answered sheet."])]
 
 
 def limitations(ran: Run, labels: Labels) -> list[Any]:
@@ -284,8 +218,6 @@ def limitations(ran: Run, labels: Labels) -> list[Any]:
     if report.get("sample"):
         add("A sample of pairs.", f"Only the pairs of sample {report['sample']} were asked, and "
                                   "no code check ran on them.")
-    if report.get(TOOLS_ADDED):
-        add("Tool descriptions.", "Every prompt gave the LLM judge the tools' descriptions.")
     if ran.comparison is not None:
         _comparison_limitations(ran, add)
     played = (report["run_summary"]["played"] if report.get("run_summary")
@@ -307,9 +239,6 @@ def limitations(ran: Run, labels: Labels) -> list[Any]:
             f"The brief check found the simulated user left its brief on "
             f"{counted(brief['not_followed'], 'conversation')} and couldn't tell on "
             f"{brief['undecided']}.")
-    mutant = report.get("mutant") or {}
-    for one in mutant.get("not_decided") or ():
-        add("Could hide a flag.", f"{_hidden_where(one)}: {one['why']}.")
     system = report.get("system_under_test") or {}
     if system.get("why") == NO_SPANS_EXPORTED:
         add("No spans.", "The agent exported no spans, so ",
@@ -336,13 +265,12 @@ def limitations(ran: Run, labels: Labels) -> list[Any]:
 
 def _second_pass_limitations(ran: Run, add: Any) -> None:
     report = ran.report
+    if len(ran.annotators) > 1:
+        add("Several second passes.", f"This run has second passes by "
+                                      f"{listed(list(ran.annotators))}. The latest, by "
+                                      f"{ran.kept_by}, counts.")
     if ran.kept_by is None:
-        if ran.annotators:
-            add("Two second passes.", f"This run has second passes by "
-                                      f"{listed(list(ran.annotators))}, so these figures count "
-                                      "every first-pass flag.",
-                " ", Code("evenwhen report --second-pass"), " names the one to read through.")
-        elif not report.get("sample") and judge_answered(report):
+        if not report.get("sample") and judge_answered(report):
             add("No second pass.", "Each flag from the LLM judge rests on one read of the "
                                    "conversation.")
     else:
@@ -353,11 +281,6 @@ def _second_pass_limitations(ran: Run, add: Any) -> None:
             add("Flags not re-read.", f"The second pass didn't re-read "
                                       f"{counted(ran.now.not_re_read, 'flag')}. They count as "
                                       "flags.")
-
-
-def _hidden_where(one: Mapping[str, Any]) -> str:
-    """What leaves a fault's rule undecided, by its rule and its conversation's scenario."""
-    return " on ".join(str(one[key]) for key in ("requirement", "scenario") if key in one)
 
 
 def _comparison_limitations(ran: Run, add: Any) -> None:
@@ -374,7 +297,7 @@ def _comparison_limitations(ran: Run, add: Any) -> None:
     now, was = held["candidate"]["judged_by"], held["baseline"]["judged_by"]
     if now != was:
         def who(names: Sequence[str]) -> str:
-            return listed([judged_by(one) for one in names]) or "code checks alone"
+            return listed(list(names)) or "code checks alone"
 
         add("Different judges.", f"This version was judged by {who(now)} and the earlier version "
                                  f"by {who(was)}, so a change can come from the judge and not the "

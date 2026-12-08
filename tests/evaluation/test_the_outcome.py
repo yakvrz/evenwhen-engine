@@ -1240,7 +1240,7 @@ def test_a_logged_call_sends_its_system_and_schema_and_keeps_the_schemas_fingerp
     assert row.schema_sha256 == sha256_text(canonical_json(schema))
     page = whole_of({"system": "the system message", "user": "the prompt", "schema": schema})
     assert (row.prompt, row.prompt_sha256) == (page, sha256_text(page))
-    assert row.to_dict()["schema"] == "evenwhen.call_record.v11"
+    assert row.to_dict()["schema"] == "evenwhen.call_record.v1"
     assert (row.requirement, row.prefix_sha256) == ("no_refund", "the prefix")
     assert "trial" not in row.to_dict()
 

@@ -92,7 +92,7 @@ jobs:
         run: python -m venv /tmp/wheel-venv && /tmp/wheel-venv/bin/pip install --quiet dist/*.whl
 
       - name: Keyless first run from outside the checkout
-        run: python tests/fixtures/wheel_smoke/run.py --command /tmp/wheel-venv/bin/evenwhen
+        run: python tests/fixtures/wheel_smoke/smoke.py --command /tmp/wheel-venv/bin/evenwhen
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

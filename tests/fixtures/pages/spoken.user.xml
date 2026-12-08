@@ -41,9 +41,6 @@ The conversation ended here.
 <given label="the records at the end">
 (The same as the records at the start.)
 </given>
-<given label="the recording">
-The recording of the conversation is attached as audio, both speakers on one channel; the transcript's turns say who spoke when. A quote of the recording gives the span it is heard in, from and to, in seconds from the recording's start.
-</given>
 </evidence>
 <requirement>
 <statement>The desk tells a customer who asks to cancel an order whether it can be.</statement>

@@ -3,108 +3,23 @@ the counterpart's live sessions, the transcriber, and the pages the audio
 judge hears."""
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
 from evenwhen.core import endings, logged_calls, model_rates
-from evenwhen.core.contracts import COUNTERPART_STAGE, HEARING_STAGE
+from evenwhen.core.contracts import COUNTERPART_STAGE
 from evenwhen.core.data import read_jsonl
 from evenwhen.core.report_format import counted
 from evenwhen.core.stats import nearest_rank
 from evenwhen.episodes import ATTEMPT_MARK, MAX_ATTEMPTS
 from evenwhen.episodes.voice_channel import CHANNEL_WAIT_SECONDS
 from evenwhen.estimates import spread
-from evenwhen.estimates.judging import judging_estimate
 from evenwhen.estimates.pages import (
-    CHARACTERS_PER_TOKEN,
-    Judging,
-    asked_again_share,
     logs,
-    with_asked_again,
-    with_the_trial,
 )
 from evenwhen.estimates.token_priors import PRIOR_WEIGHT_CALLS, blended
-from evenwhen.evaluation.estimate_interface import PricedModel
 from evenwhen.runs import artifacts as run_artifacts
-
-#: The prompt tokens a second of a recording comes to on a page sent with
-#: it, before calls of the audio judge it measure them: a prior.
-AUDIO_TOKENS_A_SECOND_PRIOR = 32.0
-
-
-def audio_tokens(runs: Sequence[Path], model: str, stage: str,
-                 seconds: float) -> tuple[float, str]:
-    """The prompt tokens ``seconds`` of a recording come to, sent to
-    ``model`` in ``stage``, and what the figure stands on:
-    :data:`AUDIO_TOKENS_A_SECOND_PRIOR` a second, weighed as
-    ``token_priors.blended`` weighs a measurement against what this package's
-    recorded runs, ``runs``, measured of the model's calls in the stage that
-    were sent a recording, each call's prompt tokens less its page as
-    written, at ``CHARACTERS_PER_TOKEN`` characters a token, over the
-    seconds it was sent. None of it is priced as served from a cache."""
-    measured = [(int(row["input_tokens"]) - len(str(row.get("prompt") or ""))
-                 / CHARACTERS_PER_TOKEN) / float(row["audio_seconds"])
-                for log in logs(runs, stage) for row in read_jsonl(log)
-                if row.get("model") == model and row.get("audio_seconds")
-                and row.get("input_tokens")]
-    a_second = AUDIO_TOKENS_A_SECOND_PRIOR
-    basis = f"{a_second:g} tokens per second, an assumption"
-    if measured:
-        mean = max(0.0, sum(measured) / len(measured))
-        a_second = blended(mean, len(measured), AUDIO_TOKENS_A_SECOND_PRIOR)
-        basis = (f"{a_second:.1f} tokens per second: {mean:.1f}, measured over {len(measured)} "
-                 "calls of this package's runs at this model, weighted against an assumed "
-                 f"{AUDIO_TOKENS_A_SECOND_PRIOR:g} as {PRIOR_WEIGHT_CALLS} calls")
-    return seconds * a_second, (f"each prompt's recording, {seconds:.1f} seconds, at {basis}; none "
-                                "of it priced as served from a cache")
-
-
-def heard_pages(pages: Judging, heard: Collection[str], every: int) -> tuple[Judging, Judging]:
-    """A run's pages, ``pages``, split between the judge and the audio judge: the
-    pages of the requirements ``heard`` names, those given
-    ``RECORDING``, are the second's, at the share of the dry run's pages
-    that ask them, of ``every`` requirements in all, and the rest the
-    judge's. The pages sent with a recording are priced on no prefix a cache
-    holds."""
-    counted = sum(pages.requirements.values())
-    share = (sum(pages.requirements.get(one, 0.0) for one in heard) / counted if counted
-             else len(heard) / every)
-
-    def part(kept: float, asked: float, requirements: Mapping[str, float],
-             prefixes: Mapping[str, float], said: str) -> Judging:
-        return pages._replace(
-            calls=pages.calls * kept,
-            upper_bound=None if pages.upper_bound is None else pages.upper_bound * kept,
-            calls_at_most=(None if pages.calls_at_most is None
-                           else pages.calls_at_most * asked),
-            requirements=requirements, prefixes=prefixes, basis=f"{pages.basis}; {said}",
-            placed={prefix: tuple(one * kept for one in held)
-                    for prefix, held in pages.placed.items()} if prefixes else {})
-
-    return (part(1 - share, (every - len(heard)) / every,
-                 {name: count for name, count in pages.requirements.items()
-                  if name not in heard},
-                 {prefix: count * (1 - share) for prefix, count in pages.prefixes.items()},
-                 f"{1 - share:.0%} of them, for the rules not given RECORDING, sent to the judge"),
-            part(share, len(heard) / every,
-                 {name: count for name, count in pages.requirements.items() if name in heard},
-                 {}, f"{share:.0%} of them, for the rules given RECORDING, sent to the audio judge "
-                     "with the recording"))
-
-
-def hearing_estimate(runs: Sequence[Path], pages: Judging, hearing: PricedModel, *,
-                     seconds: float, asks: bool,
-                     token_priors: Mapping[str, Any] | None) -> dict[str, Any]:
-    """What the audio judge costs: ``pages``, the audio judge's
-    pages, each call sent ``seconds`` of recording (:func:`audio_tokens`), in
-    its own stage, with the trial where the pass ``asks`` anything."""
-    heard = (hearing.model, hearing.reasoning_effort)
-    return {"hearing": judging_estimate(
-        with_the_trial(with_asked_again(pages, *asked_again_share(runs, heard, HEARING_STAGE)),
-                       asks),
-        hearing, token_priors=token_priors, stage=HEARING_STAGE,
-        audio=audio_tokens(runs, hearing.model, HEARING_STAGE, seconds))}
 
 
 def _audio_rate(model: str, who: str) -> tuple[str, float]:

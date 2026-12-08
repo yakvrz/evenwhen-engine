@@ -4,7 +4,7 @@ _Generated from `evenwhen.authoring` — do not hand-edit; run `python -m evenwh
 
 A package is `registration.json`, which declares how the agent, by chat or by voice, and the test hooks are reached, and four Python files. `agent.py` says what the agent's tools are, `environment.py` what the records are, `requirements.py` has the rules, and `scenarios.py` has the scenarios. They use the API below. The agent is reached through a registered endpoint ([`registration.json`](../concepts/agent.md#registrationjson)), which nothing here declares.
 
-### `requirement(*, statement: 'str', given: 'tuple[Reference | INSTRUCTIONS | RECORDING, ...]' = ()) -> 'Callable[[Callable[[], None]], Requirement]'`
+### `requirement(*, statement: 'str', given: 'tuple[Reference | INSTRUCTIONS, ...]' = ()) -> 'Callable[[Callable[[], None]], Requirement]'`
 
 `from evenwhen.authoring import requirement`
 
@@ -15,8 +15,7 @@ parameters, whose body reads the conversation.
 ``AGENT_NAME``. Spacing in it is collapsed to single spaces. ``given`` is
 what the judge sees besides the conversation, the tools' descriptions and
 the records: each reference the statement names, ``INSTRUCTIONS`` if what
-you told the agent is evidence the rule needs, and ``RECORDING`` if the
-audio judge judges it on a spoken conversation's recording. A rule given
+you told the agent is evidence the rule needs. A rule given
 nothing is judged on the conversation, with its calls and results, the
 tools' descriptions and the records alone.
 
@@ -155,23 +154,12 @@ What you told the agent, given to a rule that needs it as evidence:
 shows the instructions the agent reported and, before each response they
 changed for, what changed. A rule not given it is judged without them.
 
-### `RECORDING`
-
-`from evenwhen.authoring import RECORDING`
-
-A spoken conversation's recording, given to a rule judged by the audio
-judge: ``@requirement(statement=..., given=(RECORDING,))``. The prompt
-then includes the recording, with the agent's track and the simulated
-user's, and a flag can quote a span of it by its times and the words heard
-there. A rule not given it is judged on the transcript. A package with no
-voice endpoint can't use it.
-
 ### `standard(name: 'str', version: 'int', *, rules: 'Any' = None, removed: 'Any' = (), parameters: 'Any' = None) -> 'Adoption'`
 
 `from evenwhen.authoring import standard`
 
 Take ready-made rules from a standard Evenwhen publishes, such as
-``standard("Statements", 5, rules=("says_an_action_happened_only_once_confirmed",))``.
+``standard("Statements", 1, rules=("says_an_action_happened_only_once_confirmed",))``.
 Nothing from a standard applies unless the package takes it. Each rule taken
 is one of the package's rules, judged like the package's own, with the
 standard's sentence as its statement, in the standard's order. ``name`` and

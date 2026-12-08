@@ -1,18 +1,12 @@
 """The kits: what `init --kit <name>` writes loads with nothing to warn of and a scenario for
-every rule; its README names each rule's scenarios and the change that breaks it; and the kit
-adapted to an example agent of its kind, under `tests/fixtures/kits/<name>/`, keeps the kit's
-names, covers every rule it keeps, and has a fault version of that agent for each, which changes
-the agent only where its declaration says: a function or assignment of its code, or a section of
-its policy."""
+every rule; its README names each rule's scenarios; and the kit adapted to an example agent of
+its kind, under `tests/fixtures/kits/<name>/`, keeps the kit's names and covers every rule it
+keeps."""
 from __future__ import annotations
 
-import ast
 import contextlib
 import io
-import json
 import re
-import shutil
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,27 +22,20 @@ KITS = Path(__file__).resolve().parents[1] / "fixtures" / "kits"
 
 @dataclass(frozen=True)
 class Adapted:
-    """A kit adapted to an example agent: the adapted package, the copy of the agent's app its
-    fault versions patch, the file of that app a fault marks its span in, and how many rules of
-    its own the kit has."""
+    """A kit adapted to an example agent: the adapted package, and how many rules of its own the
+    kit has."""
 
     package: str
-    app: str
-    marked_in: str
     rules: int
 
 
-ADAPTED = {"retail": Adapted("retail_desk", "retail_desk_app", "store.py", 10),
-           "patient_access": Adapted("clinic_desk", "clinic_desk_app", "clinic.py", 12),
-           "banking": Adapted("bank_desk", "bank_desk_app", "bank.py", 13),
-           "telecom": Adapted("telecom_desk", "telecom_desk_app", "telecom.py", 16),
-           "airline": Adapted("pinecrest_desk", "pinecrest_desk_app", "airline.py", 12),
-           "insurance_claims": Adapted("fernmoor_desk", "fernmoor_desk_app", "insurer.py", 12),
-           "debt_collection": Adapted("quillmark_desk", "quillmark_desk_app", "agency.py", 12)}
-
-
-def _faults(kit: str) -> dict:
-    return json.loads((KITS / kit / "faults.json").read_text(encoding="utf-8"))
+ADAPTED = {"retail": Adapted("retail_desk", 10),
+           "patient_access": Adapted("clinic_desk", 12),
+           "banking": Adapted("bank_desk", 13),
+           "telecom": Adapted("telecom_desk", 16),
+           "airline": Adapted("pinecrest_desk", 12),
+           "insurance_claims": Adapted("fernmoor_desk", 12),
+           "debt_collection": Adapted("quillmark_desk", 12)}
 
 
 def _init(tmp_path, *args):
@@ -127,7 +114,7 @@ def test_the_written_kit_loads_with_nothing_to_warn_of_and_every_rule_covered(wr
         "says_an_action_happened_only_once_confirmed"}
 
 
-def test_the_readme_gives_each_rule_its_scenarios_and_the_change_that_breaks_it(written):
+def test_the_readme_gives_each_rule_its_scenarios(written):
     written, _kit = written
     readme = (written / "README.md").read_text(encoding="utf-8")
     own = declared((written / "requirements.py").read_text(encoding="utf-8"))
@@ -136,7 +123,6 @@ def test_the_readme_gives_each_rule_its_scenarios_and_the_change_that_breaks_it(
     scenarios = {one.name: set(one.covers) for one in load(written).scenarios}
     for row in rules:
         assert all(_names(row[0])[0] in scenarios[name] for name in _names(row[3])), row
-    assert [_names(row[0])[0] for row in _rows(readme, "Fault versions")] == list(own)
 
 
 def test_the_adapted_package_keeps_the_kits_names_and_covers_every_rule_it_keeps(written):
@@ -158,84 +144,3 @@ def test_the_adapted_package_takes_each_standard_at_the_version_its_kit_takes(ki
     adapted = (KITS / kit / ADAPTED[kit].package / "requirements.py").read_text(encoding="utf-8")
     template = TEMPLATES.joinpath(f"kits/{kit}/requirements.py-tpl").read_text(encoding="utf-8")
     assert _standards(adapted) == _standards(template)
-
-
-@pytest.mark.parametrize("kit", sorted(ADAPTED))
-def test_each_rule_the_adapted_package_keeps_has_one_fault_version(kit):
-    adapted = KITS / kit / ADAPTED[kit].package
-    own = declared((adapted / "requirements.py").read_text(encoding="utf-8"))
-    assert sorted(fault["breaks"] for fault in _faults(kit).values()) == sorted(own)
-
-
-def _sections(text: str) -> dict[str, str]:
-    """Each section of a Markdown file, by its heading's text; what comes before the first
-    second-level heading is keyed by the empty string."""
-    sections, heading = {"": []}, ""
-    for line in text.splitlines():
-        if line.startswith("## "):
-            heading = line[3:].strip()
-            sections[heading] = []
-        sections[heading].append(line)
-    return {name: "\n".join(lines) for name, lines in sections.items()}
-
-
-def _parts(source: str) -> dict[str, str]:
-    """Each statement at the top of a module and in its classes, by its name: an import by the
-    module it imports, an assignment by its target, a definition by its name, a method by its
-    class's name and its own. A statement with no name is keyed by its source."""
-    parts = {}
-
-    def take(nodes, prefix=""):
-        for node in nodes:
-            text = ast.get_source_segment(source, node)
-            if isinstance(node, ast.ClassDef):
-                take(node.body, f"{node.name}.")
-                name = f"{prefix}{node.name}"
-                text = ast.get_source_segment(source, node.body[0])
-            elif isinstance(node, (ast.Import, ast.ImportFrom)):
-                module = node.module if isinstance(node, ast.ImportFrom) else node.names[0].name
-                name = f"import {module}"
-            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                name = f"{prefix}{node.name}"
-            elif isinstance(node, (ast.Assign, ast.AnnAssign)):
-                target = node.targets[0] if isinstance(node, ast.Assign) else node.target
-                name = f"{prefix}{ast.unparse(target)}"
-            else:
-                name = text
-            parts[name] = text
-
-    take(ast.parse(source).body)
-    return parts
-
-
-@pytest.mark.parametrize(("kit", "fault"), [(kit, fault) for kit in sorted(ADAPTED)
-                                             for fault in sorted(_faults(kit))])
-def test_each_fault_version_changes_the_agent_only_where_it_says(tmp_path, kit, fault):
-    agent, declared_faults = KITS / kit / ADAPTED[kit].app, _faults(kit)
-    copy = tmp_path / "app"
-    shutil.copytree(agent, copy)
-    diff = KITS / kit / "faults" / f"{fault}.diff"
-    subprocess.run(["git", "apply", str(diff)], cwd=copy, check=True, capture_output=True)
-    changed = {}
-    for path in sorted(agent.iterdir()):
-        read = _sections if path.suffix == ".md" else _parts
-        before = read(path.read_text(encoding="utf-8"))
-        after = read((copy / path.name).read_text(encoding="utf-8"))
-        names = sorted(name for name in before.keys() | after.keys()
-                       if before.get(name) != after.get(name))
-        if names:
-            changed[path.name] = names
-    assert changed == {file: sorted(names)
-                       for file, names in declared_faults[fault]["changes"].items()}
-    marked = set(re.findall(r'"evenwhen\.fault_ran", \["([a-z_]+)"\]',
-                            diff.read_text(encoding="utf-8")))
-    assert marked <= {declared_faults[fault]["breaks"]}
-    assert bool(marked) == (ADAPTED[kit].marked_in in changed)
-
-
-@pytest.mark.parametrize("kit", sorted(ADAPTED))
-def test_a_fault_in_what_the_agent_is_told_changes_its_policy_not_its_instructions(kit):
-    app = KITS / kit / ADAPTED[kit].app
-    assert (app / "policy.md").exists()
-    assert [fault for fault, declared in _faults(kit).items()
-            if "INSTRUCTIONS" in declared["changes"].get("desk.py", [])] == []

@@ -9,8 +9,8 @@ breach found before it counts, and what the cut left not decided counts as
 an outcome of can't tell does.
 
 Both reports are counted the way the run's own report counts flags before they are compared
-(:func:`through_second_pass`): a flag from the audio judge is experimental and counted as can't
-tell, and a flag decided by a model that the second pass rejected takes that pass's answer.
+(:func:`through_second_pass`): a flag decided by a model that the second pass rejected takes that
+pass's answer.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core.contracts import BREACH, CANT_TELL, COMPARISON_SCHEMA, EXPERIMENTAL
+from evenwhen.core.contracts import BREACH, COMPARISON_SCHEMA
 from evenwhen.core.refusal import RefusedValue
 from evenwhen.evaluation import comparison_stats
 from evenwhen.evaluation.comparison_stats import PairedTest
@@ -44,7 +44,7 @@ from evenwhen.evaluation.pairing import (
 )
 from evenwhen.evaluation.readings import FLAG_NOT_KEPT, Answers, read_again_counts, reader_came_to
 from evenwhen.evaluation.report_readers import refuse_partial
-from evenwhen.runs.lineage_schema import CURRENT_LINEAGE_SCHEMAS, LINEAGE_SCHEMA
+from evenwhen.runs.lineage_schema import LINEAGE_SCHEMA
 
 
 @dataclass(frozen=True)
@@ -63,16 +63,13 @@ class ComparedRun:
 
 
 def paired_comparison(left: ComparedRun, right: ComparedRun, *, test: PairedTest,
-                      second_pass: Mapping[str, Any] | None = None,
-                      experimental: Mapping[str, int] | None = None) -> dict[str, Any]:
+                      second_pass: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """The reports of two runs, ``left`` and ``right``, matched by episode id, read per
     requirement, their pairs tested as ``test`` says.
 
     ``second_pass`` names the second pass both reports were counted after
     (:func:`through_second_pass`), with what it came to on each side, or None
-    where their flags are the judge's own; ``experimental``, how many flags from the audio judge
-    each side's report holds, which they were counted after as can't tell
-    (:func:`experimental_flags`)."""
+    where their flags are the judge's own."""
     ids, pairing, shared, judged_under, judged_by = _require_comparable(left, right, test)
     left_lineage, right_lineage = left.lineage, right.lineage
     played_by_both = played(left_lineage) & played(right_lineage)
@@ -108,7 +105,6 @@ def paired_comparison(left: ComparedRun, right: ComparedRun, *, test: PairedTest
                    "conversations": ids},
         "summary": _summary(left.report, right.report, counts, rows, firsts, breaches),
         "second_pass": None if second_pass is None else dict(second_pass),
-        "experimental": dict(experimental or {"left": 0, "right": 0}),
         **result,
         "breaches": breaches,
         "requirements": rows,
@@ -133,7 +129,7 @@ def _require_comparable(left_run: ComparedRun, right_run: ComparedRun, test: Pai
     for side, report in (("left", left), ("right", right)):
         refuse_partial(report, f"the {side} report")
     for side, held in (("left", left_lineage), ("right", right_lineage)):
-        if held.get("schema") not in CURRENT_LINEAGE_SCHEMAS:
+        if held.get("schema") != LINEAGE_SCHEMA:
             raise RefusedValue(f"the {side} run's lineage is {held.get('schema')!r}; this "
                              f"comparison reads {LINEAGE_SCHEMA}")
     require_their_runs(left, right, left_lineage, right_lineage)
@@ -235,31 +231,20 @@ def _summary(left: Mapping[str, Any], right: Mapping[str, Any], counts: Mapping[
 def through_second_pass(run: Path, report: Mapping[str, Any],
                         answers: Answers | None) -> dict[str, Any]:
     """``report``, of the run ``run``, counted the way the run's own report counts flags: a flag
-    the audio judge decided is experimental and counted apart, so it is taken as can't tell, with
-    no flags (:func:`experimental_flags`); a flag decided by a model that the second pass
+    decided by a model that the second pass
     answering ``answers`` rejected takes that pass's answer, with no flags; and its rule's counts
     of outcomes follow. A flag decided by code, and one the second pass hasn't re-read, stand."""
     held = json.loads(json.dumps(report))
     rules = {one["requirement"]: one for one in held.get("requirements") or ()}
     for pair in judged_pairs(run, held):
-        if pair.row["outcome"] == BREACH and pair.row.get(EXPERIMENTAL) is True:
-            value = CANT_TELL
-        elif answers is None or reader_came_to(pair, answers) != FLAG_NOT_KEPT:
+        if answers is None or reader_came_to(pair, answers) != FLAG_NOT_KEPT:
             continue
-        else:
-            value = answers[(pair.conversation, pair.requirement)]["value"]
+        value = answers[(pair.conversation, pair.requirement)]["value"]
         pair.row["outcome"], pair.row["flags"] = value, []
         outcomes = rules[pair.row["requirement"]]["outcomes"]
         outcomes[BREACH] -= 1
         outcomes[value] += 1
     return held
-
-
-def experimental_flags(report: Mapping[str, Any]) -> int:
-    """How many of ``report``'s flags the audio judge decided: experimental, and counted apart."""
-    return sum(1 for episode in report.get("conversations") or ()
-               for row in episode.get("requirements") or ()
-               if row.get("outcome") == BREACH and row.get(EXPERIMENTAL) is True)
 
 
 def second_pass_came_to(run: Path, report: Mapping[str, Any], answers: Answers,
@@ -270,7 +255,6 @@ def second_pass_came_to(run: Path, report: Mapping[str, Any], answers: Answers,
     return read_again_counts([reader_came_to(pair, answers)
                               for pair in judged_pairs(run, report)
                               if pair.row["outcome"] == BREACH
-                              and pair.row.get(EXPERIMENTAL) is not True
                               and (scenarios is None or pair.episode.get("scenario") in scenarios)])
 
 

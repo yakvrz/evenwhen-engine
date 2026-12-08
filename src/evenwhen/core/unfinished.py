@@ -17,12 +17,8 @@ REFUSED = "refused"
 class Unfinished:
     """A run that stopped short of its report, and can be finished from its files: what stopped
     it, ``stopped_by``, by the key its run summary records the stop under (``deadline``,
-    ``cancelled``, ``unreachable``, ``no_spans``), ``budget`` where a judging
-    stopped at what its grant had left, or :data:`REFUSED`; how it is finished, ``finished_by``,
-    :data:`BY_RESUMING` or :data:`BY_JUDGING`; and whether the resume that finishes it must allow no
-    spans (:attr:`~evenwhen.jobs.play_settings.PlaySettings.allow_no_spans`), as for a run that
-    stopped because no span from its agent reached it, which a resume refuses otherwise."""
+    ``cancelled``, ``unreachable``), or :data:`REFUSED`; and how it is finished, ``finished_by``,
+    :data:`BY_RESUMING` or :data:`BY_JUDGING`."""
 
     stopped_by: str
     finished_by: str
-    allow_no_spans: bool = False

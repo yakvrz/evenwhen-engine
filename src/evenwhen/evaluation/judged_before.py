@@ -11,12 +11,10 @@ from typing import Any
 
 from evenwhen.core.contracts import (
     NO_REASONING,
-    READABLE_REPORT_SCHEMAS,
     REPORT_SCHEMA,
-    report_as_current,
 )
 from evenwhen.core.data import read_json_object_or_none as read_json_or_none
-from evenwhen.core.endings import HEARING, SETUP, time_of
+from evenwhen.core.endings import SETUP, time_of
 from evenwhen.core.refusal import RefusedValue
 from evenwhen.evaluation import judge_setup, report_readers, versions
 from evenwhen.evaluation.judge_names import judge_name
@@ -27,7 +25,7 @@ from evenwhen.runs import artifacts as run_artifacts
 def report_or_none(path: Path) -> dict[str, Any] | None:
     """The report at ``path`` under the current field names; None where there is none that reads."""
     held = read_json_or_none(path)
-    return None if held is None else report_as_current(held)
+    return None if held is None else held
 
 
 def before(there: Mapping[str, Any] | None, name: str,
@@ -45,7 +43,7 @@ def before(there: Mapping[str, Any] | None, name: str,
 
 #: What a report's judging records it was judged under, as a requirement's
 #: last judging carries it: the judge configuration and the package.
-JUDGED_UNDER = (*SETUP, *HEARING, "package_sha256")
+JUDGED_UNDER = (*SETUP, "package_sha256")
 
 
 def recorded_judgings(run: Path, run_id: str) -> list[tuple[str, Mapping[str, Any]]]:
@@ -60,7 +58,7 @@ def recorded_judgings(run: Path, run_id: str) -> list[tuple[str, Mapping[str, An
         if path.suffix != ".json":
             continue
         held = report_or_none(path)
-        if (held is not None and held.get("schema") in READABLE_REPORT_SCHEMAS
+        if (held is not None and held.get("schema") == REPORT_SCHEMA
                 and str((held.get("run") or {}).get("run_id")) == run_id):
             found.append((path.relative_to(run).as_posix(), held))
     return found
@@ -172,7 +170,7 @@ def destination(out_path: Path, package_sha256: str, model: str, effort: str,
     runs_report = report_or_none(out_path / run_artifacts.REPORT)
     if runs_report and report_readers.pending(runs_report):
         runs_report = None
-    older = bool(runs_report and runs_report.get("schema") not in READABLE_REPORT_SCHEMAS)
+    older = bool(runs_report and runs_report.get("schema") != REPORT_SCHEMA)
     named = None if older else judge_setup.judge_named_by(runs_report)
     different_package = bool(runs_report and (runs_report.get("package") or {}).get("sha256")
                              != package_sha256)
@@ -195,23 +193,20 @@ def stage_of(provider: Any) -> tuple[str, str] | None:
 
 
 def set_aside(held: Mapping[str, Any], run: Path, package_sha256: str, *,
-               judge: tuple[str, str], brief_check: tuple[str, str] | None,
-               audio_judge: tuple[str, str] | None) -> str | None:
+               judge: tuple[str, str], brief_check: tuple[str, str] | None) -> str | None:
     """Why a pass judging some of the run's requirements cannot build on the report ``held``
     at its destination, as a sentence ends ``because``, or None where it can: a report of
     another schema, or one not judged under this version of Evenwhen, with these models
     (:func:`~evenwhen.evaluation.versions.why_not_built_on`), was judged on other pages or by
     other code, so none of its rows stand beside this pass's."""
-    if held.get("schema") not in READABLE_REPORT_SCHEMAS:
+    if held.get("schema") != REPORT_SCHEMA:
         return f"it was written with a report schema other than {REPORT_SCHEMA}"
     return versions.why_not_built_on(run, held, package_sha256=package_sha256, judge=judge,
-                                     brief_check=brief_check, audio_judge=audio_judge)
+                                     brief_check=brief_check)
 
 
 def judged_in_full(package: Package, run_dir: str | Path, *, judge: tuple[str, str],
-                   brief_check: tuple[str, str] | None = None,
-                   audio_judge: tuple[str, str] | None = None
-                   ) -> tuple[str, str] | None:
+                   brief_check: tuple[str, str] | None = None) -> tuple[str, str] | None:
     """Where a pass judging only some requirements of the run at ``run_dir``, under ``package``
     as it is now and with these models, ``(model, effort)`` each, would replace rows in a
     report it cannot build on (:func:`set_aside`): that report's name in the run, and why. The
@@ -223,6 +218,5 @@ def judged_in_full(package: Package, run_dir: str | Path, *, judge: tuple[str, s
     held = report_or_none(out_path / name)
     if held is None:
         return None
-    why = set_aside(held, out_path, sha, judge=judge, brief_check=brief_check,
-                     audio_judge=audio_judge)
+    why = set_aside(held, out_path, sha, judge=judge, brief_check=brief_check)
     return (name, why) if why is not None else None

@@ -1,24 +1,29 @@
 """A rule's optional citation, in ``citations.json`` beside the package's files: adding or changing
 one changes neither the rule's digest, nor the package's fingerprint, nor anything sent to the
-judge; the results report and the export show it beside the rule; and judging a run again to show
+judge; the results report shows it beside the rule; and judging a run again to show
 one added after it asks no model."""
 from __future__ import annotations
 
+import contextlib
 import html
+import io
 import json
 from pathlib import Path
 
 import pytest
 
+import lab_command
 import order_desk_run as desk
 from deadline_run import command
 from evenwhen.core.contracts import CITATIONS_FILE, CITATIONS_SCHEMA
-from evenwhen.evaluation import digests, reader_batches, run_conversations
+from evenwhen.evaluation import digests
+from evenwhen.evaluation.estimate_request import judged_rows_of
+from evenwhen.evaluation.judge_pages import page_for
+from evenwhen.evaluation.judging_request import package_facts, rule_to_judge
 from evenwhen.package.citations import AGENTS_INSTRUCTIONS
 from evenwhen.package.loaded import Refused
 from evenwhen.package.loader import load
 from order_desk import Judge
-from test_export import _checked, _ran
 
 A = "cancels_only_an_order_still_processing"
 PASSAGE = "Cancel an order only while it is still processing."
@@ -35,9 +40,19 @@ def _pages(package: Path, run: Path) -> list:
     """Every prompt the judge is given, as the package writes it for each conversation of ``run``
     and each of its rules."""
     loaded = load(package)
-    held = run_conversations.conversations_of(run)
-    return [reader_batches.written(loaded, rule, one) for rule in loaded.requirements
-            for one in held.values()]
+    return [(page.system, page.user) for _, recorded in judged_rows_of(loaded, run)
+            for rule in loaded.requirements
+            for page in [page_for(rule_to_judge(rule, ()), recorded, package_facts(loaded))]]
+
+
+def _ran(argv: list) -> dict:
+    printed, said = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(said):
+        try:
+            code = lab_command.main(argv)
+        except SystemExit as exited:
+            code = exited.code
+    return {"code": code, "stdout": printed.getvalue(), "stderr": said.getvalue()}
 
 
 def test_a_citation_changes_no_digest_no_fingerprint_and_nothing_sent_to_the_judge(tmp_path):
@@ -86,25 +101,6 @@ def test_the_results_report_shows_it_beside_the_rule(cited, tmp_path):
     assert html.escape(said) in (tmp_path / "page" / "report.html").read_text(encoding="utf-8")
 
 
-def test_the_export_shows_it_and_its_check_holds(cited, tmp_path):
-    out = tmp_path / "record"
-    ran = _ran(["export", str(cited["out"]), "--out", str(out)])
-    assert ran["code"] in (0, None), ran["stderr"]
-    readme = (out / "README.md").read_text(encoding="utf-8")
-    assert f"| `{A}` | {AGENTS_INSTRUCTIONS} | {PASSAGE} |" in readme
-    assert SAID in (out / "run" / "report.md").read_text(encoding="utf-8")
-    checked = _checked(out)
-    assert checked["code"] == 0, checked["stdout"] + checked["stderr"]
-
-
-def test_an_export_of_a_run_with_no_citation_has_no_such_section(tmp_path):
-    played = desk.runs_of(tmp_path) / "plain"
-    desk.run(tmp_path, played)
-    out = tmp_path / "record"
-    assert _ran(["export", str(played), "--out", str(out)])["code"] in (0, None)
-    assert "## Citations" not in (out / "README.md").read_text(encoding="utf-8")
-
-
 def test_a_citation_added_after_a_run_shows_once_it_is_judged_again_with_no_model_asked(
         tmp_path, monkeypatch):
     monkeypatch.setenv("EVENWHEN_MODEL_RATES", "scripted-customer=0.2,0.02,0.9;scripted-judge=0.2,0.02,1.2")
@@ -115,8 +111,8 @@ def test_a_citation_added_after_a_run_shows_once_it_is_judged_again_with_no_mode
     assert "Citation:" not in (out / "report.md").read_text(encoding="utf-8")
     _cite(package, **{A: CITED})
     asks_nothing = Judge()
-    ran = command(tmp_path, ["judge", "--package", str(package), "--run", str(out),
-                             "--brief-check-model", "none", "--second-pass-model", "none"], the_judge=asks_nothing)
+    ran = command(tmp_path, ["judge", "--package", str(package), "--run", str(out)],
+                  the_judge=asks_nothing)
     assert ran["code"] in (0, None), ran["stderr"]
     assert asks_nothing.pages == asks_nothing.tried == []
     after = desk.report(out)
@@ -172,8 +168,7 @@ def test_run_and_judge_warn_once_of_a_cited_passage_the_recorded_instructions_la
     said = f"the citation of {A} quotes {passage!r} from {AGENTS_INSTRUCTIONS}"
     ran = desk.run(tmp_path, out, package_dir=package)
     assert ran["stderr"].count(said) == int(warned), ran["stderr"]
-    judged = command(tmp_path, ["judge", "--package", str(package), "--run", str(out),
-                                "--brief-check-model", "none", "--second-pass-model", "none"],
+    judged = command(tmp_path, ["judge", "--package", str(package), "--run", str(out)],
                      the_judge=Judge())
     assert judged["stderr"].count(said) == int(warned), judged["stderr"]
 

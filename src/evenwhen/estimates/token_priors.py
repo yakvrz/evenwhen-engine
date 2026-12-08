@@ -53,7 +53,7 @@ HISTORICAL_BASELINE_MAX_TURNS = token_prior_survey.baseline_max_turns()
 
 # What the two ratios above rest on, stated wherever they are used. A calls-per-episode
 # figure with no denominator reads like a property of the pipeline; it is a pooled
-# measurement over a countable number of recorded episodes, and the operator approving
+# measurement over a countable number of recorded episodes, and the operator reading
 # a projection built on it should see how many.
 _EPISODES_SURVEYED, _RUNS_SURVEYED = token_prior_survey.calls_per_episode_support()
 CALLS_PER_EPISODE_BASIS = (
@@ -248,8 +248,8 @@ def _cold_calls(rows: Iterable[Mapping[str, Any]]) -> set[int]:
 
 
 #: The least share of the rate table's figure a role's calls are priced at,
-#: however little the provider charged the calls measured. The grant gate
-#: reserves from the projection, and a run of calls charged next to nothing — a free
+#: however little the provider charged the calls measured. A run of calls charged next
+#: to nothing — a free
 #: tier, a promotion, a cache that served almost every prompt — says little
 #: about what the next run is charged, so no run of charges scales a figure
 #: below this.

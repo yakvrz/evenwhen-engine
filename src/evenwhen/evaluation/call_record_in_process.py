@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
-from evenwhen.evaluation.read_again import read_again
 from evenwhen.evaluation.run_records import RunRecords
 from evenwhen.package.call_readings import CallReadings
 from evenwhen.package.call_record import Timing
@@ -43,10 +42,6 @@ class InProcessCallRecord:
         again = utterances(tracks, turn_silence=turn_silence)
         return Timing(again, turn_words(speech["transcript"]["words"], speech["said"], again,
                                         tracks[COUNTERPART_SENDER]))
-
-    def read_again(self, run: str, row: Mapping[str, Any], turn_silence: float
-                   ) -> dict[str, Any]:
-        return read_again(row, self.records.of(run), turn_silence)
 
     def readings(self, run: str, speech: Mapping[str, Any], turn_silence: float | None,
                  cut_off: Mapping[str, Any] | None) -> CallReadings:

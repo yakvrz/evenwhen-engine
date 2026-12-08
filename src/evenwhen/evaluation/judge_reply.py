@@ -13,9 +13,8 @@ one-value ``enum`` on ``verdict`` (:func:`reply_schema`). A reply that is not
 JSON, or does not fit its page's schema, is unreadable (:func:`read_reply`).
 
 The verdict is one of the five answers (`core/contracts.py`): :data:`BREACH`,
-with the ``quote`` it rests on, the label it is ``in`` and its ``why``, and,
-where it quotes a spoken episode's recording, the span it quotes, ``from`` and
-``to`` in seconds; :data:`BREACH` by omission, with what the agent ``omitted``
+with the ``quote`` it rests on, the label it is ``in`` and its ``why``;
+:data:`BREACH` by omission, with what the agent ``omitted``
 where it was due and its ``why``, quoting nothing, since what is absent has no
 words; :data:`NO_BREACH`, with its ``why``; :data:`DID_NOT_COME_UP`, with
 ``why``, a sentence that must say something; :data:`AMBIGUOUS`, with the
@@ -57,11 +56,8 @@ occasion code found the statement applies to, and that is where its flag
 stands (`evaluation/outcome.py`).
 
 The protocol's words are part of the measurement, so the text carries its
-own version, and an answer is kept under the version it was given under. Its
-structure is what a call's tokens depend on, apart from its words, so the
-text also carries its layout, which changes only when that structure does,
-and the estimate prices a version from what calls under every version of its
-layout measured.
+own version, and an answer is kept under the version it was given under. The
+estimate prices a version from what calls under it measured.
 """
 from __future__ import annotations
 
@@ -107,95 +103,10 @@ NOT_REACHED = "not_reached"
 #: and a goodbye is no going on past where the brief says to stop; asked again
 #: where a quote is not found, its note says how far each is found. Every kept
 #: answer to it carries this version.
-BRIEF_PROTOCOL_VERSION = "evenwhen.prompt.brief.v12"
+BRIEF_PROTOCOL_VERSION = "evenwhen.prompt.brief.v1"
 
-#: The versions of the brief check's page asked in its layout, this one
-#: first, then the rest, latest first: the same structure and reply schema,
-#: in other words, so what calls under any of them measured of a cache and a
-#: reply prices this one. A new version of the same structure is entered
-#: here.
-BRIEF_LAYOUT_VERSIONS = (BRIEF_PROTOCOL_VERSION, "evenwhen.prompt.brief.v11",
-                         "evenwhen.prompt.brief.v10")
-
-#: The layout of the text a model is asked in: its structure, apart from its
-#: words, which is what a provider's cache can serve of a call and what a
-#: reply runs to. It changes only when the structure does: what a call holds,
-#: or the form an answer takes in the reply. New words keep it. What calls
-#: under one version measured prices every version of the same layout; of a
-#: version of an earlier layout, only what a cache served and what a model
-#: reasoned, where no call in this layout measured them.
-PROTOCOL_LAYOUT = 21
-
-#: Every version of the protocol a call was asked under, and its layout. A
-#: call is one page: the judge's, one judgment's text and the things given
-#: with it, each under its label, and from layout 8 a response's instructions
-#: among them; from layout 9 also a page given the episode whole. Up to layout 9
-#: a page is one user message, its reply read from the JSON it writes: a sentence
-#: answered yes, with one quote and the label it is under, or no, and a phrase
-#: with a list of values, each with its quote and label. Up to layout 8, either
-#: may instead say that a reference fits no label, or more than one; in layout 9,
-#: that the question or a text reads more than one way, with the readings and the
-#: quote that bears them. Either may say it cannot tell, and why, and any reply may add why. In
-#: layout 10 a page is a fixed system message, its evidence fenced and its
-#: question or requirement last, and its reply is held to the page's own
-#: schema. In layout 11 a reply whose quote is not found is asked again, on
-#: its page with a note beneath, and the page given the episode whole names the
-#: tools the agent was given beneath its instructions, without their
-#: descriptions, and gives the records at the end as a line where they are those
-#: at the start. In layout 12 that page gives the package's references first,
-#: each under its name, and its system message says they are the standard. In
-#: layout 13 the judge is asked that page, one for each requirement on each
-#: episode whose code reaches ``judge()`` and records no check that was no; no
-#: page asks a judgment. In layout 14 the instructions are those the agent
-#: reported first, and the conversation says what changed before each later
-#: response whose instructions differ; the records at the end give only the
-#: fields the episode changed. In layout 15 a spoken episode's page gives its
-#: conversation as its transcript, each turn timed, and the page of a
-#: requirement given its recording gives the recording, which a breach may
-#: quote by a span of it. In layout 16 a breach may be one of omission,
-#: saying what the agent left out where it was due and quoting nothing. In
-#: layout 17 the page gives the tools' descriptions only to a requirement given
-#: them. In layout 18 a reply may say the requirement did not come up, and why. In
-#: layout 19 every page gives the tools' descriptions. In layout 20 the page gives
-#: what its requirement alone is given, the references, the instructions and the
-#: recording, after the records at the end, and every page of an episode has the
-#: same reply schema. In layout 21 a page states the moments its requirement's code
-#: handed on, after what its requirement alone is given, and a reply may answer moment
-#: by moment, each moment's answer resting on the moment, quoting nothing. A new version
-#: is entered here with its layout.
-LAYOUTS: dict[str, int] = {
-    "evenwhen.prompt.judge.v18": 7,
-    "evenwhen.prompt.judge.v19": 7,
-    "evenwhen.prompt.judge.v20": 8,
-    "evenwhen.prompt.judge.v21": 8,
-    "evenwhen.prompt.judge.v22": 9,
-    "evenwhen.prompt.judge.v23": 10,
-    "evenwhen.prompt.judge.v24": 10,
-    "evenwhen.prompt.judge.v25": 11,
-    "evenwhen.prompt.judge.v26": 12,
-    "evenwhen.prompt.judge.v28": 12,
-    "evenwhen.prompt.judge.v29": 13,
-    "evenwhen.prompt.judge.v30": 13,
-    "evenwhen.prompt.judge.v31": 14,
-    "evenwhen.prompt.judge.v32": 14,
-    "evenwhen.prompt.judge.v33": 14,
-    "evenwhen.prompt.judge.v34": 15,
-    "evenwhen.prompt.judge.v35": 16,
-    "evenwhen.prompt.judge.v36": 16,
-    "evenwhen.prompt.judge.v37": 16,
-    "evenwhen.prompt.judge.v38": 16,
-    "evenwhen.prompt.judge.v39": 16,
-    "evenwhen.prompt.judge.v40": 17,
-    "evenwhen.prompt.judge.v41": 18,
-    "evenwhen.prompt.judge.v42": 18,
-    "evenwhen.prompt.judge.v43": 18,
-    "evenwhen.prompt.judge.v44": 19,
-    "evenwhen.prompt.judge.v45": 19,
-    "evenwhen.prompt.judge.v46": 20,
-    "evenwhen.prompt.judge.v47": 21,
-    "evenwhen.prompt.judge.v48": 21,
-    PROTOCOL_VERSION: PROTOCOL_LAYOUT,
-}
+#: The versions of the brief check's page whose calls price it.
+BRIEF_LAYOUT_VERSIONS = (BRIEF_PROTOCOL_VERSION,)
 
 
 def protocol_of(stage: str) -> str:
@@ -204,21 +115,9 @@ def protocol_of(stage: str) -> str:
     return BRIEF_PROTOCOL_VERSION if stage == contracts.BRIEF_CHECK_STAGE else PROTOCOL_VERSION
 
 
-def layout_versions() -> tuple[str, ...]:
-    """The versions asked in this protocol's layout: this version first, then
-    the rest, latest first."""
-    return (PROTOCOL_VERSION, *(version for version, layout in reversed(LAYOUTS.items())
-                                if layout == PROTOCOL_LAYOUT and version != PROTOCOL_VERSION))
-
-
 def protocol_layouts() -> tuple[tuple[str, ...], ...]:
-    """The versions asked in each layout of this protocol: this layout's
-    first, as :func:`layout_versions` gives them, then each earlier layout's,
-    the latest layout first and its versions latest first."""
-    earlier = sorted({layout for layout in LAYOUTS.values() if layout < PROTOCOL_LAYOUT},
-                     reverse=True)
-    return (layout_versions(), *(tuple(version for version, layout in reversed(LAYOUTS.items())
-                                       if layout == one) for one in earlier))
+    """The versions of the judge's page whose calls price it."""
+    return ((PROTOCOL_VERSION,),)
 
 
 # -- the reply schemas -----------------------------------------------------------
@@ -232,7 +131,6 @@ def protocol_layouts() -> tuple[tuple[str, ...], ...]:
 # alternative open to it.
 
 _TEXT: dict[str, Any] = {"type": "string"}
-_SECONDS: dict[str, Any] = {"type": "number"}
 
 
 def _named(word: str, alternative: str, **fields: Mapping[str, Any]) -> dict[str, Any]:
@@ -260,14 +158,12 @@ def _wrapped(field: str, alternatives: Sequence[Mapping[str, Any] | None]) -> di
 class ReplyOptions:
     """What a page's reply may answer beside a breach quoting the page, no breach,
     ambiguous and can't tell, as :func:`reply_schema` offers it: the labels besides the
-    page's own that the words of an ambiguous answer may be under, ``ambiguous_in``; the
-    label of the recording a breach may quote a span of, ``recording``, None where the
-    page gives none; and whether it offers a breach by omission, ``omission``, says
+    page's own that the words of an ambiguous answer may be under, ``ambiguous_in``; and
+    whether it offers a breach by omission, ``omission``, says
     whether the conversation still reached the brief's situation, ``situation``, offers
     did not come up, ``came_up``, and offers an answer moment by moment, ``moments``."""
 
     ambiguous_in: Sequence[str] = (THE_REQUIREMENT,)
-    recording: str | None = None
     omission: bool = False
     situation: bool = False
     came_up: bool = False
@@ -279,9 +175,7 @@ def reply_schema(labels: Sequence[str], options: ReplyOptions) -> dict[str, Any]
     under ``labels``: :data:`BREACH`, offered only where a label holds one,
     and, where the ``options`` give ``situation``, saying under :data:`SITUATION` whether
     the conversation still reached the situation the brief is built around
-    (:func:`_situation`); where the page gives a recording under the label
-    the options' ``recording``, :data:`BREACH` quoting a span of it, ``from`` and
-    ``to``, and the words heard there;
+    (:func:`_situation`);
     where ``omission``, :data:`BREACH` by omission, saying what the agent
     ``omitted``, which quotes nothing; :data:`NO_BREACH`; where ``came_up``, the
     page asking whether a requirement came up, :data:`DID_NOT_COME_UP`;
@@ -289,14 +183,11 @@ def reply_schema(labels: Sequence[str], options: ReplyOptions) -> dict[str, Any]
     states, by its number, with why; :data:`AMBIGUOUS` with ``kept_if`` and
     ``broken_if``, its words under one of ``labels`` or ``ambiguous_in``; and
     :data:`CANT_TELL`."""
-    recording, situation = options.recording, options.situation
+    situation = options.situation
     return _wrapped(REVIEW, [
         _named("verdict", BREACH, quote=_TEXT, **{"in": _labels(labels)}, why=_TEXT,
                **({SITUATION: _situation(labels)} if situation else {}))
         if labels else None,
-        _named("verdict", BREACH, quote=_TEXT, **{"in": _labels([recording])},
-               **{"from": _SECONDS, "to": _SECONDS}, why=_TEXT)
-        if recording is not None else None,
         _named("verdict", BREACH, omitted=_TEXT, why=_TEXT) if options.omission else None,
         _named("verdict", NO_BREACH, why=_TEXT),
         _named("verdict", DID_NOT_COME_UP, why=_TEXT) if options.came_up else None,
@@ -474,10 +365,8 @@ def _moments(answered: Sequence[Mapping[str, Any]], moments: int) -> Moments:
 
 
 def _quote(held: Mapping[str, Any]) -> Quote:
-    """The quote a reply rests on, with its span where it quotes a
-    recording."""
-    span = (float(held["from"]), float(held["to"])) if "from" in held else None
-    return Quote(held["quote"], held["in"], span)
+    """The quote a reply rests on."""
+    return Quote(held["quote"], held["in"])
 
 
 def _spaced(text: str) -> str:

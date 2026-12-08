@@ -10,7 +10,6 @@ import order_desk_scripted as desk
 from collected import Collected
 from evenwhen.episodes.deadline import Deadline
 from evenwhen.episodes.receiver import Receiver
-from evenwhen.evaluation.package_records import PackageRecords
 from evenwhen.jobs import in_process
 from evenwhen.jobs.judge_again import judge
 from evenwhen.jobs.judge_request import JudgeRequest, JudgeSettings
@@ -56,18 +55,18 @@ def test_no_line_marked_as_quoting_nothing_holds_what_a_conversation_said(tmp_pa
     observer = Collected()
     play(PlayRequest(services=in_process.services(),
         settings=PlaySettings(package=str(package), agent_version="desk-v1", per_scenario=4,
-                              max_parallelism=1, spans_wait_seconds=0, allow_no_spans=True,
+                              max_parallelism=1, spans_wait_seconds=0,
                               brief_check_model="none", second_pass_model="none"),
-        run_dir=run, records=PackageRecords.beside, recorded_runs=None,
-        variables=os.environ.get, grant=None,
+        run_dir=run, recorded_runs=None,
+        variables=os.environ.get, max_cost=50.0,
         clients=ScriptedClients(desk.Customer(), desk.judge()), observer=observer,
         spans=lambda wait: Receiver(0, wait).start(),
         deadline=Deadline(time.monotonic(), 1800.0)))
     judge(JudgeRequest(services=in_process.services(),
         settings=JudgeSettings(package=str(package), brief_check_model="none",
                                second_pass_model="none", max_parallelism=1),
-        run_dir=run, into=None, records=PackageRecords.beside(package), recorded_runs=None,
-        grant=None, clients=ScriptedClients(desk.Customer(), desk.judge()), observer=observer,
+        run_dir=run, into=None, recorded_runs=None,
+        max_cost=50.0, clients=ScriptedClients(desk.Customer(), desk.judge()), observer=observer,
         deadline=Deadline(time.monotonic(), 1800.0)))
     assert MARKER in (run / "episodes.jsonl").read_text()
     holding = [(text, quotes) for text, quotes in observer.marked if MARKER in text]

@@ -6,8 +6,7 @@ A requirement is written with ``requirement``, ``check``, ``judge``,
 ``cant_tell``, ``records`` and ``changes`` (`words.py`), reading ``conversation``
 (`conversation.py`), and giving each document its statement
 names, declared with ``reference``, ``INSTRUCTIONS`` where what the operator
-told the agent is evidence it needs, and ``RECORDING`` where the audio judge judges
-a spoken conversation's recording; a scenario with ``scenario`` and
+told the agent is evidence it needs; a scenario with ``scenario`` and
 ``brief`` (`scenario.py`),
 which also renders what the simulated user is shown of it. ``standard`` takes ready-made rules
 from a standard Evenwhen publishes, each of which becomes one of the package's requirements, and
@@ -34,7 +33,6 @@ from evenwhen.authoring.scenario import brief, scenario
 from evenwhen.authoring.voice import voice_endpoint
 from evenwhen.authoring.words import (
     INSTRUCTIONS,
-    RECORDING,
     cant_tell,
     changes,
     check,
@@ -48,7 +46,6 @@ from evenwhen.authoring.words import (
 
 __all__ = [
     "INSTRUCTIONS",
-    "RECORDING",
     "Conversation",
     "Message",
     "Reply",

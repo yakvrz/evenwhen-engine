@@ -1,28 +1,21 @@
 """A package's quality metrics through a judged run: each conversation holds its values and the
 report pools them; a metric that raises is reported as a fault in the package's code and changes
-nothing else; a metric added after a run asks no model; ``compare``, ``show``, ``recheck`` and an
-export read them; and a report of an earlier schema still reads."""
+nothing else; a metric added after a run asks no model; and ``compare``, ``show``, ``recheck`` and
+the results page read them."""
 from __future__ import annotations
 
 import contextlib
 import io
 import json
-import subprocess
-import sys
 import textwrap
 from pathlib import Path
 
 import pytest
 
 import order_desk_run as desk
-from evenwhen.cli import record_check
 from evenwhen.core.contracts import REPORT_SCHEMA
 from evenwhen.evaluation.comparison_text import render_comparison
-from evenwhen.evaluation.document import Document, to_markdown
 from evenwhen.evaluation.report_comparison import compare_runs
-from evenwhen.evaluation.results_format import Labels
-from evenwhen.evaluation.results_overall import quality_metrics
-from evenwhen.package.metrics import figure_rows, unit_of
 from scripted_models import judging_models
 
 METRICS = '''
@@ -155,8 +148,7 @@ def _judged_again(tmp_path: Path, package: Path, out: Path, judge) -> None:
     with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(said), \
             judging_models(lambda args, model, role: judge):
         code = desk.exited(["judge", "--package", str(package), "--run", str(out),
-                            "--max-parallelism", "1", "--env-file", str(tmp_path / "absent.env"),
-                            "--brief-check-model", "none", "--second-pass-model", "none"])
+                            "--max-parallelism", "1", *desk.MAX_COST, *desk.profiled(tmp_path)])
     assert code in (0, None), said.getvalue()
 
 
@@ -232,37 +224,3 @@ def test_recheck_says_when_the_metrics_file_is_not_the_one_the_report_ran(played
                                          str(played["package"]), "--json"]))
     assert rechecked["status"] == "passed"
     assert "isn't the file this report ran" in rechecked["metrics"]["not_compared"]
-
-
-def test_an_export_checks_each_figure_and_says_it_does_not_work_out_the_values(played, tmp_path):
-    folder = tmp_path / "export"
-    desk.printed(["export", str(played["out"]), "--out", str(folder),
-                  "--package", str(played["package"])])
-    assert (folder / "package" / "metrics.py").is_file()
-    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["package"]["metrics"] == "package/metrics.py"
-    done = subprocess.run([sys.executable, "-I", "-S", str(folder / "check.py")],
-                          capture_output=True, text=True, cwd=folder.parent, timeout=120)
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert "Each quality metric's value on a conversation" in done.stdout
-    readme = (folder / "README.md").read_text(encoding="utf-8")
-    assert "Each quality metric's value on a conversation" in readme
-
-
-def test_check_names_a_figure_the_conversations_values_do_not_give(played):
-    report = desk.report(played["out"])
-    assert record_check._metric_figures(report) == []
-    figure = _figure(report["metrics"], "tool_calls")
-    figure["max"] = figure["max"] + 5
-    assert any("the metric tool_calls's max over the run" in one
-               for one in record_check._metric_figures(report))
-
-
-def test_a_report_of_the_schema_before_still_reads():
-    figure = {"metric": "talk_share", "conversations": 3, "median": 0.6, "p90": 0.68, "max": 0.7}
-    assert unit_of(figure) == "share of the speech"
-    assert figure_rows([figure]) == [["talk_share", "share of the speech", "—", "0.6", "0.68",
-                                      "0.7", "3", ""]]
-    page = to_markdown(Document("t", "b", quality_metrics(
-        {"conversations": 3, "figures": [figure]}, Labels())))
-    assert "| `talk_share` | share of the speech | — | 0.6 |" in page

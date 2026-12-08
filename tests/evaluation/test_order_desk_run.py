@@ -30,15 +30,13 @@ from evenwhen.core.data import read_jsonl
 from evenwhen.core.endings import calls_read
 from evenwhen.core.model_provider import OpenAICompatibleProvider
 from evenwhen.core.provider_errors import ProviderStatusError
-from evenwhen.core.refusal import Refusal
+from evenwhen.core.refusal import Refusal, RefusedValue
 from evenwhen.core.route_dialects import dialect_at
 from evenwhen.estimates import pages as estimate_pages
 from evenwhen.estimates import render, token_priors
 from evenwhen.evaluation.estimate_request import conversations_put, judged_rows_of
-from evenwhen.evaluation.package_records import PackageRecords
 from evenwhen.evaluation.page import QUOTED_AGAIN_OPENS
 from evenwhen.jobs import judging_pass, run_files
-from evenwhen.jobs import play as play_job
 from evenwhen.jobs.models import DEFAULT_MODEL
 from evenwhen.package.loader import load, requirement_data
 from four_files import variant
@@ -258,7 +256,10 @@ def test_a_conversation_cut_off_is_judged_on_what_came_before_the_stop(tmp_path)
     the truncated conversations, names each once with how it was truncated, and
     says once for each that its outcomes not decided are so for that."""
     out = desk.runs_of(tmp_path) / "cut"
-    desk.run(tmp_path, out, customer=Customer([(line,) for line in desk.CUT_OFF]),
+    # The conversation in which the desk calls a tool is played first: a run of a package that
+    # declares tools stops after a first conversation that reached no call.
+    played_first = [desk.CUT_OFF[1], desk.CUT_OFF[0], *desk.CUT_OFF[2:]]
+    desk.run(tmp_path, out, customer=Customer([(line,) for line in played_first]),
              the_judge=desk.cut_off_judge(), extra=("--max-turns", "2"))
     written = desk.report(out)
     assert written["truncated"] == {"interrupted": 4, "invalid": 0}
@@ -450,7 +451,7 @@ def test_a_judge_whose_balance_runs_out_stops_judging_and_reports_nothing(tmp_pa
             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(said):
         code = lab_command.main(["judge", "--package", str(first["package"]), "--run",
                          str(first["out"]), "--judge-model", DEFAULT_MODEL,
-                         "--env-file", str(tmp_path / "absent.env"), "--brief-check-model", "none", "--second-pass-model", "none"])
+                         *desk.MAX_COST, *desk.profiled(tmp_path)])
     assert code == 1
     assert "\nerror: judging stopped because " in said.getvalue()
     assert "InsufficientBalanceError" not in said.getvalue()
@@ -486,7 +487,7 @@ def test_a_judge_whose_responses_hold_nothing_to_read_stops_judging_and_logs_eac
             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(said):
         code = lab_command.main(["judge", "--package", str(played["package"]), "--run", str(out),
                          "--judge-model", model, "--max-parallelism", "1",
-                         "--env-file", str(tmp_path / "absent.env"), "--brief-check-model", "none", "--second-pass-model", "none"])
+                         *desk.MAX_COST, *desk.profiled(tmp_path)])
     assert code == 1
     assert "\nerror: judging stopped because " in said.getvalue()
     assert "JudgingStopped" not in said.getvalue()
@@ -525,42 +526,12 @@ def test_a_judge_that_fails_stops_the_judging_before_any_further_page_is_asked(t
     broken = Broken()
     with pytest.raises(JudgingStopped, match="HTTP 400"):
         judge_run(observer=PRINTED, package=load(played["package"]), run_dir=out,
-                  settings=JudgingSettings(InProcessJudge(broken, at_once=4, records=RunRecords.beside(Path(out))), records=PackageRecords.beside(played['package'])))
+                  settings=JudgingSettings(InProcessJudge(broken, at_once=4, records=RunRecords.beside(Path(out)))))
     assert broken.asked <= 4
 
 
-def test_a_run_refused_at_its_grant_gate_leaves_nothing_the_next_run_trips_on(
-        tmp_path, monkeypatch):
-    """The grant cannot cover the run: it is refused before any call, and the
-    next run, under a grant that covers it, plays into the same directory."""
-    monkeypatch.setenv("OPENROUTER_API_KEY", "never sent")
-    monkeypatch.setenv("EVENWHEN_MODEL_RATES", "scripted-customer=0.2,0.02,0.9")
-    out = desk.runs_of(tmp_path) / "granted"
-    package_dir = desk.package(tmp_path)
-
-    def grant(name, usd):
-        path = tmp_path / name
-        desk.printed(["budget", "--out", str(path), "--approved-usd", str(usd),
-                  "--scope", "one run of the order desk", "--approved-on", "2026-10-01"])
-        return str(path)
-
-    said = io.StringIO()
-    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(said):
-        code = lab_command.main(["run", "--package", str(package_dir), "--out-dir", str(out),
-                         "--agent-version", "desk-v1", "--per-scenario", "4", "--otlp-port", "0",
-                         "--budget", grant("small.budget.json", 0.000001),
-                         "--env-file", str(tmp_path / "absent.env")])
-    assert code == 1
-    assert "No provider call was made" in said.getvalue()
-    assert not out.exists() or not any(out.iterdir())
-    played = desk.run(tmp_path, out, package_dir=package_dir,
-                      extra=("--budget", grant("covering.budget.json", 5.0)))
-    assert played["printed"]["run_summary"]["played"] == 4
-
-
-@pytest.mark.parametrize("judging", [("--no-judge",),
-                                     ("--judge-api-key-env", "JUDGE_KEY")], ids=["unjudged", "judged"])
-def test_a_counterpart_without_its_key_is_refused_before_its_grant_and_any_account(
+@pytest.mark.parametrize("judging", [("--no-judge",), ()], ids=["unjudged", "judged"])
+def test_a_counterpart_without_its_key_is_refused_before_any_account(
         tmp_path, monkeypatch, judging):
     monkeypatch.setenv("JUDGE_KEY", "never sent")
     monkeypatch.delenv("COUNTERPART_KEY", raising=False)
@@ -569,20 +540,15 @@ def test_a_counterpart_without_its_key_is_refused_before_its_grant_and_any_accou
     environment.write_text(environment.read_text().replace(
         "def create_account(session_id, seed):\n",
         "def create_account(session_id, seed):\n    open(__file__ + '.made', 'a').close()\n"))
-    grant = tmp_path / "run.budget.json"
-    desk.printed(["budget", "--out", str(grant), "--approved-usd", "5",
-              "--scope", "one run of the order desk", "--approved-on", "2026-10-01"])
     out = desk.runs_of(tmp_path) / "keyless"
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), \
-            refuses("--simulated-user-api-key-env names COUNTERPART_KEY"):
+            refuses("the simulated user's key is read from COUNTERPART_KEY, which isn't set"):
         lab_command.main(["run", "--package", str(package_dir), "--out-dir", str(out),
-                  "--agent-version", "desk-v1", "--otlp-port", "0", "--budget", str(grant),
-                  "--simulated-user-api-key-env", "COUNTERPART_KEY", *judging,
-                  "--env-file", str(tmp_path / "absent.env")])
+                          "--agent-version", "desk-v1", *judging, *desk.MAX_COST,
+                          *desk.profiled(tmp_path, simulated_user={"api_key_env": "COUNTERPART_KEY"},
+                                         judge={"api_key_env": "JUDGE_KEY"})])
     assert not out.exists()
     assert not (package_dir / "environment.py.made").exists()
-    assert not any(line.strip() for path in tmp_path.glob("run.budget.json.*")
-                   for line in path.read_text().splitlines())
 
 
 @pytest.mark.parametrize("command", ["run", "judge"])
@@ -600,8 +566,8 @@ def test_a_profiles_env_file_is_loaded_in_place_of_dot_env(tmp_path, monkeypatch
     (tmp_path / "profile.toml").write_text('[provider]\nenv_file = "profile.env"\n')
     where = (["run", "--agent-version", "desk-v1", "--out-dir", str(desk.runs_of(tmp_path) / "next")]
              if command == "run" else ["judge", "--run", str(out)])
-    printed = desk.printed([*where, "--package", str(package_dir), "--brief-check-model", "none", "--second-pass-model", "none",
-                        "--estimate", "--profile", "profile.toml"])
+    printed = desk.printed([*where, "--package", str(package_dir), "--estimate", "--profile",
+                            "profile.toml"])
     assert json.loads(printed.splitlines()[-1])["estimate"]["judging"]["model"] == \
         DEFAULT_JUDGE_MODEL
 
@@ -617,8 +583,7 @@ def test_judging_a_run_again_warns_where_its_snapshots_do_not_fit_records_as_it_
     said = io.StringIO()
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(said):
         code = lab_command.main(["judge", "--package", str(changed), "--run", str(first["out"]),
-                         "--estimate", "--env-file", str(tmp_path / "absent.env"),
-                         "--brief-check-model", "none", "--second-pass-model", "none"])
+                         "--estimate", *desk.MAX_COST, *desk.profiled(tmp_path)])
     assert code == 0, said.getvalue()
     snapshots = len(list(read_jsonl(first["out"] / "snapshots.jsonl")))
     assert (f"warning: {snapshots} of the run's {snapshots} snapshots don't fit RECORDS as "
@@ -660,7 +625,7 @@ def test_the_spans_port_taken_is_left_for_another_unless_it_was_named(monkeypatc
                     f"{receiver.endpoint}") in capsys.readouterr().err
         finally:
             receiver.stop()
-        with pytest.raises(SystemExit, match="--otlp-port"):
+        with pytest.raises(RefusedValue, match="cannot listen for spans on"):
             run_command_cli._receiver(held.port, 0)
     finally:
         held.stop()
@@ -687,7 +652,7 @@ def test_a_scenario_whose_body_briefs_twice_is_refused_at_load(tmp_path):
     package = desk.package(tmp_path, beside=desk.BRIEFS_TWICE)
     with refuses("the scenario asks_twice may call brief"):
         desk.printed(["run", "--package", str(package), "--out-dir", str(tmp_path / "out"),
-                  "--agent-version", "desk-v1", "--env-file", str(tmp_path / "absent.env")])
+                  "--agent-version", "desk-v1", *desk.MAX_COST, *desk.profiled(tmp_path)])
 
 
 def test_a_body_that_errors_when_it_runs_is_a_fault_on_its_episode(tmp_path):
@@ -886,7 +851,6 @@ def test_runs_of_one_shared_scenario_played_a_different_number_of_times_pair_by_
 def test_runs_that_share_no_scenario_are_refused_naming_them(first):
     """Runs with no scenario in common have nothing to pair: the refusal
     names each run's scenarios."""
-    from evenwhen.core.refusal import RefusedValue
     from evenwhen.evaluation.comparison_stats import PairedTest
     from evenwhen.evaluation.paired_comparison import ComparedRun, paired_comparison
 
@@ -1063,7 +1027,7 @@ def test_two_reports_of_one_run_judged_apart_are_refused_as_the_judgings_to_cali
     said = refused.value.cli_text
     run = left["run"]["run_id"]
     assert f"Both reports are of run {run}, judged separately" in said
-    assert "evenwhen calibrate --package <package> --run <run> --compare" in said
+    assert "evenwhen compare --paired <first> <second>" in said
     assert "judge the left run again" not in said and "judge both runs again" not in said
 
 
@@ -1204,7 +1168,7 @@ def test_runs_of_two_packages_whose_scenario_reaches_another_helper_do_not_pair(
         desk.run(tmp_path, runs[-1], package_dir=package, extra=("--no-judge",))
     for out in runs:
         judge_run(observer=PRINTED, package=load(package), run_dir=out,
-                  settings=JudgingSettings(InProcessJudge(desk.judge(), at_once=1, records=RunRecords.beside(Path(out))), records=PackageRecords.beside(package)))
+                  settings=JudgingSettings(InProcessJudge(desk.judge(), at_once=1, records=RunRecords.beside(Path(out)))))
     refused = io.StringIO()
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(refused):
         code = lab_command.main(["compare", str(runs[0]), str(runs[1]), "--paired", "--json"])
@@ -1268,7 +1232,7 @@ def test_a_run_whose_scenario_names_its_manners_is_reported_and_paired(tmp_path)
     for side, package in packages.items():
         desk.run(tmp_path, runs[side], package_dir=package, extra=("--no-judge",))
         judge_run(observer=PRINTED, package=load(packages["left"]), run_dir=runs[side],
-                  settings=JudgingSettings(InProcessJudge(desk.judge(), at_once=1, records=RunRecords.beside(Path(runs[side]))), records=PackageRecords.beside(packages['left'])))
+                  settings=JudgingSettings(InProcessJudge(desk.judge(), at_once=1, records=RunRecords.beside(Path(runs[side])))))
     written = desk.report(runs["left"])
     drawn = {row["episode"]: row["manner"] for row in read_jsonl(runs["left"] / "episodes.jsonl")}
     assert {one["conversation_id"]: one["manner"] for one in written["conversations"]} == drawn
@@ -1345,7 +1309,7 @@ def test_two_runs_whose_packages_differ_only_under_requirements_still_pair(tmp_p
     desk.run(tmp_path, right, package_dir=right_package, extra=("--no-judge",))
     for out in (left, right):
         judge_run(observer=PRINTED, package=load(right_package), run_dir=out,
-                  settings=JudgingSettings(InProcessJudge(desk.judge(), at_once=1, records=RunRecords.beside(Path(out))), records=PackageRecords.beside(right_package)))
+                  settings=JudgingSettings(InProcessJudge(desk.judge(), at_once=1, records=RunRecords.beside(Path(out)))))
     played = [json.loads((out / "lineage.json").read_text())["package"]["sha256"]
               for out in (left, right)]
     assert played[0] != played[1]
@@ -1378,7 +1342,7 @@ def test_the_report_holds_the_answers_and_runs_judged_under_other_answers_pair(t
              extra=("--no-judge",))
     for out in (first, second):
         judge_run(observer=PRINTED, package=load(package), run_dir=out,
-                  settings=JudgingSettings(InProcessJudge(desk.judge(), at_once=1, records=RunRecords.beside(Path(out))), records=PackageRecords.beside(package)))
+                  settings=JudgingSettings(InProcessJudge(desk.judge(), at_once=1, records=RunRecords.beside(Path(out)))))
         assert [(one["name"], one["text"].strip()) for one in desk.report(out)["references"]] == [
             ("the operator's answers", "An order that has shipped is not processing.")]
     paired = json.loads(desk.printed(["compare", str(first), str(second), "--paired", "--json"]))
@@ -1389,10 +1353,8 @@ def _estimated_judging(tmp_path, package, out_dir, effort="none"):
     """The judging ``run --estimate`` prices for four episodes of each
     scenario, judged by the scripted judge at ``effort``."""
     printed = desk.printed(["run", "--package", str(package), "--out-dir", str(out_dir),
-                        "--per-scenario", "4", "--estimate",
-                        "--env-file", str(tmp_path / "absent.env"),
-                        "--judge-model", "scripted-judge", "--judge-reasoning-effort", effort,
-                        "--brief-check-model", "none", "--second-pass-model", "none"])
+                        "--per-scenario", "4", "--estimate", "--judge-model", "scripted-judge",
+                        *desk.profiled(tmp_path, judge={"reasoning_effort": effort})])
     return json.loads(printed)["estimate"]["judging"]
 
 
@@ -1462,8 +1424,7 @@ def test_judging_a_run_again_pays_only_for_the_pages_its_judge_has_not_answered(
     def estimate(judge, effort):
         printed = desk.printed(["judge", "--package", str(first["package"]), "--run",
                             str(first["out"]), "--estimate", "--judge-model", judge,
-                            "--judge-reasoning-effort", effort,
-                            "--env-file", str(tmp_path / "absent.env"), "--brief-check-model", "none", "--second-pass-model", "none"])
+                            *desk.profiled(tmp_path, judge={"reasoning_effort": effort})])
         return json.loads(printed)["estimate"]["judging"]
 
     again = estimate("scripted-judge", "none")
@@ -1497,11 +1458,10 @@ def test_judging_a_run_counts_its_pages_by_running_each_requirements_code_with_n
     assert estimate_pages.pages_of_a_pass(first["out"], put, judge="scripted-judge").calls == 0
 
 
-def test_judging_a_run_again_under_another_judge_counts_no_call_as_a_retry(
+def test_judging_a_run_again_under_another_judge_numbers_its_calls_on_from_the_first(
         tmp_path, first, monkeypatch):
     """The second judge asks the same pages in the same order: its calls are
-    numbered on from the first judge's in the judge's log, and the run's
-    health reads none of them as a retry."""
+    numbered on from the first judge's in the judge's log."""
     monkeypatch.setenv(model_rates.MODEL_RATES_ENV, "other-judge=0.2,0.02,1.2")
     class Other(Judge):
         model = "other-judge"
@@ -1511,18 +1471,12 @@ def test_judging_a_run_again_under_another_judge_counts_no_call_as_a_retry(
             contextlib.redirect_stderr(said := io.StringIO()):
         code = desk.exited(["judge", "--package", str(first["package"]), "--run",
                             str(first["out"]), "--judge-model", "other-judge",
-                            "--max-parallelism", "1", "--env-file", str(tmp_path / "absent.env"),
-                            "--brief-check-model", "none", "--second-pass-model", "none"])
+                            "--max-parallelism", "1", *desk.MAX_COST, *desk.profiled(tmp_path)])
     assert code in (0, None), said.getvalue()
     rows = list(read_jsonl(first["out"] / "call_logs" / "judge.jsonl"))
     assert [row["unit_id"] for row in rows] == [
         f"judge_{number:04d}" for number in range(1, len(rows) + 1)]
     assert {row["model"] for row in rows} == {"scripted-judge", "other-judge"}
-    desk.printed(["health", str(first["out"])])
-    health = json.loads((first["out"] / "call_health.json").read_text(encoding="utf-8"))
-    [judging] = [one for one in health["stages"] if one["stage"] == "judge"]
-    retries = {metric["name"]: metric for metric in judging["metrics"]}["retry_rate"]
-    assert (retries["value"], retries["status"]) == (0, "ok")
 
 
 def test_what_the_operator_told_the_agent_is_priced_as_a_system_prompt_until_it_is_recorded(
@@ -1592,77 +1546,7 @@ def _put(package, run, requirements):
     return estimate_pages.pages_put(package, estimate_pages.recorded_rows(package, run, asked))
 
 
-# -- writing a run afresh over another -------------------------------------------------
-
-
-def _forced_into(tmp_path, monkeypatch):
-    """A judged run of the order desk, and the run directory it is in."""
-    from deadline_run import play, price_and_shorten
-
-    price_and_shorten(monkeypatch)
-    out = desk.runs_of(tmp_path) / "r"
-    first = play(tmp_path, out)
-    assert desk.concluded(first), first["stderr"]
-    return out
-
-
-def _beside(out):
-    return sorted(path.name for path in out.parent.iterdir())
-
-
-def test_a_forced_run_its_grant_refuses_leaves_the_run_it_would_replace(
-        tmp_path, monkeypatch):
-    from deadline_run import play
-    from evenwhen.core import grants
-    from evenwhen.runs import lineage_schema, verification
-
-    out = _forced_into(tmp_path, monkeypatch)
-    run_id = lineage_schema.load_lineage(out)["run_id"]
-    tiny = tmp_path / "tiny.budget.json"
-    tiny.write_text(json.dumps(grants.mint_grant(approved_usd=0.0001, scope="one run",
-                                                 granted="2026-10-01")))
-    for cited in (tiny, tmp_path / "typo.budget.json"):
-        refused = play(tmp_path, out, "--force", "--budget", str(cited))
-        assert refused["code"] == 1
-        assert lineage_schema.load_lineage(out)["run_id"] == run_id
-        assert (out / "report.json").is_file() and _beside(out) == ["r"]
-        assert verification.verify_run(out)["lineage"] == verification.VERIFIED
-    assert "No provider call was made" in play(
-        tmp_path, out, "--force", "--budget", str(tiny))["stderr"]
-
-
-def test_a_second_forced_run_is_refused_while_the_backup_of_the_first_stands(
-        tmp_path, monkeypatch):
-    from deadline_run import play
-    from evenwhen.runs import lineage_schema
-
-    out = _forced_into(tmp_path, monkeypatch)
-    first = lineage_schema.load_lineage(out)["run_id"]
-    forced = play(tmp_path, out, "--force")
-    assert desk.concluded(forced), forced["stderr"]
-    second = lineage_schema.load_lineage(out)["run_id"]
-    backup = out.parent / ".r.backup"
-    assert "another --force run into" in forced["stderr"]
-    refused = play(tmp_path, out, "--force")
-    assert refused["code"] == 1
-    assert str(backup) in refused["stderr"] and "never deletes" in refused["stderr"]
-    assert lineage_schema.load_lineage(backup)["run_id"] == first
-    assert lineage_schema.load_lineage(out)["run_id"] == second
-    assert (backup / "report.json").is_file() and (out / "report.json").is_file()
-
-
-def test_a_forced_run_is_refused_while_a_pass_goes_on_with_the_run_it_would_replace(
-        tmp_path, monkeypatch):
-    from deadline_run import play
-    from evenwhen.core.data import locked
-    from evenwhen.runs import lineage_schema
-
-    out = _forced_into(tmp_path, monkeypatch)
-    run_id = lineage_schema.load_lineage(out)["run_id"]
-    with locked(out / ".run.lock"):
-        refused = play(tmp_path, out, "--force")
-    assert refused["code"] == 1 and "is locked" in refused["stderr"]
-    assert lineage_schema.load_lineage(out)["run_id"] == run_id and _beside(out) == ["r"]
+# -- a run's lock ------------------------------------------------------------------------
 
 
 def test_a_fresh_run_holds_its_lock_while_it_judges(tmp_path, monkeypatch):
@@ -1691,143 +1575,6 @@ def test_a_fresh_run_holds_its_lock_while_it_judges(tmp_path, monkeypatch):
     assert seen["working"] is True
     assert "is locked: another `run` or `judge` is working on it" in seen["another"]
     assert lineage.pass_working_on(out) is False
-
-
-@pytest.mark.parametrize("forced", [False, True])
-def test_a_run_holds_its_lock_before_its_grant_reserves_anything(tmp_path, monkeypatch, forced):
-    from deadline_run import play, price_and_shorten
-    from evenwhen.core import grants
-    from evenwhen.jobs import grant_gate
-    from evenwhen.runs import lineage
-
-    price_and_shorten(monkeypatch)
-    out = desk.runs_of(tmp_path) / "r"
-    if forced:
-        assert desk.concluded(play(tmp_path, out))
-    covering = tmp_path / "covering.budget.json"
-    covering.write_text(json.dumps(grants.mint_grant(approved_usd=5.0, scope="one run",
-                                                     granted="2026-10-01")))
-    held_at = []
-    real = grant_gate.grants.append_billing
-
-    def reserving(path, **line):
-        if grants.is_reservation(line):
-            held_at.append(lineage.pass_working_on(out))
-        return real(path, **line)
-
-    monkeypatch.setattr(grant_gate.grants, "append_billing", reserving)
-    played = play(tmp_path, out, *(["--force"] if forced else []), "--budget", str(covering))
-    assert desk.concluded(played), played["stderr"]
-    assert held_at == [True]
-
-
-def test_a_judge_cited_under_the_same_grant_while_a_fresh_run_judges_is_refused(
-        tmp_path, monkeypatch):
-    """A second paid pass started on a fresh run while it plays and judges is
-    refused at the run's lock before its gate: the grant bills the run alone,
-    within what it approved, and holds no reservation once the run ends."""
-    from deadline_run import command, package_of, play, price_and_shorten
-    from evenwhen.core import grants
-
-    price_and_shorten(monkeypatch)
-    out = desk.runs_of(tmp_path) / "r"
-    covering = tmp_path / "covering.budget.json"
-    covering.write_text(json.dumps(grants.mint_grant(approved_usd=5.0, scope="one run",
-                                                     granted="2026-10-01")))
-    second = {}
-
-    class Probe(Judge):
-        def complete_with_metadata(self, page, **kwargs):
-            if not second:
-                second.update(command(tmp_path, [
-                    "judge", "--package", str(package_of(tmp_path)), "--run", str(out),
-                    "--brief-check-model", "none", "--second-pass-model", "none", "--budget", str(covering)]))
-            return super().complete_with_metadata(page, **kwargs)
-
-    played = play(tmp_path, out, "--budget", str(covering),
-                  the_judge=Probe(*desk.judge().script))
-    assert desk.concluded(played), played["stderr"]
-    assert second["code"] == 1 and "is locked" in second["stderr"]
-    lines = grants.read_billing(str(covering))
-    assert grants.unsettled_reservations(lines) == []
-    assert len([line for line in lines if grants.is_reservation(line)]) == 1
-    assert grants.billed_usd(str(covering)) <= 5.0
-
-
-@pytest.mark.parametrize("granted", [False, True])
-@pytest.mark.parametrize("forced", [False, True])
-def test_a_run_another_writes_into_its_directory_after_it_looked_is_left_whole(
-        tmp_path, monkeypatch, granted, forced):
-    """A run looks at its directory and finds nothing there; before it is
-    ready, another run is written there and goes on, holding its lock and,
-    under the grant, its reservation. The first is refused before it spends
-    or moves anything, and the other's reservation stays held."""
-    from deadline_run import play, price_and_shorten
-    from evenwhen.core import grants
-    from evenwhen.core.data import locked
-    from evenwhen.jobs import grant_gate
-    from evenwhen.runs import lineage_schema
-
-    price_and_shorten(monkeypatch)
-    out = desk.runs_of(tmp_path) / "r"
-    covering = tmp_path / "covering.budget.json"
-    covering.write_text(json.dumps(grants.mint_grant(approved_usd=50.0, scope="one run",
-                                                     granted="2026-10-01")))
-    other = grant_gate.gate(grant_path=str(covering), out_dir=out,
-                            estimate_report={"estimate": {"cost_usd": {"usd_reserved": 8.0}}},
-                            what="the run going on", observer=PRINTED)
-    looked = []
-    real = play_job.occupied
-
-    def looking(path):
-        # What the run saw when it looked, before the other was written.
-        if not looked:
-            looked.append(path)
-            return False
-        return real(path)
-
-    monkeypatch.setattr(play_job, "occupied", looking)
-    with locked(out / ".run.lock"):
-        refused = play(tmp_path, out, *(["--force"] if forced else []),
-                       *(["--budget", str(covering)] if granted else []))
-        assert refused["code"] == 1
-        assert ("written after this command started" if granted
-                else "is locked") in refused["stderr"]
-        assert lineage_schema.load_lineage(out)["run_id"] == other.run_id
-        assert sorted(path.name for path in out.parent.iterdir()) == ["r"]
-        assert other.id in {line["reserves"] for line in grants.unsettled_reservations(
-            grants.read_billing(str(covering)))}
-
-
-def test_resuming_a_run_with_nothing_left_brings_it_onto_its_grants_bill(
-        tmp_path, monkeypatch):
-    """With nothing left to play, `run --resume --budget` brings the run onto
-    the grant's ledger and reserves nothing, even where the run spent more
-    than the grant approved, and exits 0; with `--estimate` it writes
-    nothing."""
-    from deadline_run import play, price_and_shorten, resume
-    from evenwhen.core import grants
-    from evenwhen.runs import cost_report
-
-    price_and_shorten(monkeypatch)
-    out = desk.runs_of(tmp_path) / "r"
-    assert desk.concluded(play(tmp_path, out))
-    spent = cost_report.analyze_cost(out).evenwhen_side.usd
-    assert spent > 0
-    small = tmp_path / "small.budget.json"
-    small.write_text(json.dumps(grants.mint_grant(approved_usd=spent / 2, scope="one run",
-                                                  granted="2026-10-01")))
-    recorded = (out / "lineage.json").read_bytes()
-    estimated = resume(tmp_path, out, "--budget", str(small), "--estimate")
-    assert desk.concluded(estimated), estimated["stderr"]
-    assert grants.read_billing(str(small)) is None
-    assert (out / "lineage.json").read_bytes() == recorded
-    again = resume(tmp_path, out, "--budget", str(small))
-    assert desk.concluded(again), again["stderr"]
-    assert "there's nothing left to play" in again["stderr"]
-    assert grants.billed_usd(str(small)) == pytest.approx(spent)
-    assert grants.unsettled_reservations(grants.read_billing(str(small))) == []
-    assert (out / "lineage.json").read_bytes() == recorded
 
 
 def test_scenarios_the_package_does_not_declare_follow_its_own_by_name():

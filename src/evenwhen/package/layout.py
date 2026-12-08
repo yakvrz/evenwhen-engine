@@ -56,8 +56,7 @@ def version_files(directory: Path, imported: Iterable[Path],
     by their paths in the package: each of its own modules its load ``imported``, ``metrics.py``
     aside, and the file of each of its ``references``. Nothing else in its directory is: not its
     ``registration.json``, ``citations.json`` or ``metrics.py``, which change no fingerprint, and
-    none of the records kept beside it, such as its approvals, its table of labels, the causes
-    recorded, its judging error figures, the stub for the author's editor or Python's caches."""
+    nor the stub for the author's editor or Python's caches."""
     metrics = directory / METRICS_FILE
     return {in_the_package(one, directory): one
             for one in sorted({*imported, *((directory / one.path).resolve()

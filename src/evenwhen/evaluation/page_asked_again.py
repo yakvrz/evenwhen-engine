@@ -41,14 +41,13 @@ under its own label.
 @dataclass(frozen=True)
 class Unfound:
     """A quote a reply rested on that is not found where it says: its
-    ``words``, the ``label`` it named and, of a recording, the ``span``;
+    ``words`` and the ``label`` it named;
     ``start``, the longest part of it from its first word that is found
     there, empty where none is; and ``within``, the label it had to be
     under, where it is under another, empty otherwise."""
 
     words: str
     label: str
-    span: tuple[float, float] | None = None
     start: str = ""
     within: str = ""
 
@@ -66,8 +65,6 @@ def asked_again(page: Page, unfound: Sequence[Unfound]) -> Page:
 def _unfound_said(one: Unfound) -> str:
     """What the note on a page asked again says of one quote not found."""
     where = f'"{fenced(one.label)}"'
-    if one.span is not None:
-        where += f" from {one.span[0]:g} to {one.span[1]:g} seconds"
     words = fenced(" ".join(one.words.split()))
     if not words:
         return NO_WORDS.format(where=where)

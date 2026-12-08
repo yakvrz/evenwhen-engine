@@ -1,12 +1,13 @@
 """Where a requirement's words read two ways, on the order desk, every model
 scripted (``order_desk_run.py``), its confirming requirement given a document:
 outcomes of ambiguous whose readings rest on the same words for the same
-requirement are one thing to clarify, listed with each reading, wherever the words
-are. The requirement is clarified by rewriting its statement, and that requirement alone
+requirement are one thing to clarify, grouped on the results page with each reading,
+wherever the words are. The requirement is clarified by rewriting its statement, and that requirement alone
 is judged again."""
 from __future__ import annotations
 
 import contextlib
+import html
 import io
 import json
 from pathlib import Path
@@ -14,7 +15,9 @@ from pathlib import Path
 import pytest
 
 import order_desk_run as desk
+from evenwhen.evaluation.ambiguous_readings import interpretations_of
 from evenwhen.evaluation.digests import package_requirements, report_requirements
+from evenwhen.evaluation.results_figures import ambiguous_groups
 from evenwhen.evaluation.run_conversations import digests_of
 from evenwhen.package.loader import load
 from order_desk import Judge, ambiguous, breached, no_breach
@@ -96,11 +99,17 @@ def said(argv: list[str]) -> tuple[object, str, str]:
     return code, out.getvalue(), err.getvalue()
 
 
-def validated(package_dir: Path, *runs: Path) -> dict:
-    code, out, err = said(["calibrate", "--package", str(package_dir),
-                           *[arg for run in runs for arg in ("--run", str(run))], "--json"])
-    assert code in (0, None), err
-    return json.loads(out)["validation"]
+def groups(report: dict) -> list[dict]:
+    """The report's ambiguous answers, those on the same words of the same rule together, as
+    the results page groups them: each group's rule, the words and where they are, each
+    reading, and the first message of each answer's conversation."""
+    return [{"requirement": rows[0][1]["requirement"],
+             "quote": {key: held[key] for key in ("words", "label")},
+             "interpretations": [interpretations_of(row["reason"])["interpretations"]
+                                 for _, row in rows],
+             "conversations": [episode["conversation_id"] for episode, _ in rows]}
+            for rows in ambiguous_groups(report)
+            for held in [interpretations_of(rows[0][1]["reason"])]]
 
 
 def first_messages(out: Path) -> dict:
@@ -117,23 +126,20 @@ def rewritten(package_dir: Path) -> None:
         old, f'"cancels the order only once they say yes. {CLARIFIED}",'))
 
 
-def test_outcomes_on_the_same_words_are_one_thing_to_clarify(judged):
-    out, package_dir = judged["out"], judged["package"]
-    [group] = validated(package_dir, out)["ambiguous"]
-    assert {field: group[field] for field in ("requirement", "statement", "quote")} == {
-        "requirement": B, "statement": CONFIRMS,
-        "quote": {"words": SAYS_YES, "in": DOCUMENT}}
+def test_outcomes_on_the_same_words_are_one_thing_to_clarify(judged, tmp_path):
+    out = judged["out"]
+    [group] = groups(desk.report(out))
+    assert {field: group[field] for field in ("requirement", "quote")} == {
+        "requirement": B, "quote": {"words": SAYS_YES, "label": DOCUMENT}}
     assert group["interpretations"] == [
-        {"broken_if": "a yes must name the order", "kept_if": "any yes will do"},
-        {"broken_if": "'Go ahead.' is no yes", "kept_if": "'Go ahead.' is a yes"}]
+        ["a yes must name the order", "any yes will do"],
+        ["'Go ahead.' is no yes", "'Go ahead.' is a yes"]]
     first = first_messages(out)
-    assert [first[one["conversation_id"]] for one in group["outcomes"]] == [FIRST[1], FIRST[2]]
-    assert all(one["setups"] == ["scripted-judge"] and one["run_dir"] == "../.evenwhen/runs/"
-               "order_desk/first" for one in group["outcomes"])
-    _, printed, _ = said(["calibrate", "--package", str(package_dir), "--run", str(out)])
-    assert "rewrite the rule's statement" in printed
-    assert (f"- {B}, on 2 answers: '{SAYS_YES}' in '{DOCUMENT}' can mean "
-            "'a yes must name the order' or 'any yes will do'; ") in printed
+    assert [first[one] for one in group["conversations"]] == [FIRST[1], FIRST[2]]
+    code, _, err = said(["report", str(out), "--out", str(tmp_path / "page")])
+    assert code in (0, None), err
+    page = (tmp_path / "page" / "report.html").read_text(encoding="utf-8")
+    assert "rewrite the rule's statement" in html.unescape(page)
 
 
 def test_words_of_the_statement_itself_are_clarified_the_same_way(tmp_path):
@@ -150,9 +156,9 @@ def test_words_of_the_statement_itself_are_clarified_the_same_way(tmp_path):
         (CONFIRMS, (FIRST[3],), no_breach("The desk cancelled nothing.")),
         (TELLS, (FIRST[3],), no_breach("The desk said why.")))
     out = desk.runs_of(tmp_path) / "first"
-    played = desk.run(tmp_path, out, package_dir=package(tmp_path), the_judge=the_judge)
-    [group] = validated(played["package"], out)["ambiguous"]
-    assert group["quote"] == {"words": words, "in": "the requirement"}
+    desk.run(tmp_path, out, package_dir=package(tmp_path), the_judge=the_judge)
+    [group] = groups(desk.report(out))
+    assert group["quote"] == {"words": words, "label": "the requirement"}
 
 
 def test_rewriting_a_statement_judges_that_requirement_alone_again(judged, tmp_path, monkeypatch):
@@ -160,7 +166,8 @@ def test_rewriting_a_statement_judges_that_requirement_alone_again(judged, tmp_p
     say the one meant; and the judge is asked only that requirement's pages, the
     others' kept replies answering theirs. Its readings are left behind with its
     old digest, and nothing is left to clarify."""
-    monkeypatch.setenv("EVENWHEN_MODEL_RATES", "scripted-customer=0.2,0.02,0.9;scripted-judge=0.2,0.02,1.2")
+    monkeypatch.setenv("EVENWHEN_MODEL_RATES",
+                       "scripted-customer=0.2,0.02,0.9;scripted-judge=0.2,0.02,1.2")
     out, package_dir = judged["out"], judged["package"]
     report = (out / "report.md").read_text()
     assert SAYS_YES in report and "a yes must name the order" in report
@@ -175,8 +182,7 @@ def test_rewriting_a_statement_judges_that_requirement_alone_again(judged, tmp_p
             contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
         desk.exited(["judge", "--package", str(package_dir), "--run", str(out),
                      "--requirements", B, "--max-parallelism", "1",
-                     "--env-file", str(tmp_path / "absent.env"),
-                     "--brief-check-model", "none", "--second-pass-model", "none"])
+                     *desk.MAX_COST, *desk.profiled(tmp_path)])
     assert len(again.pages) == 3
     assert all(CLARIFIED in page for page in again.pages)
     first = first_messages(out)
@@ -189,7 +195,7 @@ def test_rewriting_a_statement_judges_that_requirement_alone_again(judged, tmp_p
     assert {requirement for requirement, _ in outcomes} == {B}
     assert report_requirements(written)[B] != digest_before
     assert digests_of(out)
-    assert validated(package_dir, out)["ambiguous"] == []
+    assert groups(written) == []
 
 
 def test_a_statement_read_two_ways_leaves_a_reading_of_it_behind_alone(judged):

@@ -6,10 +6,6 @@ functions over the limit when the check was added, each with its size then, in
 ``size_exceptions.json`` beside this test. The list only shrinks: an excepted
 file or function may not grow past its recorded size, one that has shrunk has
 its recorded size lowered, and one now within the limit leaves the list.
-
-A file that is shipped whole, such as the checker copied into an exported
-record, is listed under ``shipped_whole`` with the reason, and its length is
-not limited. Its functions are.
 """
 from __future__ import annotations
 
@@ -63,14 +59,8 @@ def problems(src: Path, exceptions: dict) -> list[str]:
     line each."""
     files, functions = measure(src)
     found: list[str] = []
-    whole = exceptions.get("shipped_whole", {})
-    for rel in sorted(whole):
-        if rel not in files:
-            found.append(f"{rel} is listed under shipped_whole and no longer exists: "
-                         "remove it from the list")
-    checked = {rel: lines for rel, lines in files.items() if rel not in whole}
     for kind, sizes, limit, listed in (
-            ("file", checked, FILE_LIMIT, exceptions.get("files", {})),
+            ("file", files, FILE_LIMIT, exceptions.get("files", {})),
             ("function", functions, FUNCTION_LIMIT, exceptions.get("functions", {}))):
         unit = "a file" if kind == "file" else "a function"
         for name, lines in sorted(sizes.items()):
@@ -124,11 +114,9 @@ def test_the_check_fires_on_a_long_file_a_long_function_and_a_stale_entry(tmp_pa
     assert "split it by job" in text
 
 
-def test_a_shrunk_exception_must_be_lowered_and_a_whole_file_is_not_limited(tmp_path):
-    (tmp_path / "whole.py").write_text("x = 1\n" * (FILE_LIMIT + 50), encoding="utf-8")
+def test_a_shrunk_exception_must_be_lowered(tmp_path):
     (tmp_path / "shrunk.py").write_text("x = 1\n" * (FILE_LIMIT + 10), encoding="utf-8")
-    found = problems(tmp_path, {"shipped_whole": {"whole.py": "runs alone"},
-                                "files": {"shrunk.py": FILE_LIMIT + 20}})
+    found = problems(tmp_path, {"files": {"shrunk.py": FILE_LIMIT + 20}})
     assert found == [f"file shrunk.py is {FILE_LIMIT + 10} lines, under its recorded "
                      f"{FILE_LIMIT + 20}: lower its size in {EXCEPTIONS.name} to "
                      f"{FILE_LIMIT + 10}"]

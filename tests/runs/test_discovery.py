@@ -108,21 +108,6 @@ def test_a_stale_lineage_schema_never_aborts_the_crawl(tmp_path):
     assert {"good_run", "stale_run"} <= names
 
 
-def test_a_forced_runs_backup_is_not_a_run(tmp_path):
-    from evenwhen.cli.printed import PRINTED
-    from evenwhen.core.data import prepare_out_dir
-    from evenwhen.runs.lineage import record_run
-
-    root = tmp_path / "runs"
-    run = _judged_run(root, "2026-01-01_baseline")
-    record_run(out_dir=run)
-    prepare_out_dir(run, force=True, observer=PRINTED)
-    _judged_run(root, "2026-01-01_baseline")
-    record_run(out_dir=run)
-    found = [(r.run_dir.name, r.judged) for r in discovery.discover_runs(root)]
-    assert found == [("2026-01-01_baseline", True)]
-
-
 def test_the_episodes_summary_names_the_package_of_a_run_not_judged(tmp_path):
     run = _unjudged_run(tmp_path / "scratch", "live1")
     (run / run_artifacts.EPISODES_SUMMARY).write_text(
@@ -159,7 +144,7 @@ def test_a_run_whose_lineage_cannot_be_read_is_passed_over_and_named(tmp_path):
     broken = runs / "torn"
     broken.mkdir()
     (broken / run_artifacts.LINEAGE).write_text('{"schema": ', encoding="utf-8")
-    code, listed, said = _cli(["ls", "--root", str(tmp_path), "--json"])
+    code, listed, said = _cli(["show", "--root", str(tmp_path), "--json"])
     assert code in (0, None)
     assert [row["dir"] for row in json.loads(listed)] == [".evenwhen/runs/pkg/good"]
     assert "evenwhen.lineage.v12" in said and str(broken / run_artifacts.LINEAGE) in said
@@ -170,19 +155,14 @@ def test_a_run_whose_lineage_cannot_be_read_is_passed_over_and_named(tmp_path):
     assert "2 runs there skipped" in said
 
 
-def test_ls_names_the_runs_it_does_not_list_under_a_dot_named_directory(tmp_path):
-    from evenwhen.cli.printed import PRINTED
-    from evenwhen.core.data import prepare_out_dir
+def test_the_list_of_runs_names_those_it_does_not_list_under_a_dot_named_directory(tmp_path):
     from evenwhen.runs.lineage import record_run
 
     record_run(out_dir=tmp_path / ".evals" / "r1")
     record_run(out_dir=tmp_path / ".claude" / "worktrees" / "w" / ".evenwhen" / "runs" / "r")
     record_run(out_dir=tmp_path / ".evenwhen" / ".archive" / "old")
-    forced = tmp_path / ".evenwhen" / "runs" / "pkg" / "r2"
-    record_run(out_dir=forced)
-    prepare_out_dir(forced, force=True, observer=PRINTED)
-    record_run(out_dir=forced)
-    code, listed, said = _cli(["ls", "--root", str(tmp_path), "--json"])
+    record_run(out_dir=tmp_path / ".evenwhen" / "runs" / "pkg" / "r2")
+    code, listed, said = _cli(["show", "--root", str(tmp_path), "--json"])
     assert code in (0, None)
     assert [row["dir"] for row in json.loads(listed)] == [".evenwhen/runs/pkg/r2"]
     assert ("note: not listing 1 run under a directory whose name starts with a dot: "

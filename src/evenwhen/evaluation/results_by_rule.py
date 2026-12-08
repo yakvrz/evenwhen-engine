@@ -35,7 +35,6 @@ from evenwhen.evaluation.results_figures import (
 )
 from evenwhen.evaluation.results_format import (
     Labels,
-    experimental_flags_said,
     of,
     of_the,
     without_who,
@@ -75,7 +74,7 @@ def evidence(flag: Mapping[str, Any], times: int = 1) -> list[Any]:
 
 
 def _came_to_said(flag: Flag) -> str:
-    if flag.by_code or flag.experimental:
+    if flag.by_code:
         return "Not applicable"
     return {readings.FLAG_KEPT: "Confirmed", readings.FLAG_NOT_KEPT: "Rejected",
             readings.FLAG_NOT_READ: "Not re-read"}.get(flag.came_to, "")
@@ -119,8 +118,6 @@ def _rule_counts(ran: Run, name: str) -> str:
     if second.get("rejected"):
         said += f", after the second pass rejected {counted(second['rejected'], 'first-pass flag')}"
     said += "."
-    if rule.get("experimental"):
-        said += f" {experimental_flags_said(rule['experimental'])}"
     if second.get("not_re_read"):
         said += (f" The second pass didn't re-read {second['not_re_read']} of them, and they "
                  "count.")
@@ -149,11 +146,9 @@ def by_rule(ran: Run, labels: Labels) -> list[Any]:
     rules = ran.now.rules
     marked = nearly_every(ran)
     two_passes = ran.kept_by is not None
-    heard = any(rules[name].get("experimental") for name in order)
     columns = [Column("Rule", name=True), Column("Applied", True), Column("Flags", True),
                *([Column("Rejected by the second pass", True), Column("Not re-read", True)]
                  if two_passes else []),
-               *([Column("Audio judge, experimental", True)] if heard else []),
                Column("Ambiguous", True),
                *([Column("Earlier version's flags", True)] if ran.was is not None else [])]
 
@@ -165,7 +160,6 @@ def by_rule(ran: Run, labels: Labels) -> list[Any]:
                 f"{applied_count(rule)}", f"{counted_flags(rule)}",
                 *([f"{second.get('rejected', 0)}", f"{second.get('not_re_read', 0)}"]
                   if two_passes else []),
-                *([f"{rule.get('experimental', 0)}"] if heard else []),
                 f"{rule['ambiguous']}",
                 *((f"{counted_flags(earlier)} of {applied_count(earlier)}"
                    if earlier is not None else "–",)
@@ -200,8 +194,7 @@ def by_rule(ran: Run, labels: Labels) -> list[Any]:
                  *([Column("Second pass")] if two_passes else []),
                  Column("Evidence and reason")],
                 [[[Opens(one.scenario, one.episode)],
-                  "Code check" if one.by_code else
-                  "Audio judge (experimental)" if one.experimental else "LLM judge",
+                  "Code check" if one.by_code else "LLM judge",
                   *([_came_to_said(one)] if two_passes else []),
                   _flag_cell(one)] for one in mine]))
         ambiguous = ambiguous_answers(ran.report, name)

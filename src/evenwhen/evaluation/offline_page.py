@@ -4,10 +4,7 @@ beside its Save on where the browser puts the file it saves."""
 from __future__ import annotations
 
 import html
-import json
 import re
-import shlex
-from collections.abc import Mapping
 from typing import Any
 
 #: The styles both pages share: one column, readable at phone width, every
@@ -88,11 +85,6 @@ def named(name: str) -> str:
     return "_<wbr>".join(escaped(part) for part in name.split("_"))
 
 
-def script_data(value: Any) -> str:
-    """``value`` as JSON a script element holds safely."""
-    return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c")
-
-
 def document(title: str, bar: str, body: str, script: str) -> str:
     """One page: its ``title``, the ``bar`` that stays at its top, its ``body`` and its
     ``script``."""
@@ -101,40 +93,3 @@ def document(title: str, bar: str, body: str, script: str) -> str:
             f"<title>{escaped(title)}</title><style>{STYLE}</style></head><body>"
             f'<div class="bar"><div>{bar}</div></div><main>{body}</main>'
             f"<script>{script}</script></body></html>\n")
-
-
-def conversation_html(shown: Mapping[str, Any]) -> str:
-    """A conversation as :func:`~evenwhen.evaluation.run_conversations.shown` gives it: each
-    message, response and tool call in order, with what the call sent and what came back, and
-    the records at its start and at its end."""
-    turns = []
-    for turn in shown["turns"]:
-        if "tool" in turn:
-            returned = (f"Error: {turn['error']}" if turn.get("error") else
-                        json.dumps(turn.get("result"), ensure_ascii=False, indent=1, default=str))
-            sent = json.dumps(turn.get("arguments"), ensure_ascii=False, indent=1, default=str)
-            turns.append(f'<div class="turn call"><span class="who">Tool call: '
-                         f"{escaped(turn['tool'])}</span>{escaped(sent)}\n"
-                         f"Returned: {escaped(returned)}</div>")
-            continue
-        message = turn["name"].startswith("message ")
-        who = "Simulated user" if message else "Agent"
-        turns.append(f'<div class="turn {"message" if message else "response"}">'
-                     f'<span class="who">{who}</span>{escaped(turn.get("text") or "")}</div>')
-    records = "".join(
-        f"<h3>{when}</h3><pre>{escaped(json.dumps(one, ensure_ascii=False, indent=1))}</pre>"
-        for when, one in zip(("Records at the start", "Records at the end"), shown["records"],
-                             strict=False))
-    return "".join(turns) + records
-
-
-def save_note(file: str, destination: str) -> str:
-    """What a page says beside its Save: the browser downloads ``file``
-    where it puts downloads, and ``destination`` is where the engine reads
-    it, with the command that moves it there."""
-    moved = f"mv ~/Downloads/{file} {shlex.quote(destination)}"
-    return (f"<p>A page opened from disk can't write to the run or package folder. "
-            f"<b>Save</b> downloads <code>{escaped(file)}</code> to your browser's downloads "
-            "folder, "
-            f"renamed if a file with that name is already there. Move it to "
-            f"<code>{escaped(destination)}</code>:</p><pre>{escaped(moved)}</pre>")

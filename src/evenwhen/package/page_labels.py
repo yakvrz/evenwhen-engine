@@ -16,9 +16,7 @@ EPISODE_LABELS = (TOOLS, AT_THE_START, CONVERSATION, AT_THE_END, INSTRUCTIONS)
 #: The label the page states the moments the requirement's code handed on under, last
 #: of what it gives.
 MOMENTS = "the moments"
-#: The labels a spoken episode's page gives its conversation and its
-#: recording under, which no reference of a package with a voice endpoint
-#: may be named.
+#: The label a spoken episode's page gives its conversation under, which no
+#: reference of a package with a voice endpoint may be named.
 TRANSCRIPT = "the transcript"
-RECORDING = "the recording"
-SPOKEN_LABELS = (TRANSCRIPT, RECORDING)
+SPOKEN_LABELS = (TRANSCRIPT,)

@@ -11,7 +11,6 @@ from evenwhen.core import endings
 from evenwhen.core.contracts import (
     ATTRIBUTED_TO_THE_AGENT,
     EPISODES_SUMMARY_SCHEMA,
-    READABLE_EPISODES_SUMMARY_SCHEMAS,
 )
 from evenwhen.core.data import read_jsonl
 from evenwhen.core.refusal import RefusedValue
@@ -67,7 +66,7 @@ def earlier(run: Path) -> Earlier:
         raise RefusedValue(f"{run} has no {run_artifacts.EPISODES}: no pass over it finished, so "
                            "there's nothing to resume")
     summary = json.loads((run / run_artifacts.EPISODES_SUMMARY).read_text(encoding="utf-8"))
-    if summary.get("schema") not in READABLE_EPISODES_SUMMARY_SCHEMAS:
+    if summary.get("schema") != EPISODES_SUMMARY_SCHEMA:
         raise RefusedValue(f"{run / run_artifacts.EPISODES_SUMMARY} has schema "
                            f"{summary.get('schema')!r}, expected {EPISODES_SUMMARY_SCHEMA!r}: the "
                            "run was played with another version of Evenwhen")

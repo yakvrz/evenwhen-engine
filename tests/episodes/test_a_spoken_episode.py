@@ -35,7 +35,6 @@ from evenwhen.episodes.settings import Players, PlayingLimits, Spans
 from evenwhen.episodes.shown_brief import render_brief
 from evenwhen.episodes.sources import AgentSource
 from evenwhen.episodes.spoken import HANG_UP_SECONDS
-from evenwhen.evaluation import carried
 from evenwhen.evaluation.report import execution
 from evenwhen.package.loaded import StepFailed
 from evenwhen.package.loader import load
@@ -44,7 +43,6 @@ from evenwhen.package.speech_measures import measured_in
 from evenwhen.package.spoken import FRAME_SECONDS, HANGOVER_SECONDS, WORD_REACH_SECONDS
 from evenwhen.package.tracks import read_track, seconds_of, utterances
 from evenwhen.runs import artifacts as run_artifacts
-from evenwhen.runs.call_health import analyze_component
 from evenwhen.runs.evidence import episode_snapshots
 
 
@@ -535,25 +533,6 @@ def test_a_channel_that_does_not_open_is_the_agents_failure_and_is_not_played_ag
     assert session["closed"]
     [logged] = list(read_jsonl(run_artifacts.call_log(tmp_path / "run", COUNTERPART_STAGE)))
     assert (logged["status"], logged["finish_reason"]) == ("accepted", "unused")
-
-
-def test_a_session_closed_as_the_agents_channel_did_not_open_is_no_empty_output_of_its_model(
-        tmp_path, monkeypatch, played):
-    """One refused channel in 20 sessions: its session is billed for its
-    seconds, and call health leaves it out of the empty output it would
-    otherwise fail at 5%."""
-    package, listening = _desk(tmp_path, monkeypatch)
-    with listening as (_desk_listening, live, transcription):
-        monkeypatch.setenv("DESK_VOICE_URL", "ws://127.0.0.1:9/v1/voice")
-        _play(tmp_path, package, live, transcription)
-    [refused] = list(read_jsonl(run_artifacts.call_log(tmp_path / "run", COUNTERPART_STAGE)))
-    [used] = list(read_jsonl(run_artifacts.call_log(played["out"], COUNTERPART_STAGE)))
-    assert "audio_seconds" in refused and used["output_chars"] > 0
-    rows = [refused, *({**used, "unit_id": f"episode_{at:03d}:counterpart:session"}
-                       for at in range(19))]
-    health = analyze_component(COUNTERPART_STAGE, rows)
-    [empty] = [one for one in health.metrics if one.name == "empty_output_rate"]
-    assert (empty.status, empty.value) == ("ok", 0.0) and health.status != "fail"
 
 
 @pytest.mark.parametrize("first, said", [
@@ -1392,11 +1371,3 @@ def test_about_the_share_of_utterances_is_paused_across_seeds_for_two_to_three_s
     # responses are cued.
     assert [paused(0.5, seed, 1) is not None for seed in range(200)] != [
         cued(0.5, seed, 1) for seed in range(200)]
-
-
-def test_a_row_recorded_before_it_kept_its_pauses_is_carried_with_none(played):
-    row = played["row"]
-    older = {**row, "speech": {key: value for key, value in row["speech"].items()
-                               if key != "pauses"}}
-    assert carried._with_pauses(older) == row
-    assert carried._with_pauses(row) == row

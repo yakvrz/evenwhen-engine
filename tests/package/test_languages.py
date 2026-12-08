@@ -18,7 +18,7 @@ from evenwhen.package.recorded import as_recorded
 from evenwhen.package.recording_readings import RecordingReadings
 from evenwhen.package.running import VoiceExtraMissing
 from evenwhen.package.spoken import SAMPLE_RATE
-from evenwhen.standards import spoken_conversation_8
+from evenwhen.standards import spoken_conversation
 from hosted import by_code_on
 
 
@@ -100,10 +100,10 @@ def _recorded_call(track: str):
 
 
 def _comes_to(track: str):
-    """What ``speaks_the_calls_language`` of Spoken conversation 8, for English, comes to by code
+    """What ``speaks_the_calls_language`` of Spoken conversation, for English, comes to by code
     on the recorded call."""
     row, run = _recorded_call(track)
-    standard = spoken_conversation_8.STANDARD
+    standard = spoken_conversation.STANDARD
     [language] = standard.adopted([one.name for one in standard.rules
                                    if one.name != "speaks_the_calls_language"],
                                   {"language": "English"}, ("the desk", "the customer"))

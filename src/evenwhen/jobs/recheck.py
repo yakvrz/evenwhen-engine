@@ -20,14 +20,11 @@ says what they say, everywhere except a model's reading of a prompt:
   Where a model answered moment by moment, the code run again hands on the same moments.
 - **The quotes.** Each quote of the conversation behind a model's flag is in the turns of whoever
   the report says said it, found by the same matching judging uses
-  (:func:`~evenwhen.core.quotes.quoted_from`). A quote from a spoken conversation's recording is a
-  time span: the span is within the recording, and its words are the words of those turns there
-  (:func:`~evenwhen.core.quotes.heard_in`). A quote that isn't among the words of those turns and
+  (:func:`~evenwhen.core.quotes.quoted_from`). A quote that isn't among the words of those turns and
   names a call of theirs quotes the call as the judge was shown it, and a quote of what a tool
   returned, of the records or of a document is the judge's to find: both are counted, not checked.
   A flag for an omission or on a moment the rule's code found has no quote.
-- **The timing.** A run whose spoken conversations were recorded under an earlier schema is
-  refused, since their speech record isn't the one these checks read. Each spoken conversation's
+- **The timing.** Each spoken conversation's
   utterances, read again from its recording with the voice endpoint's ``turn_silence`` by the
   record of the run's calls (:meth:`~evenwhen.package.call_record.CallRecord.timing`), match
   its row, and so do the words its turns read, made again from its transcript, what the simulated
@@ -37,11 +34,11 @@ says what they say, everywhere except a model's reading of a prompt:
 - **The metrics.** Each conversation's quality metrics are worked out again
   (:func:`~evenwhen.package.metrics.measured`) and match what the report holds: a call's built-in
   ones, and the package's own where its ``metrics.py`` is the file the report ran, which the
-  package's fingerprint doesn't cover. A report of an earlier schema isn't compared.
+  package's fingerprint doesn't cover.
 
 It can't check the models' reading of the conversation: whether a quote that's found shows what
-the answer says is the model's judgment, which the package's mutants and the flags people review
-measure. On a spoken run it also can't check the transcriber's accuracy or the audio judge's answer.
+the answer says is the model's judgment, which ``calibrate`` measures against a person. On a spoken
+run it also can't check the transcriber's accuracy.
 A result with nothing to compare, a fault in the package's code or a prompt not answered yet, is
 counted and not compared."""
 from __future__ import annotations
@@ -53,12 +50,8 @@ from pathlib import Path
 from typing import Any
 
 from evenwhen.core.contracts import (
-    AS_THIS_SCHEMA,
     NO_BREACH,
-    READABLE_REPORT_SCHEMAS,
     REPORT_SCHEMA,
-    WITH_METRIC_UNITS,
-    report_as_current,
     run_reports,
 )
 from evenwhen.core.data import read_jsonl
@@ -68,8 +61,6 @@ from evenwhen.core.quotes import (
     AGENT,
     COUNTERPART,
     folded_text,
-    heard_from,
-    heard_in,
     of_a_turn,
     quoted_from,
 )
@@ -84,7 +75,6 @@ from evenwhen.package.loaded import Package
 from evenwhen.package.loader import DEFAULT_LOADING, PackageLoading
 from evenwhen.package.metrics import measured
 from evenwhen.package.outcomes import CODE, Outcome, by_code
-from evenwhen.package.page_labels import RECORDING
 from evenwhen.package.running import Fault, Run
 from evenwhen.package.speech_figures import FIGURES, refuse_stale
 from evenwhen.package.spoken import spoken_turns
@@ -97,7 +87,7 @@ FAILED = "failed"
 #: What a recheck can't check, as its summary says, and what else it can't on a spoken run.
 NOT_CHECKED = ("each model's answer on the conversation, and each quote of a call, a tool's "
                "result, the records or a document")
-NOT_HEARD = "the transcriber's accuracy on each recording, and the audio judge's answer on it"
+NOT_HEARD = "the transcriber's accuracy on each recording"
 NOT_RUN = "what the code of each rule taken from a standard by name met"
 
 
@@ -151,7 +141,7 @@ def recheck(request: RecheckRequest) -> dict[str, Any]:
             requirement = str(held.get("requirement"))
             where = {"conversation_id": name, "requirement": requirement}
             row = held.get("set_aside") or held
-            if _facts(as_cut_off(row, recorded.cut_off), report) != _facts(held, report):
+            if as_cut_off(row, recorded.cut_off) != held:
                 checks["code"]["mismatched"].append({**where, "differs": (
                     "the report " + ("sets its answer aside as undecided" if "set_aside" in held
                                      else "keeps its answer")
@@ -177,7 +167,7 @@ def recheck(request: RecheckRequest) -> dict[str, Any]:
     spoken = [row for row in played.values() if row.get("speech")]
     if spoken:
         checks["timing"] = _timing(run, package, spoken)
-    if report.get("metrics") and report.get("schema") in WITH_METRIC_UNITS:
+    if report.get("metrics"):
         checks["metrics"] = _metrics(run, package, report, played, snapshots)
     mismatched = any(check["mismatched"] for check in checks.values())
     rechecked = {"status": FAILED if mismatched else PASSED, "run": str(run.resolve()),
@@ -205,14 +195,6 @@ def _code_checked(checks: dict[str, dict[str, Any]], where: Mapping[str, str],
     differs = _differs(row, decided, found, names)
     if differs:
         check["mismatched"].append({**where, "differs": differs})
-
-
-def _facts(row: Mapping[str, Any], report: Mapping[str, Any]) -> Mapping[str, Any]:
-    """``row`` as the recheck compares it with what the code gives now. Its ``reason`` is worded by
-    the code that wrote the report, so it's only compared on a report with the current schema."""
-    if report.get("schema") in AS_THIS_SCHEMA:
-        return row
-    return {key: one for key, one in row.items() if key != "reason"}
 
 
 def _timing(run: Path, package: Package, rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -315,8 +297,8 @@ def _report_under(run: Path, package: Package, package_dir: str | Path
             f"under it: {named}. Recheck the run against the package as one of them was judged")
     path, report = max(under, key=lambda one: str(
         ((one[1].get("judgings") or [{}])[-1] or {}).get("judged_at") or ""))
-    report = report_as_current(report)
-    if report.get("schema") not in READABLE_REPORT_SCHEMAS:
+    report = report
+    if report.get("schema") != REPORT_SCHEMA:
         raise RefusedValue(f"{path} has report schema {report.get('schema')!r}, but recheck reads "
                            f"{REPORT_SCHEMA!r}")
     return path, report
@@ -370,25 +352,12 @@ def _unquoted(flag: Mapping[str, Any], played: Mapping[str, Any],
               names: tuple[str, str]) -> str | None:
     """Why a model's quote isn't in the turns of the conversation ``played`` its report puts it
     in, ``names`` the agent's and the simulated user's, which a quote copied with a turn's heading
-    carries; empty where it is. A quote of the recording is among the words of those turns in its
-    span. None for a quote of a call of theirs, of what a tool returned, of the records or of a
+    carries; empty where it is. None for a quote of a call of theirs, of what a tool returned, of
+    the records or of a
     document, which only the judge was shown as it was written."""
     quote = flag["quote"]
     words, label, said_by = str(quote.get("words") or ""), str(quote.get("in") or ""), \
         flag.get("said_by")
-    if quote.get("in") == RECORDING and "from" in quote:
-        speech = played.get("speech") or {}
-        seconds = max((held["seconds"] for held in (speech.get("recordings") or {}).values()),
-                      default=0.0)
-        span = (float(quote["from"]), float(quote["to"]))
-        heard = speech.get("words") or ()
-        if not heard_in(words, span, heard, seconds):
-            return (f"{flag.get('decided_by')}'s quote {words!r} from the recording at "
-                    f"{quote['from']}s to {quote['to']}s isn't in the transcript there")
-        if heard_from(words, span, heard, seconds) != said_by:
-            return (f"{flag.get('decided_by')}'s quote {words!r} from the recording isn't heard in "
-                    f"the turns the report puts it in")
-        return ""
     if not of_a_turn(label) or said_by not in (AGENT, COUNTERPART):
         return None
     turns = [turn for turn in played.get("turns") or () if turn.get("sender") == said_by]

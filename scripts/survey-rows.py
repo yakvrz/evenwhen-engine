@@ -97,7 +97,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--survey", type=Path, default=SURVEY,
                         help="the survey's data file (default: this checkout's)")
     args = parser.parse_args(argv[1:])
-    held = lineage_schema.load_lineage(args.run, schemas=lineage_schema.READABLE_LINEAGE_SCHEMAS)
+    held = lineage_schema.load_lineage(args.run)
     if held is None or not held.get("run_id"):
         print(f"{args.run} holds no {run_artifacts.LINEAGE}, so its rows have no durable id",
               file=sys.stderr)

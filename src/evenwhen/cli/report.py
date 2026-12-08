@@ -17,9 +17,8 @@ def add_parser(sub) -> None:
              "model, no network, and nothing is written into the run")
     report_cmd.add_argument(
         "run", metavar="RUN",
-        help="A run ID or a run directory, read through its latest report, the last one judged, "
-             "leaving out a second pass's; or a report beside a run, read through that report. A "
-             "run not yet judged is shown as played")
+        help="A run ID or a run directory, read through its latest report; or a report beside a "
+             "run, read through that report. A run not yet judged is shown as played")
     add_root_arg(report_cmd)
     report_cmd.add_argument(
         "--baseline", default=None, metavar="RUN",
@@ -29,15 +28,6 @@ def add_parser(sub) -> None:
         "--interpretation", default=None, metavar="FILE",
         help="A Markdown file interpreting the flags, written by a person or a coding agent, to "
              "show under the summary")
-    report_cmd.add_argument(
-        "--second-pass", dest="kept_by", default=None, metavar="ANNOTATOR",
-        help="With --labels: count a flag from the LLM judge only if this annotator, named as in "
-             "the table, confirmed it or hasn't re-read it. Needed if the run's directory has "
-             "second passes by two annotators, or its second pass is stored elsewhere")
-    report_cmd.add_argument(
-        "--labels", dest="tables", action="append", default=[], metavar="PATH",
-        help="With --second-pass: a label table to read that annotator's labels from. Repeat for "
-             "several tables")
     report_cmd.add_argument(
         "--out", required=True, metavar="DIR",
         help="Where to write report.html and, for a spoken run, each call's recording under "
@@ -52,7 +42,7 @@ def run(args: argparse.Namespace) -> None:
         args.baseline = resolve_run_positional(args.baseline, args.root)
     written = write_report(ReportRequest(
         run=args.run, out=args.out, observer=PRINTED, baseline=args.baseline,
-        interpretation=args.interpretation, kept_by=args.kept_by, tables=args.tables))
+        interpretation=args.interpretation))
     recordings = len(written["recordings"])
     print(f"wrote {written['page']}: {counted(written['conversations'], 'conversation')}, "
           f"{counted(written['flags'], 'flag')}"

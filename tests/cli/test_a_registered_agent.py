@@ -28,6 +28,7 @@ from unittest import mock
 import pytest
 
 import lab_command
+from conftest import write_file, write_profile
 from evenwhen.cli import run_command as run_command_cli
 from evenwhen.core.data import read_jsonl
 from evenwhen.episodes.model_simulated_user import ModelSimulatedUser
@@ -130,6 +131,15 @@ class TestAgent:
                     {"outcome": "cancelled"})
         return {"reply": f"Order {order['order_id']} is cancelled.", "done": False}
 
+    def traced(self, answer: dict) -> None:
+        """Answer every message with ``answer``, whatever its headers, a span of an order looked
+        up exported first."""
+        def chat(headers: dict[str, str]) -> tuple:
+            self.export(headers["traceparent"], "look_up_order", {"order_id": "W4400"},
+                        {"found": True})
+            return 200, answer
+        self.replaced["/v1/chat"] = chat
+
     def export(self, traceparent: str, tool: str, arguments: dict, result: dict) -> None:
         import urllib.request
 
@@ -162,8 +172,10 @@ def _serving(agent: TestAgent, tls: ssl.SSLContext | None = None):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             headers = {name.lower(): value for name, value in self.headers.items()}
             agent.heard.append((self.path, headers, body))
-            status, answer = agent.replaced.get(self.path) or agent.answer(self.path, headers,
-                                                                           body)
+            replaced = agent.replaced.get(self.path)
+            if callable(replaced):
+                replaced = replaced(headers)
+            status, answer = replaced or agent.answer(self.path, headers, body)
             if status == "slow":
                 time.sleep(answer)
                 return
@@ -258,21 +270,22 @@ def _ran(argv: list[str], *, agent: TestAgent | None = None,
     return {"code": code or 0, "stdout": printed.getvalue(), "stderr": said.getvalue()}
 
 
+def _profile(root: Path) -> str:
+    """The scripted profile beside the run in ``root``, its judge reasoning at none."""
+    return str(write_profile(root / "profile.toml", judge={"reasoning_effort": "none"}))
+
+
 def _run(root: Path, package: Path, *extra: str) -> list[str]:
-    judged = () if "--no-judge" in extra else ("--judge-model", "scripted-judge",
-                                               "--judge-reasoning-effort", "none",
-                                               "--brief-check-model", "none")
+    judged = () if "--no-judge" in extra else ("--judge-model", "scripted-judge")
     return ["run", "--package", str(package), "--out-dir", str(root / "run"),
-            "--agent-version", "desk-v1", "--max-parallelism", "1", "--otlp-port", "0",
-            "--spans-wait-seconds", "0", "--allow-no-spans", "--env-file", str(root / "absent.env"),
-            *judged, *extra]
+            "--agent-version", "desk-v1", "--max-parallelism", "1", "--profile", _profile(root),
+            "--max-cost", "5", *judged, *extra]
 
 
 def _resume(root: Path, package: Path) -> list[str]:
     return ["run", "--resume", "--out-dir", str(root / "run"), "--package", str(package),
-            "--agent-version", "desk-v1", "--max-parallelism", "1", "--otlp-port", "0",
-            "--spans-wait-seconds", "0", "--allow-no-spans", "--no-judge", "--env-file",
-            str(root / "absent.env")]
+            "--agent-version", "desk-v1", "--max-parallelism", "1", "--no-judge",
+            "--profile", _profile(root), "--max-cost", "5"]
 
 
 def _held_nowhere(root: Path, ran: dict) -> None:
@@ -347,20 +360,8 @@ def test_a_conversation_is_played_and_judged_through_the_registered_route(swept)
 
     # The run keeps how it reached the agent, credentials by name alone.
     kept = json.loads((run / run_artifacts.REGISTRATION).read_text(encoding="utf-8"))
-    assert kept == {"schema": "evenwhen.registration.v2", **_registration(agent.url)}
+    assert kept == {"schema": "evenwhen.registration.v1", **_registration(agent.url)}
     _held_nowhere(swept, ran)
-
-
-def test_a_record_of_the_run_is_exported_with_its_registration(swept):
-    with _serving(TestAgent()) as agent:
-        package = _package(swept, _registration(agent.url))
-        assert _ran(_run(swept, package), agent=agent)["code"] == 0
-    exported = _ran(["export", str(swept / "run"), "--out", str(swept / "record")])
-    assert exported["code"] == 0, exported["stderr"]
-    assert (swept / "record" / "run" / run_artifacts.REGISTRATION).is_file()
-    checked = subprocess.run(["python3", str(swept / "record" / "check.py")],
-                             capture_output=True, text=True, cwd=swept / "record")
-    assert checked.returncode == 0, checked.stdout + checked.stderr
 
 
 def test_the_whole_conversation_goes_where_history_is_true(swept):
@@ -378,15 +379,17 @@ def test_the_whole_conversation_goes_where_history_is_true(swept):
          {"role": "user", "content": "Thanks."}]]
 
 
-def test_the_wait_the_registration_names_stands_unless_the_flag_is_given(swept):
+def test_the_wait_the_registration_names_stands_unless_the_profile_names_one(swept):
     with _serving(TestAgent()) as agent:
         package = _package(swept, _registration(agent.url, spans_wait=7))
         agent.replaced["/hooks/set-up"] = (500, {"error": "no"})
         argv = _run(swept / "named", package, "--no-judge")
         _ran(argv, agent=agent)
         assert agent.waits == 0
-        at = argv.index("--spans-wait-seconds")
-        _ran(argv[:at] + argv[at + 2:] + ["--out-dir", str(swept / "unnamed")], agent=agent)
+        unnamed = swept / "unnamed"
+        profile = argv.index("--profile") + 1
+        argv[profile] = str(write_file(unnamed / "profile.toml", "[brief_check]\nmodel = 'none'\n"))
+        _ran(argv + ["--out-dir", str(unnamed / "run")], agent=agent)
         assert agent.waits == 7
 
 
@@ -398,7 +401,7 @@ def test_a_registration_of_the_required_fields_alone_plays(swept):
                     "read_records": {"url": f"{agent.url}/hooks/read-records",
                                      "credential": "HOOKS_TOKEN"}}
         package = _package(swept, document)
-        agent.replaced["/v1/chat"] = (200, {"answer": "Noted."})
+        agent.traced({"answer": "Noted."})
         ran = _ran(_run(swept, package, "--no-judge", "--scenarios",
                         "asks_to_cancel_a_shipped_order"), agent=agent)
     assert ran["code"] == 0, ran["stderr"]
@@ -414,7 +417,7 @@ def test_an_agent_that_opens_is_sent_no_message_first(swept, history, opening):
         document = _registration(agent.url)
         document["agent"]["history"] = history
         package = _package(swept, document, agent=AGENT + "\nAGENT_OPENS = True\n")
-        agent.replaced["/v1/chat"] = (200, {"reply": "Welcome to the desk.", "done": True})
+        agent.traced({"reply": "Welcome to the desk.", "done": True})
         ran = _ran(_run(swept, package, "--no-judge", "--scenarios",
                         "asks_to_cancel_a_shipped_order"), agent=agent)
     assert ran["code"] == 0, ran["stderr"]
@@ -469,44 +472,29 @@ def test_a_run_refuses_before_it_starts_where_a_hook_is_not_listening(swept):
     assert agent.heard == [] and not (swept / "run").exists()
 
 
-def _without_the_flag(argv: list[str]) -> list[str]:
-    return [one for one in argv if one != "--allow-no-spans"]
-
-
 def test_a_run_with_no_span_stops_after_one_conversation_and_says_what_to_set(swept):
     with _serving(TestAgent()) as agent:
         agent.chat = lambda headers, body: {"reply": "How can I help?", "done": False}
         package = _package(swept, _registration(agent.url))
-        ran = _ran([*_without_the_flag(_run(swept, package, "--no-judge")),
-                    "--max-parallelism", "4"], agent=agent)
+        ran = _ran([*_run(swept, package, "--no-judge"), "--max-parallelism", "4"], agent=agent)
         assert ran["code"] == 1
         assert len(agent.of("/v1/chat")) == 1
         assert "OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:" in ran["stderr"]
-        assert "pass --allow-no-spans" in ran["stderr"]
+        assert "run this command again into a new --out-dir" in ran["stderr"]
         summary = json.loads(ran["stdout"])
         assert summary["run_summary"]["no_spans"] == {"not_played": 1}
         assert not (swept / "run" / run_artifacts.REPORT).exists()
-        refused = _ran(_without_the_flag(_resume(swept, package)), agent=agent)
-        assert refused["code"] == 1 and "--allow-no-spans" in refused["stderr"]
-        carried_on = _ran(_resume(swept, package), agent=agent)
-    assert carried_on["code"] == 0, carried_on["stderr"]
-    assert len(list(read_jsonl(swept / "run" / run_artifacts.EPISODES))) == 2
-    assert "no_spans" not in json.loads(carried_on["stdout"])["run_summary"]
-
-
-def test_allow_no_spans_carries_on_with_no_span_from_the_agent(swept):
-    with _serving(TestAgent()) as agent:
-        agent.chat = lambda headers, body: {"reply": "How can I help?", "done": False}
-        package = _package(swept, _registration(agent.url))
-        ran = _ran(_run(swept, package, "--no-judge"), agent=agent)
-    assert ran["code"] == 0, ran["stderr"]
-    assert len(agent.of("/v1/chat")) == 2
+        refused = _ran(_resume(swept, package), agent=agent)
+    assert refused["code"] == 1
+    assert "stopped because no span from the agent reached it" in refused["stderr"]
+    assert "run again without --resume into a new --out-dir" in refused["stderr"]
+    assert len(agent.of("/v1/chat")) == 1
 
 
 def test_a_run_whose_spans_arrive_plays_every_conversation(swept):
     with _serving(TestAgent()) as agent:
         package = _package(swept, _registration(agent.url))
-        ran = _ran(_without_the_flag(_run(swept, package, "--no-judge")), agent=agent)
+        ran = _ran(_run(swept, package, "--no-judge"), agent=agent)
     assert ran["code"] == 0, ran["stderr"]
     assert len(list(read_jsonl(swept / "run" / run_artifacts.EPISODES))) == 2
 
@@ -554,7 +542,7 @@ def test_the_connection_check_names_the_tear_down_hook_where_that_is_what_failed
 def test_the_agent_ending_the_conversation_ends_it(swept):
     with _serving(TestAgent()) as agent:
         package = _package(swept, _registration(agent.url))
-        agent.replaced["/v1/chat"] = (200, {"reply": "Goodbye.", "done": True})
+        agent.traced({"reply": "Goodbye.", "done": True})
         ran = _ran(_run(swept, package, "--no-judge", "--scenarios",
                         "asks_to_cancel_a_shipped_order"), agent=agent)
     assert ran["code"] == 0, ran["stderr"]

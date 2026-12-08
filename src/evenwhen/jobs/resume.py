@@ -18,34 +18,30 @@ from evenwhen.package.loaded import Package, differences
 from evenwhen.runs import artifacts as run_artifacts
 from evenwhen.runs import code_revision, lineage, lineage_schema, verification
 
-#: What a run is, by the setting, the flag that names it and what it sets: what a run resumed
-#: takes from the run's lineage, and refuses where it is chosen with another value.
+#: What a run is, by the setting, the flag or profile setting that names it and what it sets:
+#: what a run resumed takes from the run's lineage, and refuses where it is chosen with another
+#: value.
 _WHAT_THE_RUN_IS = (
     ("scenarios", "--scenarios", "scenarios"),
     ("per_scenario", "--per-scenario", "conversations per scenario"),
     ("agent_version", "--agent-version", "agent version"),
-    ("mutant_of", "--mutant-of", "version the mutant was made from"),
-    ("breaks", "--breaks", "rules the mutant breaks"),
     ("counterpart_model", "--simulated-user-model", "simulated user's model"),
-    ("counterpart_temperature", "--simulated-user-temperature", "simulated user's temperature"),
-    ("counterpart_reasoning_effort", "--simulated-user-reasoning-effort",
+    ("counterpart_temperature", "[simulated_user] temperature", "simulated user's temperature"),
+    ("counterpart_reasoning_effort", "[simulated_user] reasoning_effort",
      "simulated user's reasoning effort"),
-    ("counterpart_max_tokens", "--simulated-user-max-tokens", "simulated user's token limit"),
+    ("counterpart_max_tokens", "[simulated_user] max_tokens", "simulated user's token limit"),
     ("max_turns", "--max-turns", "turn limit"),
     ("no_judge", "--no-judge", "choice to leave out the judge"),
     ("judge_model", "--judge-model", "judge model"),
-    ("judge_reasoning_effort", "--judge-reasoning-effort", "judge's reasoning effort"),
-    ("brief_check_model", "--brief-check-model", "brief check's model"),
-    ("brief_check_reasoning_effort", "--brief-check-reasoning-effort",
+    ("judge_reasoning_effort", "[judge] reasoning_effort", "judge's reasoning effort"),
+    ("brief_check_model", "[brief_check] model", "brief check's model"),
+    ("brief_check_reasoning_effort", "[brief_check] reasoning_effort",
      "brief check's reasoning effort"),
-    ("audio_judge_model", "--audio-judge-model", "audio judge model"),
-    ("audio_judge_reasoning_effort", "--audio-judge-reasoning-effort",
-     "audio judge's reasoning effort"),
-    ("second_pass_model", "--second-pass-model", "second pass's model"),
-    ("second_pass_reasoning_effort", "--second-pass-reasoning-effort",
+    ("second_pass_model", "[second_pass] model", "second pass's model"),
+    ("second_pass_reasoning_effort", "[second_pass] reasoning_effort",
      "second pass's reasoning effort"),
     ("spoken", "--spoken", "choice of spoken conversations"),
-    ("transcriber_model", "--transcriber-model", "transcriber model"),
+    ("transcriber_model", "[transcriber] model", "transcriber model"),
     ("voice", "--voice", "voice"),
     ("max_call_seconds", "--max-call-seconds", "limit on a call's length"),
 )
@@ -65,23 +61,18 @@ def resumed(settings: Any, run: Path, observer: Observer) -> tuple[dict[str, Any
     settings say the routes moved, be at the address this job calls it through, as must the
     transcriber's on a spoken run (:func:`_refuse_other_routes`); and the code running must be
     the code that played the run."""
-    if settings.force:
-        raise Refusal("a run can't be both started over and resumed", ": drop one of them",
-                      cli_statement="--force starts the run over, and --resume continues it")
     played = lineage_schema.load_lineage(run)
     if played is None or not (run / run_artifacts.PLANNED_EPISODES).is_file():
         reads = (f"the {run_artifacts.LINEAGE} and {run_artifacts.PLANNED_EPISODES} a run writes "
                  "there")
         raise Refusal(f"{run} has no run to resume: resuming reads {reads}",
                       cli_statement=f"{run} has no run to resume: --resume reads {reads}")
-    if (played.get("receipt") or {}).get("no_spans") and not settings.allow_no_spans:
+    if (played.get("receipt") or {}).get("no_spans"):
         stopped = (f"{run} stopped because no span from the agent reached it, so its first "
                    "conversation has no tool calls")
-        raise Refusal(f"{stopped}. It can be started over once the agent exports its spans, or "
-                      "resumed keeping that conversation where the agent exports none",
-                      ". Pass --force without --resume to start over once the agent exports its "
-                      "spans, or pass --allow-no-spans to keep that conversation and play the "
-                      "rest", cli_statement=stopped)
+        raise Refusal(f"{stopped}. Once the agent exports its spans, start a new run",
+                      ". Once the agent exports its spans, run again without --resume into a new "
+                      "--out-dir", cli_statement=stopped)
     say_where_publishing_was_finished(run, observer, held=True)
     try:
         verification.refuse_changed(played, run=run)
@@ -109,14 +100,11 @@ def what_the_run_recorded(played: Mapping[str, Any], spoken: bool) -> dict[str, 
     transcriber = config.get("transcriber")
     judged = "judge_model" in config
     provider = (config.get("counterpart") or {}).get("provider") or {}
-    mutant = (config.get("agent") or {}).get("mutant")
     second_pass = (config.get("estimate") or {}).get("second_pass") or {}
     return {
         "scenarios": config.get("scenarios"),
         "per_scenario": config.get("per_scenario"),
         "agent_version": (config.get("agent") or {}).get("agent_version"),
-        "mutant_of": mutant["of"] if mutant else False,
-        "breaks": mutant["breaks"] if mutant else False,
         "counterpart_model": (config.get("counterpart") or {}).get("model"),
         "counterpart_temperature": provider.get("temperature"),
         "counterpart_reasoning_effort": (None if spoken
@@ -128,8 +116,6 @@ def what_the_run_recorded(played: Mapping[str, Any], spoken: bool) -> dict[str, 
         "judge_reasoning_effort": config.get("judge_reasoning_effort"),
         "brief_check_model": config.get("brief_check_model", NO_BRIEF_CHECK) if judged else None,
         "brief_check_reasoning_effort": config.get("brief_check_reasoning_effort"),
-        "audio_judge_model": config.get("hearing_model"),
-        "audio_judge_reasoning_effort": config.get("hearing_reasoning_effort"),
         "second_pass_model": second_pass.get("model", NO_SECOND_PASS) if judged else None,
         "second_pass_reasoning_effort": second_pass.get("reasoning_effort"),
         "spoken": spoken or None,
@@ -215,16 +201,16 @@ def _refuse_moved_routes(settings: Any, run: Path, route: str | None,
         called = (f"the run in {run} called the simulated user's model through {route}, and "
                   f"this command calls it through {settings.counterpart_api_base_url}")
         raise Refusal(f"{called}. A run resumed continues as it was played, at the same address",
-                      ". --resume continues the run as it is, so set "
-                      "--simulated-user-api-base-url, or the profile or env file that sets "
-                      "EVENWHEN_API_BASE_URL, to the run's", cli_statement=called)
+                      ". --resume continues the run as it is, so set api_base_url under "
+                      "[simulated_user] in the profile to the run's",
+                      cli_statement=called)
     heard_through = (transcriber or {}).get("base_url")
     if heard_through is not None and settings.transcriber_api_base_url != heard_through:
         called = (f"the run in {run} called the transcriber through {heard_through}, and "
                   f"this command calls it through {settings.transcriber_api_base_url}")
         raise Refusal(f"{called}. A run resumed continues as it was played, at the same address",
-                      ". --resume continues the run as it is, so set --transcriber-api-base-url, "
-                      "or the profile or env file that sets EVENWHEN_API_BASE_URL, to the run's",
+                      ". --resume continues the run as it is, so set api_base_url under "
+                      "[transcriber] in the profile to the run's",
                       cli_statement=called)
 
 

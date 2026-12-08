@@ -38,14 +38,13 @@ _SPEND = ("complete_with_metadata", "provider_for", "OpenAICompatibleProvider",
           "AnthropicProvider")
 
 #: Needing a finished run: its lineage, the crawl that finds runs, the audit
-#: over a run's artifacts, and the two reports over a finished run's call
-#: logs. Artifact names alone are not a marker — `core/contracts` declares
+#: over a run's artifacts, and the reading of a finished run's call logs and
+#: the cost report over them. Artifact names alone are not a marker — `core/contracts` declares
 #: the shared producer/consumer vocabulary (what a report is called), which
 #: is not the same as reading one, and `runs/artifacts` is that vocabulary
 #: for a run's own files.
 _READS_RUN = ("load_lineage", "read_lineage", "run_artifacts.LINEAGE", "discover_runs",
-              "verify_run", "discover_call_records", "discover_replaced_records",
-              "analyze_cost")
+              "verify_run", "discover_call_records", "analyze_cost")
 
 #: package -> (modules that spend, modules that read a run). Every number is
 #: measured; changing one means a module changed what it fundamentally does.
@@ -55,9 +54,9 @@ CHARTER: dict[str, tuple[int, int]] = {
     # calls (`model_clients`).
     "core": (2, 0),
     # A finished run: its lineage, read (`lineage_schema`), recorded (`lineage`) and
-    # verified (`verification`), the crawl that finds runs, and the two free
-    # reports over its own call logs (`call_health`, `cost_report`) that
-    # `health` and `cost` are. `artifacts` only names a run's files, and
+    # verified (`verification`), the crawl that finds runs, its call logs read
+    # (`call_records`), and the free cost report over them (`cost_report`) that
+    # `show --cost` prints. `artifacts` only names a run's files, and
     # `evidence` reads the files it is handed.
     "runs": (0, 6),
     # The words a package is written in. It can neither spend nor read a run.
@@ -77,11 +76,10 @@ CHARTER: dict[str, tuple[int, int]] = {
     # The spend stage: `sources` builds the providers the counterpart's model
     # speaks through.
     "episodes": (1, 0),
-    # A run played and judged. Two spending modules: `outcome`, which asks
+    # A run played and judged. Two spending modules: `asking`, which asks
     # the judge each requirement's page where its code reaches judge(), and
     # `logged_provider`, the wrapper that writes each of those calls into a
-    # call log; a third speaks the judge's interface and reaches no model:
-    # `answered`, which answers in the judge's place from an answers file.
+    # call log.
     # Seven modules need a run: the executor writes the run's own run summary
     # before it pays for an episode, and judging episodes already on disk (`judging`)
     # reads that run summary again; `run_cost` reads the lineage of the run it gives the cost
@@ -89,21 +87,19 @@ CHARTER: dict[str, tuple[int, int]] = {
     # reads the run it writes the results report of; `versions` reads the lineage of each
     # run a command combines, for the version that played and judged it;
     # and `carried` copies a recorded run forward, reading its lineage and rows.
-    "evaluation": (3, 7),
+    "evaluation": (2, 7),
     # What a run or a judging pass will cost: it reaches no model and needs no
     # finished run.
     "estimates": (0, 0),
     # The jobs: the clients that call the providers directly (`direct_clients`);
-    # `play`, `judge_again`, `judging_pass`, `resume` and `grant_gate` read the
-    # run a job that plays or judges works on, `judged_with` what a run was judged with, and
-    # `compare` the runs it is given; `listing`, `show` and `verify` read a run's
-    # lineage; `run_files` audits a run before a job reads its evidence; `export` writes
-    # a judged run as a record checked without Evenwhen; and `approve` reads the runs judged
-    # under the version it approves.
-    "jobs": (1, 13),
-    # The command surface reaches no model. `cost` reads a run's call logs, and `run_dir`
-    # resolves the run a command names.
-    "cli": (0, 2),
+    # `play`, `judge_again`, `judging_pass` and `resume` read the
+    # run a job that plays or judges works on, `judged_with` what a run was judged with,
+    # `compare` the runs it is given, and `calibrate` the run it samples and scores; `show`
+    # and `verify` read a run's lineage; and `run_files` audits a run before a job reads its
+    # evidence.
+    "jobs": (1, 10),
+    # The command surface reaches no model. `run_dir` resolves the run a command names.
+    "cli": (0, 1),
 }
 
 #: The packages below every one that pays or plays: none of them reaches a
@@ -114,7 +110,7 @@ PURE = ("package", "environment")
 
 #: The floor the table's totals hold, ``(spending, run-reading)``: a scan that
 #: finds less broke.
-MEASURED_FLOOR = (7, 12)
+MEASURED_FLOOR = (6, 24)
 
 
 def _modules(package: str) -> list[Path]:

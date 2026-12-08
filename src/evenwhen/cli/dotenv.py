@@ -15,17 +15,6 @@ def load_dotenvs(paths: Sequence[str | Path]) -> None:
             load_dotenv(path)
 
 
-def defined_in_dotenv(path: str | Path) -> set[str]:
-    """The names a dotenv file defines, read as :func:`load_dotenv` reads
-    them; none where there is no such file."""
-    dotenv = Path(path)
-    if not dotenv.is_file():
-        return set()
-    return {stripped.split("=", 1)[0].strip()
-            for stripped in (line.strip() for line in dotenv.read_text().splitlines())
-            if stripped and not stripped.startswith("#") and "=" in stripped}
-
-
 def load_dotenv(path: str | Path) -> None:
     """Load ``KEY=value`` lines from a dotenv file into ``os.environ`` without
     overwriting values already set. Blank lines, comments, and lines without ``=``

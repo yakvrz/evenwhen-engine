@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from unittest import mock
 
 import pytest
 
-from conftest import refuses
+from conftest import refuses, write_profile
 from evenwhen.cli.run_dir import recorded_runs_of
 from evenwhen.core import contracts, model_rates
 from evenwhen.core.call_log import CallRequest, call_record
@@ -19,7 +20,6 @@ from evenwhen.core.provider_transport import _ChatTransport
 from evenwhen.core.reasoning_effort import REASONING_ALLOWANCE_TOKENS
 from evenwhen.core.route_dialects import dialect_at
 from evenwhen.episodes.settings import PlayingLimits
-from evenwhen.estimates import render
 from evenwhen.estimates.token_priors import HISTORICAL_AVG_CALLS_PER_EPISODE, PRIOR_WEIGHT_CALLS
 from evenwhen.evaluation.estimate_interface import PricedJudges, PricedModel
 from evenwhen.evaluation.estimate_request import synthetic_conversations
@@ -103,18 +103,19 @@ def test_a_temperature_beside_reasoning_is_refused_before_it_estimates(tmp_path)
     from lab_command import main
 
     (tmp_path / "episodes.jsonl").write_text("")
+    profile = write_profile(tmp_path / "profile.toml", judge={
+        "model": "openai/gpt-5.6-luna", "api_base_url": ROUTER, "reasoning_effort": "low",
+        "temperature": 0.3})
     with refuses("a judge with reasoning isn't sent a temperature"):
-        main(["judge", "--package", str(tmp_path), "--run", str(tmp_path),
-              "--judge-model", "openai/gpt-5.6-luna", "--judge-api-base-url", ROUTER,
-              "--judge-reasoning-effort", "low", "--judge-temperature", "0.3", "--estimate",
-              "--env-file", str(tmp_path / "absent.env")])
+        main(["judge", "--package", str(tmp_path), "--run", str(tmp_path), "--estimate",
+              "--profile", str(profile)])
 
 
 @pytest.mark.parametrize("command", ["run", "judge"])
 def test_a_brief_check_that_must_reason_is_refused_effort_none_before_it_estimates(
         tmp_path, monkeypatch, command):
     """OpenRouter refuses a brief check of Gemini 3.8 Flash reasoning off, so
-    ``--brief-check-reasoning-effort none`` is refused in the words
+    ``[brief_check].reasoning_effort = "none"`` is refused in the words
     :func:`reasoning_effort_refusal` gives it, and a temperature beside an
     effort is refused offering only to drop it."""
     import re
@@ -129,17 +130,18 @@ def test_a_brief_check_that_must_reason_is_refused_effort_none_before_it_estimat
     package = variant(tmp_path)
     argv = {"run": ["run", "--package", str(package), "--out-dir", str(tmp_path / "run")],
             "judge": ["judge", "--package", str(package), "--run", str(tmp_path)]}[command]
-    tail = ["--brief-check-model", named, "--estimate",
-            "--env-file", str(tmp_path / "absent.env")]
     refusal = reasoning_effort_refusal(named, ROUTER, dialect_at(ROUTER), "none")
     assert refusal is not None
-    with refuses(re.escape(f"--brief-check-reasoning-effort: {refusal}")):
-        main([*argv, "--brief-check-reasoning-effort", "none", *tail])
+    off = write_profile(tmp_path / "off.toml",
+                        brief_check={"model": named, "reasoning_effort": "none"})
+    with refuses(re.escape(f"[brief_check].reasoning_effort: {refusal}")):
+        main([*argv, "--estimate", "--profile", str(off)])
+    warm = write_profile(tmp_path / "warm.toml", brief_check={"model": named, "temperature": 0.3})
     with refuses(
-            "--brief-check-temperature 0.3 with --brief-check-reasoning-effort low: a brief "
+            "the brief check's temperature 0.3 is set beside its reasoning effort low: a brief "
             "check with reasoning isn't sent a temperature") as refused:
-        main([*argv, "--brief-check-temperature", "0.3", *tail])
-    assert str(refused.value).endswith("Drop the temperature")
+        main([*argv, "--estimate", "--profile", str(warm)])
+    assert str(refused.value).endswith("Drop [brief_check].temperature")
 
 
 def test_a_call_cut_off_at_its_cap_before_a_reply_raises_with_its_usage():
@@ -233,11 +235,11 @@ def test_the_judge_command_refuses_a_route_that_cannot_reason_before_it_estimate
     from lab_command import main
 
     (tmp_path / "episodes.jsonl").write_text("")
-    with refuses("--judge-reasoning-effort: 'openai/gpt-4.1'"):
-        main(["judge", "--package", str(tmp_path), "--run", str(tmp_path),
-              "--judge-model", "openai/gpt-4.1", "--judge-api-base-url", ROUTER,
-              "--judge-reasoning-effort", "high", "--estimate",
-              "--env-file", str(tmp_path / "absent.env")])
+    profile = write_profile(tmp_path / "profile.toml", judge={
+        "model": "openai/gpt-4.1", "api_base_url": ROUTER, "reasoning_effort": "high"})
+    with refuses(re.escape("[judge].reasoning_effort: 'openai/gpt-4.1'")):
+        main(["judge", "--package", str(tmp_path), "--run", str(tmp_path), "--estimate",
+              "--profile", str(profile)])
 
 
 def test_run_refuses_an_effort_the_counterparts_route_cannot_take_before_it_estimates(
@@ -250,33 +252,32 @@ def test_run_refuses_an_effort_the_counterparts_route_cannot_take_before_it_esti
 
     refusal = reasoning_effort_refusal("openai/gpt-4.1", ROUTER, dialect_at(ROUTER), "low")
     assert refusal is not None
-    with refuses(re.escape(f"--simulated-user-reasoning-effort: {refusal}")):
+    profile = write_profile(tmp_path / "profile.toml", simulated_user={
+        "model": "openai/gpt-4.1", "api_base_url": ROUTER, "reasoning_effort": "low"})
+    with refuses(re.escape(f"[simulated_user].reasoning_effort: {refusal}")):
         main(["run", "--package", str(ORDER_DESK), "--out-dir", str(tmp_path / "run"),
-              "--simulated-user-model", "openai/gpt-4.1", "--simulated-user-api-base-url", ROUTER,
-              "--simulated-user-reasoning-effort", "low", "--no-judge", "--estimate",
-              "--env-file", str(tmp_path / "absent.env")])
+              "--no-judge", "--estimate", "--profile", str(profile)])
 
 
 def test_run_refuses_a_counterpart_temperature_beside_reasoning_before_it_estimates(tmp_path):
     from lab_command import main
 
+    def warm(model: str):
+        return write_profile(tmp_path / f"{model.replace('/', '_')}.toml", simulated_user={
+            "model": model, "reasoning_effort": "low", "temperature": 0.2})
+
     with refuses(
-            "--simulated-user-temperature 0.2 with --simulated-user-reasoning-effort low: a "
+            "the simulated user's temperature 0.2 is set beside its reasoning effort low: a "
             "simulated user with reasoning isn't sent a temperature") as refused:
         main(["run", "--package", str(ORDER_DESK), "--out-dir", str(tmp_path / "run"),
-              "--simulated-user-model", "google/gemini-3.8-flash",
-              "--simulated-user-reasoning-effort", "low",
-              "--simulated-user-temperature", "0.2", "--no-judge", "--estimate",
-              "--env-file", str(tmp_path / "absent.env")])
+              "--no-judge", "--estimate", "--profile", str(warm("google/gemini-3.8-flash"))])
     # That model is refused reasoning off, so the refusal offers only dropping
     # the temperature; a model that takes none is offered it too.
-    assert str(refused.value).endswith("Drop the temperature")
-    with refuses("or run it with --simulated-user-reasoning-effort none"):
+    assert str(refused.value).endswith("Drop [simulated_user].temperature")
+    with refuses(re.escape('or run it with [simulated_user].reasoning_effort = "none"')):
         main(["run", "--package", str(ORDER_DESK), "--out-dir", str(tmp_path / "run"),
-              "--simulated-user-model", "deepseek/deepseek-v4.1-flash",
-              "--simulated-user-reasoning-effort", "low",
-              "--simulated-user-temperature", "0.2", "--no-judge", "--estimate",
-              "--env-file", str(tmp_path / "absent.env")])
+              "--no-judge", "--estimate",
+              "--profile", str(warm("deepseek/deepseek-v4.1-flash"))])
 
 
 # -- the estimate ----------------------------------------------------------------
@@ -341,25 +342,6 @@ def test_what_this_packages_calls_reasoned_is_weighed_against_the_prior(tmp_path
     assert judge.reasoning == pytest.approx(
         (5 * 339.4 + k * _REASONING_TOKENS["low"]) / (5 + k))
     assert "by 5 calls at low measured on this package at this model" in judge.basis
-
-
-def test_the_grant_gate_reserves_usd_reserved_and_the_projection_and_the_cap_are_shown_beside_it():
-    from evenwhen.estimates.run_total import cost_usd
-    from evenwhen.jobs.grant_gate import reserved_usd
-
-    priced = cost_usd(0.25, 1.5, 0.4)
-    assert reserved_usd({"estimate": {"cost_usd": priced}}) == 0.4
-    assert (priced["usd_projected"], priced["usd_at_the_token_cap"]) == (0.25, 1.5)
-    rendered = render.render_estimate({"cost_usd": priced})
-    first, second = rendered.splitlines()[:2]
-    assert first == ("model cost: likely $0.2500, and a budget must cover $0.4000: Evenwhen's "
-                     "model calls on your provider keys, which --budget limits. The agent's own "
-                     "model calls aren't included")
-    assert second.startswith("model cost upper bound: $1.5000. This isn't a forecast, and a budget "
-                             "doesn't have to cover it:")
-    assert "with its reply at the token limit" in second and "--max-call-seconds" not in second
-    assert "1.5000  cost_usd.usd_at_the_token_cap" in rendered
-    assert "what a budget must cover is estimate.cost_usd.usd_reserved" in rendered
 
 
 def test_a_run_judged_at_the_effort_prices_only_that_effort(tmp_path):
@@ -461,14 +443,9 @@ def test_the_projection_is_priced_at_the_route_and_the_cap_at_the_dearest(tmp_pa
 
 
 def test_the_judge_reasons_at_high_unless_told_otherwise():
-    import argparse
+    from evenwhen.jobs.models import Judges
 
-    from evenwhen.cli.model_args import add_judging_provider_args
-
-    parser = argparse.ArgumentParser()
-    add_judging_provider_args(parser, "judge")
-    assert parser.parse_args([]).judge_reasoning_effort == "high"
-    assert parser.parse_args(["--judge-reasoning-effort", "none"]).judge_reasoning_effort == "none"
+    assert Judges().judge_reasoning_effort == "high"
 
 
 def test_a_model_openrouter_refuses_reasoning_off_is_refused_none():

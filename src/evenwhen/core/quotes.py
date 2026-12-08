@@ -5,9 +5,8 @@ run's evidence is rechecked.
 A quote is found (:func:`quoted_from`) where each fragment of it, under the
 one folding (:func:`folded_text`), stands within one of the texts it is
 said to be quoted from, beginning and ending where a word does, and is shown
-on the words it was found in (:func:`quoted_at`, :func:`words_at`). A quote
-of a spoken episode's recording is a span of it and the words heard there
-(:func:`heard_in`). The label a reply names a quote under is matched by
+on the words it was found in (:func:`quoted_at`, :func:`words_at`). The label a reply names a quote
+under is matched by
 :func:`folded_label`. The check is existence: whether the quote shows what a
 verdict claims is the model's reading; what code can make inexpressible is a
 verdict that points at nothing.
@@ -21,24 +20,18 @@ across two turns with their headings is found where the words of each turn
 are, in order. The layout is never itself the evidence: each fragment is
 still found word for word.
 
-A quote of the episode's turns, its conversation, its transcript or its
-recording, lies in the turns of the agent, of the counterpart, or of
-neither (:func:`whose_turn`): where the page writes the words, under the
-line naming who wrote, said or called, or, of a recording, whose words are
-heard in its span.
-
-An exported record carries this file beside its ``check.py``, which finds
-each quote with it as the judging did (`cli/export.py`): it imports nothing
-but Python's standard library, and must not.
+A quote of the episode's turns, its conversation or its transcript, lies in
+the turns of the agent, of the counterpart, or of neither (:func:`said_by`):
+where the page writes the words, under the line naming who wrote, said or
+called.
 """
 from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Any
 
 #: What the ``<`` of one of a page's own tags is written as where a text in
 #: the evidence holds one, so no text can open or close a tag of the page.
@@ -49,13 +42,10 @@ TAG_ESCAPE = "&lt;"
 class Quote:
     """The words a verdict or its readings rest on, and the label of what the
     reply says they are quoted from, or
-    :data:`~evenwhen.core.contracts.THE_REQUIREMENT`; and, for a quote of a
-    recording, its ``span``, ``(from, to)`` in seconds from its start, None
-    for every other quote."""
+    :data:`~evenwhen.core.contracts.THE_REQUIREMENT`."""
 
     words: str
     label: str
-    span: "tuple[float, float] | None" = None
 
 
 class _QuoteFold(dict):
@@ -70,7 +60,7 @@ class _QuoteFold(dict):
     reader copying the text never sees it, and one inside a word does not
     break the word. Every other character is itself."""
 
-    def __missing__(self, code: int) -> "int | None":
+    def __missing__(self, code: int) -> int | None:
         folded = None if unicodedata.category(chr(code)) == "Cf" else code
         self[code] = folded
         return folded
@@ -158,7 +148,7 @@ _SPAN = r"\(\s*\d+:\d{2}(?:\.\d+)?\s*[-–—]\s*\d+:\d{2}(?:\.\d+)?\s*\)"
 
 
 @lru_cache(maxsize=64)
-def _layout(agent: str, counterpart: str) -> "re.Pattern[str]":
+def _layout(agent: str, counterpart: str) -> re.Pattern[str]:
     """The page's layout of an episode's turns, as a quote may carry it,
     ``agent`` and ``counterpart`` the words the page names the two by: the
     line heading a turn, ``The customer wrote to the desk:`` or ``The desk
@@ -178,7 +168,7 @@ def _layout(agent: str, counterpart: str) -> "re.Pattern[str]":
     return re.compile(rf"{heading}|{_SPAN}", re.IGNORECASE)
 
 
-def _fragments(excerpt: str, names: "tuple[str, str] | None" = None) -> list[str]:
+def _fragments(excerpt: str, names: tuple[str, str] | None = None) -> list[str]:
     """The fragments an excerpt is quoted in: its text between the gaps it
     marks, an ellipsis or a line break, and, where ``names`` are given, the
     words a page names the agent and the counterpart by, between the page's
@@ -230,7 +220,7 @@ def _quotable(text: str) -> tuple[str, frozenset[int], tuple[bool, ...]]:
 
 
 def quoted_from(excerpt: str, items: Sequence[str],
-                names: "tuple[str, str] | None" = None) -> "tuple[int, ...] | None":
+                names: tuple[str, str] | None = None) -> tuple[int, ...] | None:
     """Where ``excerpt`` is quoted from among ``items``, in their order: the
     places of the items its fragments are found in (:func:`quoted_at`); None
     where it is not quoted from them."""
@@ -238,8 +228,8 @@ def quoted_from(excerpt: str, items: Sequence[str],
     return None if found is None else tuple(dict.fromkeys(item for item, _, _ in found))
 
 
-def quoted_at(excerpt: str, items: Sequence[str], names: "tuple[str, str] | None" = None
-              ) -> "list[tuple[int, int, int]] | None":
+def quoted_at(excerpt: str, items: Sequence[str], names: tuple[str, str] | None = None
+              ) -> list[tuple[int, int, int]] | None:
     """Where each fragment of ``excerpt`` is quoted from among ``items``, in
     their order: the place of the item it is found in, and where it begins
     and ends in the item's folded text (:func:`folded_text`), each fragment
@@ -297,7 +287,7 @@ def _without_edge_punctuation(wanted: str) -> str:
 
 
 def _found(wanted: str, quotable: tuple[str, frozenset[int], tuple[bool, ...]],
-           at: int) -> "tuple[int, int] | None":
+           at: int) -> tuple[int, int] | None:
     """Where the first quote of ``wanted`` at or after ``at`` begins and
     ends, or None where there is none. The earliest end leaves the most room
     for the fragments after it."""
@@ -313,7 +303,7 @@ def _found(wanted: str, quotable: tuple[str, frozenset[int], tuple[bool, ...]],
     return None
 
 
-def words_at(text: str, start: int, end: int) -> "tuple[int, int] | None":
+def words_at(text: str, start: int, end: int) -> tuple[int, int] | None:
     """Where in ``text`` the words stand that its folded text holds from
     ``start`` to ``end`` (:func:`quoted_at`): from the beginning of the first
     of them to the end of the last, its words as whitespace separates them,
@@ -337,43 +327,18 @@ def folded_label(label: str) -> str:
     return " ".join(label.strip().strip("\"'").split()).casefold()
 
 
-#: How far either side of a recording quote's span the words it quotes are
-#: looked for, in seconds: a word is heard in the span where its midpoint
-#: lies within the span widened so.
-HEARD_WITHIN = 0.5
-
-
-def heard_in(words: str, span: "tuple[float, float]", transcript: Sequence[Mapping[str, Any]],
-             seconds: float) -> bool:
-    """Whether a quote of a recording ``seconds`` long stands: its ``span``,
-    ``(from, to)``, lies within the recording, and ``words`` are found, as a
-    quote is (:func:`quoted_from`), among the ``transcript``'s words, each
-    ``{"speaker", "text", "started", "ended"}``, whose midpoints lie in the
-    span widened by :data:`HEARD_WITHIN` each side, each speaker's words read
-    as one text."""
-    start, end = span
-    if not 0 <= start <= end <= seconds or not words.strip():
-        return False
-    heard: dict[str, list[str]] = {}
-    for word in transcript:
-        middle = (word["started"] + word["ended"]) / 2
-        if start - HEARD_WITHIN <= middle <= end + HEARD_WITHIN:
-            heard.setdefault(str(word["speaker"]), []).append(str(word["text"]))
-    return quoted_from(words, [" ".join(one) for one in heard.values()]) is not None
-
-
 #: The senders of an episode's turns, as its row names them.
 AGENT, COUNTERPART = "agent", "counterpart"
 
 #: The labels a page gives an episode's turns under, folded: its
-#: conversation in writing, its transcript, and its recording.
-CONVERSATION, TRANSCRIPT, RECORDING = "the conversation", "the transcript", "the recording"
+#: conversation in writing, and its transcript.
+CONVERSATION, TRANSCRIPT = "the conversation", "the transcript"
 
 _GIVEN = re.compile(r'<given label="([^"]*)">\n(.*?)\n</given>', re.S)
 _NAMED = re.compile(r'<parties agent="([^"]*)" person="([^"]*)"/>')
 
 
-def page_names(user: str) -> "tuple[str, str] | None":
+def page_names(user: str) -> tuple[str, str] | None:
     """The words a page whose user message is ``user`` names the agent and
     the counterpart by, in its ``<parties>`` line; None where it has none."""
     named = _NAMED.search(user)
@@ -384,37 +349,11 @@ def page_names(user: str) -> "tuple[str, str] | None":
 
 def of_a_turn(label: str) -> bool:
     """Whether a quote under ``label`` is of the episode's turns: its
-    conversation, its transcript or its recording."""
-    return folded_label(label) in (CONVERSATION, TRANSCRIPT, RECORDING)
+    conversation or its transcript."""
+    return folded_label(label) in (CONVERSATION, TRANSCRIPT)
 
 
-def whose_turn(words: str, label: str, span: "tuple[float, float] | None", user: str,
-               transcript: Sequence[Mapping[str, Any]], seconds: float) -> "str | None":
-    """Whose turn the ``words`` of a quote of the episode's turns lie in,
-    :data:`AGENT`, :data:`COUNTERPART`, or None for neither: of the
-    recording, ``seconds`` long, whose words of the ``transcript`` they are
-    heard among in its ``span`` (:func:`heard_from`); of the conversation or
-    the transcript, where the page whose user message is ``user`` writes
-    them (:func:`said_by`)."""
-    if folded_label(label) == RECORDING:
-        return heard_from(words, span, transcript, seconds) if span is not None else None
-    return said_by(words, label, user)
-
-
-def heard_from(words: str, span: "tuple[float, float]",
-               transcript: Sequence[Mapping[str, Any]], seconds: float) -> "str | None":
-    """Whose words a quote of a recording ``seconds`` long rests on:
-    :data:`AGENT` where they are heard in its ``span`` among the agent's
-    words of the ``transcript`` (:func:`heard_in`), :data:`COUNTERPART`
-    where among the counterpart's, and None where among neither's alone."""
-    for side in (AGENT, COUNTERPART):
-        if heard_in(words, span, [one for one in transcript if one.get("speaker") == side],
-                    seconds):
-            return side
-    return None
-
-
-def said_by(words: str, label: str, user: str) -> "str | None":
+def said_by(words: str, label: str, user: str) -> str | None:
     """Whose turns the words of a quote of a page's conversation or
     transcript lie in, ``user`` the page's user message, which names the
     agent and the counterpart: :data:`AGENT` where each fragment of

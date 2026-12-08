@@ -3,7 +3,7 @@ run. Kept in one place so a formula is defined once and every caller reports
 the same number."""
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from math import ceil, comb, exp, lgamma, log, log1p
 from random import Random
 from typing import Any
@@ -266,47 +266,3 @@ def bootstrap_interval(values: Sequence[float], level: float = 0.95) -> dict[str
 #: What an interval holds, and how many resamples the bootstrap draws.
 CONFIDENCE_LEVEL = 0.95
 DEFAULT_RESAMPLES = 2000
-
-
-def weighted_share(units: Iterable[tuple[str, str, bool, float]],
-                   resamples: int = DEFAULT_RESAMPLES, seed: str = "0") -> dict[str, Any]:
-    """The weighted share of ``units`` that hold, each ``(stratum, cluster,
-    holds, weight)``: its counts, unweighted, and its interval, from the
-    bootstrap of each stratum's clusters. Where every replicate gives one rate,
-    as each does where the rate is 0 or 1 or there is one cluster, the bootstrap
-    shows no spread the sample could not hold, and the interval is the exact
-    binomial one on the effective sample size (Kish). With no unit it is
-    unmeasured: its rate and interval null."""
-    units = list(units)
-    of, count = len(units), sum(1 for unit in units if unit[2])
-    if not of:
-        return {"rate": None, "count": 0, "of": 0, "interval": None}
-    strata: dict[str, dict[str, list[float]]] = {}
-    for stratum, cluster, holds, weight in units:
-        held = strata.setdefault(stratum, {}).setdefault(cluster, [0.0, 0.0])
-        held[0] += weight if holds else 0.0
-        held[1] += weight
-    hits = sum(held[0] for clusters in strata.values() for held in clusters.values())
-    total = sum(held[1] for clusters in strata.values() for held in clusters.values())
-    replicates = stratified_bootstrap(
-        [[[(0, clusters[one][0]), (1, clusters[one][1])] for one in sorted(clusters)]
-         for _, clusters in sorted(strata.items())], 2, resamples, seed)
-    rate = hits / total
-    interval = bootstrap_interval([one[0] / one[1] for one in replicates if one[1]],
-                                  CONFIDENCE_LEVEL)
-    if interval is None or interval["lower"] == interval["upper"]:
-        weights = [unit[3] for unit in units]
-        effective = max(1, round(sum(weights) ** 2 / sum(one * one for one in weights)))
-        interval = exact_binomial_interval(round(rate * effective), effective, CONFIDENCE_LEVEL)
-    return {"rate": round(rate, 4), "count": count, "of": of, "interval": interval}
-
-
-def exact_binomial_interval(successes: int, n: int, level: float = 0.95) -> dict[str, Any]:
-    """The two-sided Clopper–Pearson interval of ``successes`` in ``n``: each
-    bound at ``(1 + level) / 2`` one-sided, so ``level`` lies between them.
-    It is the interval of a rate whose bootstrap replicates cannot vary, as
-    every one does where the rate is 0 or 1."""
-    one_sided = (1 + level) / 2
-    return {"lower": round(1 - exact_binomial_upper(n - successes, n, confidence=one_sided), 4),
-            "upper": round(exact_binomial_upper(successes, n, confidence=one_sided), 4),
-            "level": level, "method": "exact binomial"}

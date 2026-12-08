@@ -1,5 +1,5 @@
 """The pre-spend verdict `validate` prints: the package loads, and its
-fingerprint, the version `approve` names; what the load warns of, each warning about a rule a
+fingerprint; what the load warns of, each warning about a rule a
 run may not test naming the rule; and what a
 run uses of ``agent.py``, ``environment.py`` and ``scenarios.py`` — its
 scenarios, and the manners each episode draws one of — with nothing called but
@@ -15,7 +15,7 @@ from evenwhen.package.loaded import Package, Refused
 from evenwhen.package.loader import DEFAULT_LOADING, PackageLoading, load
 from evenwhen.package.stub import write_stub as stub_written
 
-VALIDATION_SCHEMA = "evenwhen.validation.v26"
+VALIDATION_SCHEMA = "evenwhen.validation.v1"
 
 #: Every row the verdict holds, in order — the one list a refused load names
 #: the rest of as skipped, rather than leaving them out.

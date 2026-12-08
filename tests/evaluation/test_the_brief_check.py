@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 import order_desk_run as desk
+from conftest import write_profile
 from deadline_run import command, package_of, price_and_shorten
 from evenwhen.core.completion import ProviderCompletion
 from evenwhen.core.contracts import THE_REQUIREMENT
@@ -411,17 +412,21 @@ def _priced(monkeypatch):
                        "scripted-customer=0.2,0.02,0.9;scripted-judge=0.2,0.02,1.2")
 
 
-SCRIPTED = ("--judge-model", "scripted-judge", "--judge-reasoning-effort", "none",
-            "--second-pass-model", "none", "--brief-check-model", "scripted-judge",
-            "--brief-check-reasoning-effort", "none")
+SCRIPTED = ("--judge-model", "scripted-judge")
+#: The profile's sections a run here is played and judged under besides the scripted profile:
+#: the judge, and the brief check on the scripted judge's model, reasoning at none.
+UNREASONED = {"judge": {"reasoning_effort": "none"}}
+BRIEFED = {**UNREASONED, "brief_check": {"model": "scripted-judge", "reasoning_effort": "none"}}
+#: A profile that names no brief check, and no second pass.
+UNNAMED = {"tracing": {"spans_wait_seconds": 0}, "second_pass": {"model": "none"}}
 
 
-def _played(tmp_path, *extra, the_judge=None):
+def _played(tmp_path, *extra, the_judge=None, profile=BRIEFED):
     out = desk.runs_of(tmp_path) / "r"
     ran = command(tmp_path, ["run", "--package", str(package_of(tmp_path)), "--out-dir",
                              str(out), "--agent-version", "desk-v1", "--per-scenario", "4",
-                             "--max-parallelism", "1", "--otlp-port", "0",
-                             "--spans-wait-seconds", "0", *extra], the_judge=the_judge)
+                             "--max-parallelism", "1", *extra], the_judge=the_judge,
+                  profile=profile)
     return out, ran
 
 
@@ -524,11 +529,12 @@ def test_judging_the_run_again_asks_no_brief_page_already_answered(tmp_path):
     again = _Both()
     judged = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run",
                                 str(out), "--max-parallelism", "1", *SCRIPTED, "--estimate"],
-                     the_judge=again)
+                     the_judge=again, profile=BRIEFED)
     assert desk.concluded(judged), judged["stderr"]
     assert json.loads(judged["stdout"])["estimate"]["brief_checking"]["calls"] == 0
     judged = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run",
-                                str(out), "--max-parallelism", "1", *SCRIPTED], the_judge=again)
+                                str(out), "--max-parallelism", "1", *SCRIPTED], the_judge=again,
+                     profile=BRIEFED)
     assert desk.concluded(judged), judged["stderr"]
     assert again.briefs == []
 
@@ -546,7 +552,7 @@ def test_a_run_gives_each_brief_page_its_scenarios_situation(tmp_path):
 def _judged_into(tmp_path, out, package, into, the_judge):
     return command(tmp_path, ["judge", "--package", str(package), "--run", str(out),
                               "--into", str(tmp_path / into), "--max-parallelism", "1",
-                              *SCRIPTED], the_judge=the_judge)
+                              *SCRIPTED], the_judge=the_judge, profile=BRIEFED)
 
 
 def test_judging_again_under_a_new_situation_asks_each_brief_page_afresh(tmp_path):
@@ -587,21 +593,10 @@ def test_judging_again_after_the_scenario_is_renamed_reads_the_situation_from_th
     assert judged_rows and all(one["brief"]["followed"] is True for one in judged_rows)
 
 
-def test_a_brief_check_named_beside_an_answers_file_is_refused(tmp_path):
-    out, ran = _played(tmp_path, "--no-judge")
-    assert desk.concluded(ran), ran["stderr"]
-    refused = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run",
-                                 str(out), "--answers", str(tmp_path / "answers.jsonl"),
-                                 "--brief-check-model", "scripted-judge"])
-    assert refused["code"] == 1
-    assert "--brief-check-model names a brief check, but --answers judges" in refused["stderr"]
-
-
 def test_a_run_naming_no_brief_check_reads_no_brief(tmp_path):
     both = _Both()
-    out, ran = _played(tmp_path, "--judge-model", "scripted-judge",
-                       "--judge-reasoning-effort", "none", "--second-pass-model", "none",
-                       the_judge=both)
+    unnamed = write_profile(tmp_path / "unnamed.toml", base=UNNAMED, **UNREASONED)
+    out, ran = _played(tmp_path, *SCRIPTED, "--profile", str(unnamed), the_judge=both)
     assert desk.concluded(ran), ran["stderr"]
     lineage = json.loads((out / run_artifacts.LINEAGE).read_text(encoding="utf-8"))
     assert "brief_check_model" not in lineage["config"]
@@ -609,20 +604,20 @@ def test_a_run_naming_no_brief_check_reads_no_brief(tmp_path):
 
 
 def test_a_written_run_turns_the_brief_check_on_by_naming_its_model(tmp_path):
-    def estimated(*extra) -> dict:
-        out, ran = _played(tmp_path, "--estimate", *extra)
+    def estimated(name: str, **sections) -> dict:
+        profile = write_profile(tmp_path / f"{name}.toml", base=UNNAMED, **sections)
+        out, ran = _played(tmp_path, "--estimate", "--profile", str(profile))
         assert desk.concluded(ran), ran["stderr"]
         return json.loads(ran["stdout"].splitlines()[-1])["estimate"]
 
-    assert "brief_checking" not in estimated()
-    named = estimated("--brief-check-model", "google/gemini-3.8-flash")
+    assert "brief_checking" not in estimated("unnamed")
+    named = estimated("named", brief_check={"model": "google/gemini-3.8-flash"})
     assert named["brief_checking"]["model"] == "google/gemini-3.8-flash"
 
 
 def test_a_run_whose_brief_check_is_none_reads_no_brief(tmp_path):
     both = _Both()
-    out, ran = _played(tmp_path, "--judge-model", "scripted-judge",
-                       "--judge-reasoning-effort", "none", "--brief-check-model", "none", "--second-pass-model", "none", the_judge=both)
+    out, ran = _played(tmp_path, *SCRIPTED, the_judge=both, profile=UNREASONED)
     assert desk.concluded(ran), ran["stderr"]
     report = desk.report(out)
     assert "brief_check" not in report and both.briefs == []

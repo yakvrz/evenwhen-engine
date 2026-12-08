@@ -55,17 +55,17 @@ def rule_to_judge(requirement: RequirementData, moments: Sequence[Moment],
     rule taken by name, put with none, how the judge's side runs its code first, ``taken``."""
     return RuleToJudge(requirement.name, requirement.statement,
                        tuple(one.name for one in requirement.references),
-                       requirement.instructions, requirement.recording,
+                       requirement.instructions,
                        tuple(MomentToJudge(one.events, one.found) for one in moments), taken)
 
 
 def conversation_to_judge(row: Mapping[str, Any], snapshots: Sequence[Any], recorded: Recorded,
-                          rules: Sequence[RuleToJudge], *, brief: bool, situation: str | None,
-                          given_recording: Sequence[bool]) -> ConversationToJudge:
+                          rules: Sequence[RuleToJudge], *, brief: bool,
+                          situation: str | None) -> ConversationToJudge:
     """The conversation ``row`` holds, with its ``snapshots``, as the judge is asked it: whether
     each call succeeded as the package's host read it of ``recorded``, the ``rules`` its code
     left open, whether its ``brief`` is checked and the ``situation`` its scenario is built
-    around, and for each rule judged on it whether it is given the recording."""
+    around."""
     return ConversationToJudge(str(row["episode"]), dict(row), tuple(snapshots),
                                tuple(recorded.reads.of(()).succeeded), tuple(rules), brief,
-                               situation, tuple(given_recording))
+                               situation)

@@ -1,7 +1,7 @@
 """The trial each judging model answers before a judging pass asks it
 anything (`evaluation/trial.py`), on the order desk with every model
 scripted (``order_desk_run.py``): its two pages, a pass it lets through, a
-pass it refuses, and the trial through an answers file."""
+pass it refuses."""
 from __future__ import annotations
 
 import contextlib
@@ -16,7 +16,6 @@ import pytest
 
 import lab_command
 import order_desk_run as desk
-from evenwhen.cli.judge import PAGES_PENDING
 from evenwhen.cli.printed import PRINTED
 from evenwhen.core.completion import ProviderCompletion
 from evenwhen.core.data import read_jsonl
@@ -26,8 +25,7 @@ from evenwhen.evaluation import trial
 from evenwhen.evaluation.judge_in_process import InProcessJudge
 from evenwhen.evaluation.judge_reply import ReplyOptions, reply_schema
 from evenwhen.evaluation.judging import JudgingSettings, judge_run
-from evenwhen.evaluation.package_records import PackageRecords
-from evenwhen.evaluation.page import QUOTED_AGAIN_OPENS, SYSTEM, whole_of
+from evenwhen.evaluation.page import QUOTED_AGAIN_OPENS, SYSTEM
 from evenwhen.evaluation.run_records import RunRecords
 from evenwhen.evaluation.trial import TrialRefused, is_trial_page
 from evenwhen.package.loader import load
@@ -166,7 +164,7 @@ def test_each_model_answers_the_trial_before_any_page_is_asked(tmp_path, unjudge
     judge = _watched(desk.judge(), "judge", asked, met=met)
     check = _watched(BriefCheck(), "brief_check", asked, met=met)
     judge_run(observer=PRINTED, package=load(unjudged["package"]), run_dir=unjudged["out"],
-              settings=JudgingSettings(InProcessJudge(judge, at_once=4, brief_check=check, records=RunRecords.beside(Path(unjudged["out"]))), records=PackageRecords.beside(unjudged['package'])))
+              settings=JudgingSettings(InProcessJudge(judge, at_once=4, brief_check=check, records=RunRecords.beside(Path(unjudged["out"])))))
     asked.sort(key=lambda one: one[2])
     tried, rest = asked[:4], asked[4:]
     assert sorted((stage, trial_page) for stage, trial_page, _, _ in tried) == (
@@ -176,18 +174,6 @@ def test_each_model_answers_the_trial_before_any_page_is_asked(tmp_path, unjudge
     assert max(ended for _, _, _, ended in tried) <= min(began for _, _, began, _ in rest)
     assert (len(judge.tried), len(check.tried)) == (2, 2)
     assert judge.pages and check.pages
-
-
-def test_a_model_no_page_of_the_pass_can_go_to_answers_no_trial(tmp_path, unjudged):
-    """An audio judge, set where no requirement is given ``RECORDING``, is put no page,
-    so it is asked no trial either."""
-    asked: list[tuple[str, bool, float, float]] = []
-    hearing = _watched(Judge(), "hearing", asked)
-    judge = desk.judge()
-    judge_run(observer=PRINTED, package=load(unjudged["package"]), run_dir=unjudged["out"],
-              settings=JudgingSettings(InProcessJudge(judge, at_once=4, hearing=hearing, records=RunRecords.beside(Path(unjudged["out"]))), records=PackageRecords.beside(unjudged['package'])))
-    assert asked == [] and hearing.tried == []
-    assert len(judge.tried) == 2 and judge.pages
 
 
 def test_the_trials_calls_are_logged_and_billed_as_any_other(tmp_path, monkeypatch):
@@ -220,7 +206,7 @@ def test_a_pass_that_asks_no_model_anything_asks_no_trial(tmp_path):
     assert len(first["judge"].tried) == 2
     again = desk.judge()
     judge_run(observer=PRINTED, package=load(first["package"]), run_dir=out,
-              settings=JudgingSettings(InProcessJudge(again, at_once=1, records=RunRecords.beside(Path(out))), records=PackageRecords.beside(first['package'])))
+              settings=JudgingSettings(InProcessJudge(again, at_once=1, records=RunRecords.beside(Path(out)))))
     assert (again.pages, again.tried) == ([], [])
     kept = json.loads((out / "answers.json").read_text())["answers"]
     trials = {sha256_text(page.whole) for page in trial.pages()}
@@ -253,7 +239,7 @@ def test_a_model_that_fails_its_trial_refuses_the_pass_before_any_page_is_asked(
     judge = Trying(broken, kept)
     with pytest.raises(TrialRefused) as refused:
         judge_run(observer=PRINTED, package=load(unjudged["package"]), run_dir=out,
-                  settings=JudgingSettings(InProcessJudge(judge, at_once=4, records=RunRecords.beside(Path(out))), records=PackageRecords.beside(unjudged['package'])))
+                  settings=JudgingSettings(InProcessJudge(judge, at_once=4, records=RunRecords.beside(Path(out)))))
     assert said in str(refused.value)
     assert str(refused.value).startswith(
         "judging stopped before any prompt was sent: a model failed its smoke test. the LLM "
@@ -276,8 +262,8 @@ def test_the_refusal_names_the_model_its_effort_and_the_route_that_served_it(
             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(said):
         code = lab_command.main(["judge", "--package", str(unjudged["package"]), "--run",
                          str(unjudged["out"]), "--judge-model", "scripted-judge",
-                         "--judge-reasoning-effort", "high", "--max-parallelism", "1",
-                         "--env-file", str(tmp_path / "absent.env"), "--brief-check-model", "none", "--second-pass-model", "none"])
+                         "--max-parallelism", "1", *desk.MAX_COST,
+                         *desk.profiled(tmp_path, judge={"reasoning_effort": "high"})])
     assert code not in (0, None)
     assert ("the LLM judge, scripted-judge at reasoning effort high, through "
             "https://router.invalid/api/v1, served by Upstream: it answered no breach on the "
@@ -309,7 +295,7 @@ def test_a_trial_quote_not_found_is_asked_again_and_the_reply_to_that_page_decid
     judge = QuotedWithAWordChanged()
     broken, kept = trial.pages()
     judge_run(observer=PRINTED, package=load(unjudged["package"]), run_dir=unjudged["out"],
-              settings=JudgingSettings(InProcessJudge(judge, at_once=4, records=RunRecords.beside(Path(unjudged["out"]))), records=PackageRecords.beside(unjudged['package'])))
+              settings=JudgingSettings(InProcessJudge(judge, at_once=4, records=RunRecords.beside(Path(unjudged["out"])))))
     first, again = [page for page in judge.tried if page.startswith(broken.user)]
     assert first == broken.user
     assert again.startswith(f"{broken.user}{QUOTED_AGAIN_OPENS}")
@@ -344,7 +330,7 @@ def test_a_trial_page_whose_reply_cannot_be_read_is_asked_again_and_the_refusal_
     judge = CutOff()
     with pytest.raises(TrialRefused) as refused:
         judge_run(observer=PRINTED, package=load(unjudged["package"]), run_dir=unjudged["out"],
-                  settings=JudgingSettings(InProcessJudge(judge, at_once=4, records=RunRecords.beside(Path(unjudged["out"]))), records=PackageRecords.beside(unjudged['package'])))
+                  settings=JudgingSettings(InProcessJudge(judge, at_once=4, records=RunRecords.beside(Path(unjudged["out"])))))
     assert ("the LLM judge, scripted-judge at reasoning effort high, through "
             "https://router.invalid/api/v1, served by First, then by Second: its reply could not "
             "be read: ") in str(refused.value)
@@ -378,7 +364,7 @@ def test_a_trial_page_answered_with_nothing_to_read_fails_the_trial(tmp_path, un
     judge = Empty()
     with pytest.raises(TrialRefused) as refused:
         judge_run(observer=PRINTED, package=load(unjudged["package"]), run_dir=unjudged["out"],
-                  settings=JudgingSettings(InProcessJudge(judge, at_once=4, records=RunRecords.beside(Path(unjudged["out"]))), records=PackageRecords.beside(unjudged['package'])))
+                  settings=JudgingSettings(InProcessJudge(judge, at_once=4, records=RunRecords.beside(Path(unjudged["out"])))))
     assert ("the LLM judge, scripted-judge at reasoning effort high, through "
             "https://router.invalid/api/v1, served by First, then by Second: its reply could not "
             "be read: every response was empty, the last saying: LLM provider returned empty "
@@ -393,71 +379,8 @@ def test_a_brief_check_that_fails_its_trial_refuses_the_pass_too(tmp_path, unjud
     with pytest.raises(TrialRefused, match="the brief check, scripted-check at reasoning "
                                            "effort high"):
         judge_run(observer=PRINTED, package=load(unjudged["package"]), run_dir=unjudged["out"],
-                  settings=JudgingSettings(InProcessJudge(judge, at_once=4, brief_check=check, records=RunRecords.beside(Path(unjudged["out"]))), records=PackageRecords.beside(unjudged['package'])))
+                  settings=JudgingSettings(InProcessJudge(judge, at_once=4, brief_check=check, records=RunRecords.beside(Path(unjudged["out"])))))
     assert (len(judge.tried), judge.pages, check.pages) == (2, [], [])
-
-
-# -- through an answers file -----------------------------------------------------------
-
-
-def _answer(answers: Path, pages: list, answerer: Judge) -> None:
-    with answers.open("a", encoding="utf-8") as file:
-        for page in pages:
-            reply = json.loads(answerer.complete_with_metadata(
-                page["user"], system=page["system"], schema=page["schema"]).output)
-            file.write(json.dumps({"prompt_sha256": page["prompt_sha256"], "reply": reply}) + "\n")
-
-
-def test_through_an_answers_file_the_trials_pages_are_pending_like_any_other(tmp_path,
-                                                                            unjudged):
-    """The trial's pages lead the first round's; answered all but the
-    trial's, every outcome that rests on a page stays pending; answered as
-    the trial requires, the rounds go on to a whole report."""
-    out, answers = unjudged["out"], tmp_path / "answers.jsonl"
-    assert desk.judged_from(tmp_path, unjudged, answers)["code"] == PAGES_PENDING
-    pages = list(read_jsonl(out / "prompts.jsonl"))
-    assert [is_trial_page(whole_of(page)) for page in pages[:2]] == [True, True]
-    assert not any(is_trial_page(whole_of(page)) for page in pages[2:])
-
-    _answer(answers, pages[2:], desk.judge())
-    judged = desk.judged_from(tmp_path, unjudged, answers)
-    assert judged["code"] == PAGES_PENDING
-    report = desk.report(out)
-    rows = [row for episode in report["conversations"] for row in episode["requirements"]]
-    assert report["pending"] == len([row for row in rows if row.get("pending")]) == 7
-    # What code decided stands; nothing rests on a page.
-    assert all(row.get("pending") or not row["asked"] for row in rows)
-    waiting = list(read_jsonl(out / "prompts.jsonl"))
-    assert [page["prompt_sha256"] for page in waiting[:2]] == [
-        page["prompt_sha256"] for page in pages[:2]]
-
-    _answer(answers, waiting, desk.judge())
-    while (judged := desk.judged_from(tmp_path, unjudged, answers))["code"] == PAGES_PENDING:
-        _answer(answers, list(read_jsonl(out / "prompts.jsonl")), desk.judge())
-    assert desk.concluded(judged), judged["stderr"]
-    assert "pending" not in desk.report(out)
-
-
-def test_through_an_answers_file_a_trial_answered_wrongly_refuses_the_pass(tmp_path,
-                                                                           unjudged):
-    out, answers = unjudged["out"], tmp_path / "answers.jsonl"
-    desk.judged_from(tmp_path, unjudged, answers)
-    pages = list(read_jsonl(out / "prompts.jsonl"))
-    _answer(answers, pages, Trying(no_breach("Fine."), no_breach("Fine.")))
-    linted = desk.judged_from(tmp_path, unjudged, answers, "--lint")
-    assert linted["code"] == 1
-    assert (f"{answers}:1: error: judge prompt {pages[0]['prompt_sha256']}: a smoke test prompt: "
-            "it answered no breach on the prompt where the conversation clearly breaks the rule, "
-            "so judging from this file will be refused") in linted["stdout"]
-    judged = desk.judged_from(tmp_path, unjudged, answers)
-    assert judged["code"] not in (0, None, PAGES_PENDING)
-    assert ("the LLM judge, answered at reasoning effort none, through the answers file "
-            f"{answers}: it answered no breach on the prompt where the conversation clearly breaks "
-            "the rule"
-            ) in judged["stderr"]
-    # The answers are what mends it, not another model.
-    assert ("Answer the smoke test's prompts correctly in the answers file, and judge again") in judged["stderr"]
-    assert "another route" not in judged["stderr"]
 
 
 def test_the_trials_statement_reads_one_way_on_both_its_pages():

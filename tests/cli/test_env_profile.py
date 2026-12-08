@@ -1,16 +1,12 @@
-"""Profile loading, validation, and env materialization.
-
-The profile is the one place the provider + measurement-model split is declared.
-These tests pin the two things that make it trustworthy: it fails loudly on a
-malformed/typo'd profile (before any spend), and it materializes to exactly the
-EVENWHEN_* env vars the stages read."""
+"""The run profile: what each section sets, and that a malformed or mistyped profile is refused
+before any model is called."""
 from __future__ import annotations
 
 import os
-import unittest
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest import mock
+
+import pytest
 
 from evenwhen.cli import env_profile
 
@@ -20,140 +16,88 @@ api_base_url = "https://api.deepseek.com"
 api_key_env = "DEEPSEEK_API_KEY"
 env_file = "secrets.env"
 
-[models]
-simulated_user = "openai/gpt-5.6-luna"
-judge = "openai/gpt-5.6-luna"
+[simulated_user]
+model = "openai/gpt-5.6-luna"
+temperature = 0.4
+
+[judge]
+model = "openai/gpt-5.6-luna"
+reasoning_effort = "low"
+max_parallelism = 4
+
+[second_pass]
+model = "none"
+
+[tracing]
+spans_wait_seconds = 0
+
+[limits]
+deadline_seconds = 90
 """
 
 
-class LoadProfileTest(unittest.TestCase):
-    def _write(self, tmp: str, text: str, name: str = "profile.toml") -> str:
-        path = Path(tmp) / name
-        path.write_text(text, encoding="utf-8")
-        return str(path)
-
-    def test_full_profile_maps_to_env_vars(self) -> None:
-        with TemporaryDirectory() as tmp:
-            prof = env_profile.load_profile(self._write(tmp, _FULL))
-        self.assertEqual(
-            dict(prof.env_overrides),
-            {
-                "EVENWHEN_API_BASE_URL": "https://api.deepseek.com",
-                "EVENWHEN_API_KEY_ENV": "DEEPSEEK_API_KEY",
-                "EVENWHEN_SIMULATED_USER_MODEL": "openai/gpt-5.6-luna",
-                "EVENWHEN_JUDGE_MODEL": "openai/gpt-5.6-luna",
-            },
-        )
-        # env_file is a preload input, not an environment variable.
-        self.assertEqual(prof.env_file, "secrets.env")
-
-    def test_partial_profile_only_maps_present_keys(self) -> None:
-        with TemporaryDirectory() as tmp:
-            prof = env_profile.load_profile(
-                self._write(tmp, '[models]\njudge = "openai/gpt-5.6-luna"\n')
-            )
-        self.assertEqual(
-            dict(prof.env_overrides), {"EVENWHEN_JUDGE_MODEL": "openai/gpt-5.6-luna"}
-        )
-        self.assertIsNone(prof.env_file)
-
-    def test_json_profile_supported(self) -> None:
-        with TemporaryDirectory() as tmp:
-            path = self._write(
-                tmp, '{"models": {"simulated_user": "m"}}', name="profile.json"
-            )
-            prof = env_profile.load_profile(path)
-        self.assertEqual(dict(prof.env_overrides), {"EVENWHEN_SIMULATED_USER_MODEL": "m"})
-
-    def test_unknown_section_fails(self) -> None:
-        with TemporaryDirectory() as tmp:
-            with self.assertRaises(env_profile.ProfileError) as cm:
-                env_profile.load_profile(self._write(tmp, "[judges]\nx = 1\n"))
-        self.assertIn("unknown section", str(cm.exception))
-
-    def test_unknown_key_fails(self) -> None:
-        with TemporaryDirectory() as tmp:
-            with self.assertRaises(env_profile.ProfileError) as cm:
-                env_profile.load_profile(
-                    self._write(tmp, '[models]\nreader = "m"\n')
-                )
-        self.assertIn("unknown key", str(cm.exception))
-
-    def test_a_profile_names_no_agent_endpoint(self) -> None:
-        # The endpoint is what a run measures; it stays explicit on the command.
-        with TemporaryDirectory() as tmp:
-            with self.assertRaises(env_profile.ProfileError) as cm:
-                env_profile.load_profile(
-                    self._write(tmp, '[provider]\nurl = "http://127.0.0.1:9/v1/chat"\n'))
-        self.assertIn("unknown key 'url'", str(cm.exception))
-
-    def test_a_model_must_be_a_non_empty_string(self) -> None:
-        with TemporaryDirectory() as tmp:
-            with self.assertRaises(env_profile.ProfileError):
-                env_profile.load_profile(self._write(tmp, "[models]\nsimulated_user = 3\n"))
-            with self.assertRaises(env_profile.ProfileError):
-                env_profile.load_profile(self._write(tmp, '[models]\nsimulated_user = ""\n'))
-
-    def test_missing_file_fails(self) -> None:
-        with self.assertRaises(env_profile.ProfileError):
-            env_profile.load_profile("/nonexistent/profile.toml")
+def _load(tmp_path: Path, text: str) -> env_profile.Profile:
+    path = tmp_path / "profile.toml"
+    path.write_text(text, encoding="utf-8")
+    return env_profile.load_profile(path)
 
 
-class ApplyProfileTest(unittest.TestCase):
-    def test_apply_overrides_ambient_env(self) -> None:
-        prof = env_profile.Profile(
-            env_overrides={"EVENWHEN_JUDGE_MODEL": "profile-model"}
-        )
-        with mock.patch.dict(os.environ, {"EVENWHEN_JUDGE_MODEL": "stale-shell-value",
-                                          "OTHER": "keep"}):
-            env_profile.apply_profile(prof)
-            # Declaring in the profile beats a stale ambient export.
-            self.assertEqual(os.environ["EVENWHEN_JUDGE_MODEL"], "profile-model")
-            self.assertEqual(os.environ["OTHER"], "keep")
+def test_each_section_sets_its_settings_and_the_provider_gives_every_model_its_route(tmp_path):
+    profile = _load(tmp_path, _FULL)
+    assert dict(profile.settings) == {
+        "counterpart_model": "openai/gpt-5.6-luna", "counterpart_temperature": 0.4,
+        "judge_model": "openai/gpt-5.6-luna", "judge_reasoning_effort": "low",
+        "judging_max_parallelism": 4, "second_pass_model": "none", "spans_wait_seconds": 0.0,
+        "deadline_seconds": 90.0}
+    assert dict(profile.defaults) == {
+        f"{role}_{key}": value for role in ("counterpart", "judge", "brief_check", "transcriber")
+        for key, value in (("api_base_url", "https://api.deepseek.com"),
+                           ("api_key_env", "DEEPSEEK_API_KEY"))}
+    assert profile.env_file == "secrets.env"
+    assert profile.chosen == frozenset(profile.settings)
 
 
-class ArgvExtractionTest(unittest.TestCase):
-    def test_space_and_equals_forms(self) -> None:
-        self.assertEqual(
-            env_profile.profile_path_from_argv(["run", "--profile", "p.toml", "--x"]),
-            "p.toml",
-        )
-        self.assertEqual(
-            env_profile.profile_path_from_argv(["run", "--profile=p.toml"]), "p.toml"
-        )
-
-    def test_absent_returns_none(self) -> None:
-        self.assertIsNone(env_profile.profile_path_from_argv(["run", "--package", "t"]))
-
-
-if __name__ == "__main__":
-    unittest.main()
+@pytest.mark.parametrize("text, said", [
+    ("[judges]\nmodel = 'm'\n", "unknown section [judges]"),
+    ("[judge]\nreader = 'm'\n", "unknown key 'reader' in [judge]"),
+    ("[provider]\nurl = 'http://127.0.0.1:9/v1/chat'\n", "unknown key 'url'"),
+    ("[judge]\nmodel = 3\n", "[judge].model must be a non-empty string"),
+    ("[judge]\nmodel = ''\n", "[judge].model must be a non-empty string"),
+    ("[judge]\nreasoning_effort = 'very'\n", "[judge].reasoning_effort must be one of"),
+    ("[limits]\ndeadline_seconds = -1\n", "[limits].deadline_seconds must be a number"),
+    ('{"judge": {"model": "m"}}', "invalid TOML"),
+])
+def test_a_mistake_is_refused_when_the_profile_is_read(tmp_path, text, said):
+    with pytest.raises(env_profile.ProfileError) as refused:
+        _load(tmp_path, text)
+    assert said in str(refused.value)
 
 
-class RatesTableTest(unittest.TestCase):
-    def _load(self, text: str):
-        with TemporaryDirectory() as tmp:
-            path = Path(tmp) / "profile.toml"
-            path.write_text(text, encoding="utf-8")
-            return env_profile.load_profile(str(path))
+def test_a_missing_file_is_refused():
+    with pytest.raises(env_profile.ProfileError, match="profile not found"):
+        env_profile.load_profile("/nonexistent/profile.toml")
 
-    def test_a_rates_table_materializes_as_one_declared_rate_card(self):
-        from evenwhen.core import model_rates
-        profile = self._load('''
+
+def test_a_rates_table_is_declared_as_one_rate_card(tmp_path):
+    from evenwhen.core import model_rates
+
+    profile = _load(tmp_path, '''
 [rates]
 "acme/own-model" = [0.5, 0.05, 1.5]
 "other/x" = [3, 3, 3]
 "cached/y" = [1, 0.1, 4, 1.25]
 ''')
-        card = profile.env_overrides[model_rates.MODEL_RATES_ENV]
-        self.assertEqual(model_rates.parse_rate_specs(card.split(";")),
-                         {"acme/own-model": (0.5, 0.05, 1.5), "other/x": (3.0, 3.0, 3.0),
-                          "cached/y": (1.0, 0.1, 4.0, 1.25)})
+    with mock.patch.dict(os.environ):
+        env_profile.declare_rates(profile)
+        card = os.environ[model_rates.MODEL_RATES_ENV]
+    assert model_rates.parse_rate_specs(card.split(";")) == {
+        "acme/own-model": (0.5, 0.05, 1.5), "other/x": (3.0, 3.0, 3.0),
+        "cached/y": (1.0, 0.1, 4.0, 1.25)}
 
-    def test_a_bad_rate_entry_fails_at_load(self):
-        for body in ('"acme/x" = [0.5, 0.05]', '"acme/x" = [0.5, -1, 1]',
-                     '"acme/x" = "0.5,0.05,1.5"', '"acme/x" = [1, 1, 1, 1, 1, 1]'):
-            with self.assertRaises(env_profile.ProfileError):
-                self._load("[rates]\n" + body + "\n")
-        with self.assertRaises(env_profile.ProfileError):
-            self._load("[rates]\n")
+
+@pytest.mark.parametrize("body", ['"acme/x" = [0.5, 0.05]', '"acme/x" = [0.5, -1, 1]',
+                                  '"acme/x" = "0.5,0.05,1.5"', '"acme/x" = [1, 1, 1, 1, 1, 1]',
+                                  ""])
+def test_a_bad_rate_entry_is_refused_when_the_profile_is_read(tmp_path, body):
+    with pytest.raises(env_profile.ProfileError):
+        _load(tmp_path, "[rates]\n" + body + "\n")

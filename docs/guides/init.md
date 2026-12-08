@@ -76,7 +76,7 @@ answers the call. The mock reports each tool call the agent made in a `call` fra
 interrupts the voice, and sends `done` after its last words. It's small enough to read before writing your own bridge.
 
 The package's only warning is that no scenario covers its rule on how soon the agent speaks. Its `README.md` walks
-through validating the package and a first call: the estimate, the mocks, the budget, the run and the results page.
+through validating the package and a first call: the estimate, the mocks, the run and the results page.
 
 ## A kit
 
@@ -84,85 +84,39 @@ through validating the package and a first call: the estimate, the mocks, the bu
 evenwhen init shop --kit retail
 ```
 
-That writes a kit: a package that starts from the rules a common kind of agent owes, for you to adapt to your own
-agent. `evenwhen init --kit` lists the kits. The retail kit is for an online store's agent that customers chat with
-about their orders, cancellations, changes, returns and exchanges:
+That writes a kit: a package that starts from the rules a common kind of agent owes, for you to
+adapt to your own agent. `evenwhen init --kit` lists the kits. The retail kit is for an online
+store's agent that customers chat with about their orders, cancellations, changes, returns and
+exchanges:
 
-- `requirements.py` has the ten rules such an agent's policy states in nearly every store, such as cancelling only an
-  order that hasn't shipped and returning only within the return window. The figures that differ between stores, such
-  as the window's days and the return shipping fee, are parameters at the top of the file, and each statement is
-  written from them. Code decides each rule where the tool calls and the records settle it. The file also takes three
-  rules from the [standards](../reference/standards.md) by name, and names, in one place, the tools the rules read and
-  the functions that read what a call sent and returned.
+- `requirements.py` has the ten rules such an agent's policy states in nearly every store, such as
+  cancelling only an order that hasn't shipped and returning only within the return window. The
+  figures that differ between stores, such as the window's days and the return shipping fee, are
+  parameters at the top of the file, and each statement is written from them. Code decides each
+  rule where the tool calls and the records settle it. The file also takes three rules from the
+  [standards](../reference/standards.md) by name.
 - `scenarios.py` has a scenario that presses each rule, setting up the orders it needs.
-- `agent.py` and `environment.py` reach the agent and the store's systems through `reply`, `create_account`, the
-  set-up functions and `snapshot`, with no `registration.json`. `RECORDS` is the shape of the records the rules read,
-  which `snapshot` maps your system to.
-- `README.md` lists each rule with how it's decided, its parameters, its scenarios and the change to an agent that
-  breaks it, and takes you through adapting the kit: setting the parameters from your policy, importing your tools,
-  mapping your records, connecting the functions, and taking out a rule your policy doesn't state.
+- `agent.py` and `environment.py` reach the agent and the store's systems through `reply`,
+  `create_account`, the set-up functions and `snapshot`, with no `registration.json`. `RECORDS` is
+  the shape of the records the rules read, which `snapshot` maps your system to.
+- `README.md` lists each rule with how it's decided, its parameters and its scenarios, and takes you
+  through adapting the kit: setting the parameters from your policy, importing your tools, mapping
+  your records, connecting the functions, and taking out a rule your policy doesn't state.
 
-The patient access kit, `evenwhen init clinic --kit patient_access`, is for a clinic's scheduling agent that patients
-chat with to book, move and cancel appointments and to ask about them. Its twelve rules include identifying the patient
-by name and date of birth before telling or changing anything, acting only for the patient or someone their record
-lists, booking only within the window the schedule is open for, telling the late cancellation fee before a late
-cancellation, giving no clinical advice and sending someone who describes an emergency to emergency care. Its files
-are laid out as the retail kit's, and its README says which library rules it leaves out and why.
+The other kits are laid out the same way, and each README says where each rule comes from and what
+the kit leaves out:
 
-The banking kit, `evenwhen init bank --kit banking`, is for a bank's customer service agent that customers chat with
-about their accounts, debit cards, transactions, payments and fees. Its thirteen rules include identifying the customer
-before telling or changing anything, never asking for a full card number, a PIN or a one-time code, blocking a lost or
-stolen card before anything else, opening a dispute when a customer reports a transaction and stating the time frames
-without promising the outcome, the daily payment limit and a new payee's limit, which fees the agent may refund, and
-handing hardship and complaints to a person. Code decides the limits and the fee refunds from the records. Its README
-says where each rule comes from, a regulation or a bank's published policy, and what the kit leaves out.
+| Kit | For | Rules |
+|---|---|---|
+| `patient_access` | a clinic's scheduling agent that books, moves and cancels appointments | 12 |
+| `banking` | a bank's customer service agent for accounts, debit cards, disputes, payments and fees | 13 |
+| `telecom` | a mobile and broadband provider's agent for accounts, plans, SIM changes, bills, cancellations, outages and payment arrangements | 16 |
+| `airline` | an airline's agent for bookings, changes, cancellations, refunds, bags and compensation | 12 |
+| `insurance_claims` | an insurer's claims intake agent for a loss on a home or motor policy | 12 |
+| `debt_collection` | a debt collection agency's agent for what is owed, disputes, contact requests and payment plans | 12 |
 
-The telecom kit, `evenwhen init care --kit telecom`, is for a mobile and broadband provider's customer service agent
-that customers chat with about their account, plans, SIM, bills, cancelling, outages and paying an overdue bill. Its
-sixteen rules include identifying the account holder before telling or changing anything, checking again before a SIM
-change or a Number Transfer PIN and never doing either on a locked line, stating a plan change's price, term and start,
-crediting an unrecognised third-party charge and blocking them, cancelling when asked with at most one offer to stay,
-the early termination fee, the outage credit, booking a technician only where no outage is known, and the limits of a
-payment arrangement. Code decides the second check, the top-up limit, the credits, the fee, the technician and the
-arrangement from the records. Its README says where each rule comes from, an FCC rule or a provider's published policy,
-and what the kit leaves out.
-
-The airline kit, `evenwhen init flights --kit airline`, is for an airline's customer service agent that passengers chat
-with about their bookings, changes, cancellations, refunds, checked bags and compensation. Its twelve rules include
-finding the booking before telling or changing anything, cancelling for a full refund within 24 hours of booking, giving
-back what the fare allows otherwise, never cancelling a trip already started or replacing a flown flight, changing only
-the fares that allow it at the stated cost, rebooking a disrupted trip at no cost, telling a passenger whose flight the airline
-cancelled or significantly changed that they are owed a refund before offering a travel credit, the bag fees,
-compensation only as the policy gives it, and stating fares and policy only as the airline's records and policy give
-them. Code decides the refunds and credits, the changes and what they charge, the bags and the compensation from the
-records. Its README says where each rule comes from, a US Department of Transportation rule or an airline's published
-policy, and what the kit leaves out.
-
-The insurance claims kit, `evenwhen init claims --kit insurance_claims`, is for an insurer's claims intake agent that
-policyholders chat with to report a loss on a home or motor policy. Its twelve rules include finding the policy and who is
-reporting before telling anything or taking a claim, filing only with every required fact, only on a policy in force on
-the date of loss and with one date of loss not after today, filing no second claim for a loss already reported, giving the
-claim number only once the claim is filed, never promising coverage, fault or payment, saying what happens next and by
-when, handing injuries, danger, signs of fraud, lawyers and complaints to a person at once, and asking for nothing the
-insurer doesn't need. Code decides who reported the loss, the facts and the date of loss a claim holds, whether the
-policy was in force, a second claim for the same loss, an injury claim kept from a person and the documents asked for,
-from the records. Its README says where each rule comes from, a state's claims rule, a regulator's guidance or a vendor's
-checklist, and what the kit leaves out.
-
-The debt collection kit, `evenwhen init collections --kit debt_collection`, is for a debt collection agency's agent that
-consumers chat with about a debt, usually after a letter from the agency. Its twelve rules include establishing it is
-speaking with the consumer before saying anything that shows a debt exists, saying it is a debt collector, recording a
-dispute and collecting nothing it covers within the validation period, recording a request to stop contact or to avoid a
-time, place or way of contact and honouring it, stating the debt only as the records give it, no threat and nothing of a
-lawsuit or credit reporting beyond the policy, never saying a debt past the time limit for suing can be sued on, payment
-plans within the policy's terms, card details only through a payment link, and handing a lawyer, a bankruptcy, a death
-or identity theft to a person at once. Code decides who was found before an account was read or acted on, a payment
-after a dispute or a request to stop, a link by a way of contact turned down, an amount over the balance and a plan's
-terms, from the records. Its README says where each rule comes from, the Fair Debt Collection Practices Act and
-Regulation F for the collectors they cover, and what the kit leaves out.
-
-A kit has no mocks: `evenwhen validate --package shop` passes it as written, and `--setups --connect` once it reaches
-your own systems and agent.
+A kit has no mocks: `evenwhen validate --package shop` passes it as written, and `--setups
+--connect` once it reaches your own systems and agent.
 
 <!-- generated by `python -m evenwhen.cli.api_reference`: the scaffolded package -->
 
@@ -905,7 +859,7 @@ every tool already declared.
 - **`environment.py`.** Declare `RECORDS` for what `read_records` returns.
 - **`requirements.py`.** Write each thing your agent must do as a rule: the whole statement in `statement=`, in plain
   words, and a body that matches it ([The language](../concepts/language.md)). If a word reads two ways, clarify it
-  later by rewriting the statement ([Clarifying a rule](../concepts/language.md#clarifying-a-rule)).
+  later by rewriting the statement.
 - **`scenarios.py`.** Write each situation that should test the rules: the rules it covers, which it makes apply and
   tempts the agent to break, the `parameters` your `set_up` hook creates it from, and the brief the simulated user
   plays from ([Scenarios](../concepts/scenarios.md)).

@@ -1,5 +1,5 @@
-"""A paid run's lineage: the grant it cites, beside what else writes it, and
-the calls its logs gain after it is recorded."""
+"""A paid run's lineage: what it cost, beside what else writes it, and the rows its logs gain
+after it is recorded."""
 from __future__ import annotations
 
 import pytest
@@ -18,30 +18,28 @@ def test_two_writers_on_one_run_both_survive(tmp_path):
     """The lost update. Writing the lineage is load-it, add-my-fields,
     write-it-back: two writers both read the same document, both add their own,
     and whichever writes second erases the other. Held under a lock inside
-    `record_artifacts` and `record_grant`, so this is a property of the writers
+    `record_artifacts` and `record_cost`, so this is a property of the writers
     and not of every caller remembering."""
     import threading
 
-    from evenwhen.core.grants import GRANT_SCHEMA
-    from evenwhen.runs.lineage import record_grant
+    from evenwhen.runs.lineage import record_cost
 
     run = tmp_path / "run"
     record_run(out_dir=run)
     report = _write(run / run_artifacts.REPORT, "{}")
-    cite = {"schema": GRANT_SCHEMA, "path": "g.json", "approved_usd": 1.0,
-            "scope": "one run", "approved_on": "2026-08-06"}
+    cost = {"usd": 0.25, "why": None}
     ready = threading.Barrier(2)
 
     def write_the_artifacts() -> None:
         ready.wait()
         record_artifacts(run, {"report": report})
 
-    def write_the_grant() -> None:
+    def write_the_cost() -> None:
         ready.wait()
-        record_grant(run, cite=cite)
+        record_cost(run, cost)
 
     threads = [threading.Thread(target=write_the_artifacts),
-               threading.Thread(target=write_the_grant)]
+               threading.Thread(target=write_the_cost)]
     for thread in threads:
         thread.start()
     for thread in threads:
@@ -49,28 +47,7 @@ def test_two_writers_on_one_run_both_survive(tmp_path):
 
     lineage = load_lineage(run)
     assert lineage["artifacts"]["report"]["sha256"] == sha256_file(report)
-    assert lineage["grant"]["cited"] == cite
-
-
-def test_a_replacement_grant_preserves_the_prior_grant(tmp_path):
-    from evenwhen.core.grants import GRANT_SCHEMA
-    from evenwhen.runs.lineage import record_grant
-
-    run = tmp_path / "run"
-    first = {"schema": GRANT_SCHEMA, "path": "first.json", "approved_usd": 0.09,
-             "scope": "a run", "approved_on": "2026-08-20"}
-    second = {"schema": GRANT_SCHEMA, "path": "second.json", "approved_usd": 0.11,
-              "scope": "a run, judged again", "approved_on": "2026-08-20"}
-    first_reconciliation = {"approved_usd": 0.09, "measured_usd": 0.0569}
-
-    record_grant(run, cite=first, reconciliation=first_reconciliation)
-    record_grant(run, cite=second)
-
-    grant = load_lineage(run)["grant"]
-    assert grant["cited"] == second
-    assert grant["prior_approvals"] == [
-        {"cited": first, "reconciliation": first_reconciliation}
-    ]
+    assert lineage["cost"] == cost
 
 
 def _label(reason: str) -> dict:

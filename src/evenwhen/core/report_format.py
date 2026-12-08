@@ -27,11 +27,6 @@ def markdown_table(
     return lines
 
 
-def plain_table(headers: Sequence[str], rows: Iterable[Sequence[Any]]) -> list[str]:
-    """A markdown table with every column left-aligned."""
-    return markdown_table(headers, "l" * len(headers), rows)
-
-
 def listed(names: Sequence[str]) -> str:
     """Names in a sentence: ``a``, ``a and b``, ``a, b and c``."""
     if len(names) < 2:

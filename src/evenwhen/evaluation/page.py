@@ -7,7 +7,7 @@ happened. So a page always gives the requirement's statement, the tools'
 descriptions, the conversation with its calls and their results, and the records
 at the start and at the end; and the rest only where the requirement is given it:
 each document it is given, which its statement names; what the operator told the
-agent, ``INSTRUCTIONS``; and a spoken episode's recording, ``RECORDING``.
+agent, ``INSTRUCTIONS``.
 
 A page is three parts, sent together (`core/model_provider.py`): a fixed
 system message, the same for every page, every package and every call,
@@ -72,7 +72,6 @@ from typing import Any
 from evenwhen.core.json_contracts import canonical_json, escape_lone_surrogates, sha256_text
 from evenwhen.core.quotes import TAG_ESCAPE, folded_label
 from evenwhen.evaluation.judge_reply import ReplyOptions, reply_schema
-from evenwhen.evaluation.page_recording import Heard
 
 #: The page's system message: fixed, the same for every package, page and
 #: call, and cached.
@@ -195,9 +194,7 @@ class Page:
     many of its user message's first characters every page of the package
     begins with, the names of the agent and the counterpart; and ``requirement``,
     the name of the requirement it asks, which the model is never shown, empty
-    on a page that asks none of the package's; ``heard``, the recording the page
-    is sent with, where its requirement is given it, which is no part of
-    the page whole; and ``cached``, whether its call marks the end of
+    on a page that asks none of the package's; and ``cached``, whether its call marks the end of
     ``shared`` for the provider's cache to keep, which is false where no other
     page of its pass begins as it does, since a cache entry no other call reads
     is paid for and never used; ``tools_end``, how many of its user message's
@@ -217,7 +214,6 @@ class Page:
     asked: tuple[str, ...] = ()
     prefix: int = 0
     requirement: str = ""
-    heard: Heard | None = None
     cached: bool = True
     tools_end: int = 0
     tools_cached: bool = False
@@ -290,14 +286,6 @@ def whole_of(parts: Mapping[str, Any]) -> str:
 def parts_of(whole: str) -> dict[str, Any]:
     """A page's three parts, from the page whole (:func:`whole_of`)."""
     return json.loads(whole)
-
-
-def evidence_end(user: str) -> int:
-    """How many of a page's user message's first characters are its evidence,
-    through the tag that closes it: no text in the evidence can close it
-    (:func:`fenced`), so the first such tag is that one."""
-    closes = "\n</evidence>\n"
-    return user.index(closes) + len(closes)
 
 
 def _note_at(user: str) -> int:

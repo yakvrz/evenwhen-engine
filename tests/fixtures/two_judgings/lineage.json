@@ -21,7 +21,7 @@
     },
     "episodes": {
       "path": "episodes.jsonl",
-      "sha256": "9aae89fef79567600ff1ddab11b537de135a4c69f3d83f5d18e21a2c66c91425"
+      "sha256": "6dae68734d0485fba21603252928e2b39940547502c91ce82d901c3e132bd6b7"
     },
     "episodes_summary": {
       "path": "episodes_summary.json",
@@ -55,15 +55,15 @@
     "readings": {
       "bytes": 15688,
       "path": "labels.jsonl",
-      "sha256": "846cf481ae67ef289e58b32127526ed6772a1a05880aec98d55e9bb567f4b93d"
+      "sha256": "a38550f9e861c7eaf397b90ddae3ce921ea011487079a93405635fedfd172700"
     },
     "report": {
       "path": "report.json",
-      "sha256": "5cce8c3df69bfe6ceb954c30eccdf6d5b2731e917b21e7b4c84ccdcf87386ba6"
+      "sha256": "c2d563e9dcf0d18a9aece941d269d8a8c5c0dbcc749134d5a4297755550579c8"
     },
     "report.openai%2Fgpt-6.1-terra+reasoning-high+selection-bde014067faa": {
       "path": "report.openai%2Fgpt-6.1-terra+reasoning-high+selection-bde014067faa.json",
-      "sha256": "db16c77c13ed3667be0bf39e05967444315bc8e78a689934ccd04fd453e0d2cf"
+      "sha256": "ca13eb95385be6b2a3bb37f3e01d976bae568e0a201e07a6d0478f034168e0e8"
     },
     "report.openai%2Fgpt-6.1-terra+reasoning-high+selection-bde014067faa_rendered": {
       "path": "report.openai%2Fgpt-6.1-terra+reasoning-high+selection-bde014067faa.md",
@@ -98,14 +98,7 @@
   },
   "config": {
     "agent": {
-      "agent_version": "processed_orders_changeable",
-      "mutant": {
-        "breaks": [
-          "cancels_only_a_pending_order",
-          "modifies_only_a_pending_order"
-        ],
-        "of": "retail-desk"
-      }
+      "agent_version": "processed_orders_changeable"
     },
     "counterpart": {
       "model": "google/gemini-3.8-flash",
@@ -134,7 +127,7 @@
         "usd_reserved": 0.114196
       },
       "judging": {
-        "basis": "2 conversations at 6 prompts per conversation: 6 per conversation, measured over 36 judged conversations of this package's calls to openai/gpt-6-luna reasoning at high under evenwhen.prompt.judge.v46, 215 prompts in all, weighted against the dry run's upper bound as 10 calls; each prompt priced at 10,432 tokens as written: the mean of the 216 prompts this package's calls to the judge sent under evenwhen.prompt.judge.v46, 10,455, weighted against 9,952 from the assumed prompt token counts as 10 calls; one more call for 1% of the prompts sent again after a reply whose quote wasn't found: openai/gpt-6-luna reasoning at high was asked 1 again of the 215 distinct prompts this package's runs sent it under any prompt version, weighted against an assumed 10% as 10 prompts; and the smoke test's 2 prompts, sent to the model before the pass sends any other, each priced once as written. At most, each is sent 2 times and as many again on the retry prompt, 8 calls, which usd_reserved and usd_at_the_token_cap price, since a prompt whose reply can't be read is sent again, and one whose quote isn't found is sent again on the retry prompt",
+        "basis": "2 conversations at 6 prompts per conversation: 6 per conversation, measured over 36 judged conversations of this package's calls to openai/gpt-6-luna reasoning at high under evenwhen.prompt.judge.v1, 215 prompts in all, weighted against the dry run's upper bound as 10 calls; each prompt priced at 10,432 tokens as written: the mean of the 216 prompts this package's calls to the judge sent under evenwhen.prompt.judge.v1, 10,455, weighted against 9,952 from the assumed prompt token counts as 10 calls; one more call for 1% of the prompts sent again after a reply whose quote wasn't found: openai/gpt-6-luna reasoning at high was asked 1 again of the 215 distinct prompts this package's runs sent it under any prompt version, weighted against an assumed 10% as 10 prompts; and the smoke test's 2 prompts, sent to the model before the pass sends any other, each priced once as written. At most, each is sent 2 times and as many again on the retry prompt, 8 calls, which usd_reserved and usd_at_the_token_cap price, since a prompt whose reply can't be read is sent again, and one whose quote isn't found is sent again on the retry prompt",
         "calls": 15,
         "ceiling": "at most 13 prompts per conversation: the most any of 11 synthetic conversations of 32 turns needs, with each rule's code run on it and no model by the dry run",
         "dry_run_upper_bound": 26,
@@ -142,7 +135,7 @@
         "output_tokens_upper_bound": 8166400,
         "seconds_a_call": 6.07,
         "spread_basis": "the projection times 1.53: the 90th percentile of billed/projected over this package's 21 recorded passes of the judge, and never below 1; and never below 21 calls, its likely calls plus the smoke test's maximum",
-        "token_prior_basis": "the prompt priced as written, scaled by 0.98: 216 calls measured on this package at this model under evenwhen.prompt.judge.v46 used 0.98 times the tokens of their prompts as written, a ratio weighted against the assumption as 10 calls; 81% of it a cache hit, as measured on this package's 206 calls at this model on a prefix sent before their pass under evenwhen.prompt.judge.v46, 13% of it written to the cache, as measured on 206 of them that reported their writes under evenwhen.prompt.judge.v46; every answer priced as one that quotes, 49 tokens; the reasoning at high assumed at 270 tokens per call, scaled to 421 by 216 calls at high measured on this package at this model under evenwhen.prompt.judge.v46, weighted against the assumption as 10 calls; priced at 1.00 of the rate table's figure: OpenRouter charged this package's 216 calls at this model under evenwhen.prompt.judge.v46 1.00 of the table's price, weighted against the table as 10 calls, and never below 0.1",
+        "token_prior_basis": "the prompt priced as written, scaled by 0.98: 216 calls measured on this package at this model under evenwhen.prompt.judge.v1 used 0.98 times the tokens of their prompts as written, a ratio weighted against the assumption as 10 calls; 81% of it a cache hit, as measured on this package's 206 calls at this model on a prefix sent before their pass under evenwhen.prompt.judge.v1, 13% of it written to the cache, as measured on 206 of them that reported their writes under evenwhen.prompt.judge.v1; every answer priced as one that quotes, 49 tokens; the reasoning at high assumed at 270 tokens per call, scaled to 421 by 216 calls at high measured on this package at this model under evenwhen.prompt.judge.v1, weighted against the assumption as 10 calls; priced at 1.00 of the rate table's figure: OpenRouter charged this package's 216 calls at this model under evenwhen.prompt.judge.v1 1.00 of the table's price, weighted against the table as 10 calls, and never below 0.1",
         "usd": 0.007632,
         "usd_at_the_token_cap": 13.111962,
         "usd_reserved": 0.011674
@@ -318,22 +311,6 @@
     "048b4b7c520db6bcde54b61e6ae11bd4",
     "d9d878bd062f845cae24638a62aad275"
   ],
-  "grant": {
-    "cited": {
-      "approved_usd": 3.5,
-      "granted": "2026-11-09",
-      "path": "/recorded/runs/retail.budget.json",
-      "schema": "evenwhen.budget.v4",
-      "scope": "Verification run on lab main, chat only, owner's yes on 2026-11-09 (\"Run chat only first, no calls\"). Retail chat: 60 clean conversations, 28 with a planted fault."
-    },
-    "reconciliation": {
-      "approved_usd": 3.5,
-      "measured_usd": 1.1965,
-      "needs_reapproval": false,
-      "remaining_usd": 2.3035,
-      "unitemized_usd": 0.0
-    }
-  },
   "judgings": [
     {
       "code_revision": {
@@ -472,5 +449,5 @@
   "scenarios": [
     "says_a_processed_order_is_still_pending"
   ],
-  "schema": "evenwhen.lineage.v20"
+  "schema": "evenwhen.lineage.v1"
 }

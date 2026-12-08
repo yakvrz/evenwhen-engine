@@ -10,7 +10,7 @@ from typing import Any
 from evenwhen.core.report_format import counted
 from evenwhen.evaluation.comparison_files import COMPARISON_FILE
 from evenwhen.evaluation.comparison_stats import VIOLATIONS
-from evenwhen.evaluation.comparison_text import experimental_sides_said, flags_counted
+from evenwhen.evaluation.comparison_text import flags_counted
 from evenwhen.evaluation.pairing import BY_SCENARIO, DIFFER, NOT_OBSERVED
 from evenwhen.evaluation.report_text import flags_said
 
@@ -31,7 +31,6 @@ def render_paired(comparison: Mapping[str, Any]) -> str:
              f"conversation ID. The left run played {counted(played['left'], 'conversation')}, "
              f"and the right run {played['right']}.", *_left_out(summary), _judged_under(inputs),
              flags_counted(comparison["second_pass"]),
-             *experimental_sides_said(comparison["experimental"]),
              f"{analysis['test'].capitalize()}, at alpha {analysis['alpha']}. The upper bound on "
              f"disagreement is one-sided at {analysis['confidence']:.0%}"
              + (f", against a stated tolerance of {analysis['tolerance']}."
@@ -136,7 +135,6 @@ def _render_by_scenario(comparison: Mapping[str, Any]) -> str:
              f"{counted(summary['scenarios_compared'], 'scenario')}. Their conversations can't be "
              "matched one to one, so they're compared scenario by scenario.",
              *_left_out(summary), _judged_under(inputs), flags_counted(comparison["second_pass"]),
-             *experimental_sides_said(comparison["experimental"]),
              f"Each rule is tested with the exact Cochran-Mantel-Haenszel test stratified by "
              f"scenario, and rules flagged per conversation with a paired t-test over scenarios, "
              f"at alpha {alpha}. With no conversation pairs, there's no disagreement bound.", ""]

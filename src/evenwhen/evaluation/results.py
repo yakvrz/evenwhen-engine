@@ -17,7 +17,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core.contracts import NO_REASONING, report_as_current
+from evenwhen.core.contracts import NO_REASONING
 from evenwhen.core.data import read_jsonl, write_json
 from evenwhen.core.json_contracts import load_json_object
 from evenwhen.core.refusal import RefusedValue
@@ -112,7 +112,7 @@ def _not_judged_document(run: Path, held: Mapping[str, Any], rows: Sequence[Mapp
             Abstract([Para([Strong("Summary."), " This run hasn't been judged, so it has no "
                             "flags. ",
                             *((Code(f"evenwhen judge --package {shlex.quote(str(package))} --run "
-                                    f"{shlex.quote(str(run))}"),
+                                    f"{shlex.quote(str(run))} --max-cost <usd>"),
                                " judges these conversations.") if rows
                               else ("No conversation was played, so there is nothing to judge.",)
                               )])]),
@@ -154,7 +154,7 @@ def rendered(run: Path, report: Mapping[str, Any]) -> str:
 
 def rewrite_markdown(run: Path, report_name: str) -> Path:
     """Render a run's report again where its second pass has just added what counts as a flag."""
-    report = report_as_current(load_json_object(run / report_name, str(run / report_name)))
+    report = load_json_object(run / report_name, str(run / report_name))
     written_to = run / (run_artifacts.REPORT_RENDERED if report_name == run_artifacts.REPORT
                         else f"{Path(report_name).stem}.md")
     written_to.write_text(rendered(run, report), encoding="utf-8")

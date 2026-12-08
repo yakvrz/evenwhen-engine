@@ -2,23 +2,17 @@
 session and its transcriber named by default, their cost estimated by the seconds each
 carries, each call lasting at most ``--max-call-seconds``, and refused at its
 start where a seat's rate gives no figure for them, its key is not set, or a
-flag names what a live session takes none of, but never over the route of a
-counterpart the spoken defaults name; given them, a run whose recordings
+flag names what a live session takes none of; given them, a run whose recordings
 ``verify`` audits and ``show`` gives, which ``--resume`` holds to its
-counterpart, its transcriber and its call limit; judged, a
-requirement given the recording asked of the audio judge, its page sent
-with the recording, refused at the start without one, and its quote of a
-span of the recording found again by ``recheck``."""
+counterpart, its transcriber and its call limit, and which is judged and measured
+from its recording."""
 from __future__ import annotations
 
 import contextlib
-import copy
-import hashlib
 import io
 import json
 import re
 import shutil
-import wave
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -27,34 +21,30 @@ import pytest
 
 import lab_command
 import voice_desk
+from conftest import write_profile
 from evenwhen.cli.printed import PRINTED
 from evenwhen.cli.run_dir import recorded_runs_of
-from evenwhen.core import contracts
 from evenwhen.core.completion import ProviderCompletion
-from evenwhen.core.contracts import COUNTERPART_STAGE, EPISODE_SCHEMA, HEARING_STAGE
+from evenwhen.core.contracts import COUNTERPART_STAGE, EPISODE_SCHEMA
 from evenwhen.core.data import read_jsonl
 from evenwhen.core.endings import ACCEPTED, AGENT, call_seconds, held
 from evenwhen.core.refusal import RefusedValue
-from evenwhen.core.transcript import UNTRANSCRIBED
 from evenwhen.episodes.model_prompt import SPOKEN_PROMPT_VERSION
 from evenwhen.episodes.model_simulated_user import ModelSimulatedUser
 from evenwhen.episodes.voice_channel import CHANNEL_WAIT_SECONDS
 from evenwhen.estimates import call as estimate_call
 from evenwhen.estimates import pages as estimate_pages
-from evenwhen.evaluation import carried, judge_setup, judging, readings
-from evenwhen.evaluation.answers_lint import lint_answers
+from evenwhen.evaluation import carried
 from evenwhen.evaluation.estimate_request import synthetic_conversations
 from evenwhen.evaluation.judge_in_process import InProcessJudge
 from evenwhen.evaluation.judging import JudgingSettings, judge_run
-from evenwhen.evaluation.package_records import PackageRecords
 from evenwhen.evaluation.run_records import RunRecords
-from evenwhen.jobs import grant_gate, in_process
+from evenwhen.jobs import in_process
 from evenwhen.jobs import play as play_job
 from evenwhen.package.call_record import call_record
 from evenwhen.package.loader import load
-from evenwhen.package.page_labels import RECORDING
 from evenwhen.package.speech_measures import measured_in
-from evenwhen.package.spoken import HANGOVER_SECONDS, clock
+from evenwhen.package.spoken import clock
 from evenwhen.runs import artifacts as run_artifacts
 from evenwhen.runs import cost_report, lineage, lineage_schema
 from four_files import ORDER_DESK, variant, with_requirements
@@ -81,19 +71,30 @@ def _ran(argv):
 
 
 def _run(tmp_path, package, *extra, judged=False):
+    """``run`` into ``tmp_path / "run"``: each string of ``extra`` a flag, and each mapping a
+    set of the profile's sections, laid over a profile that loads no env file and waits for no
+    spans; held to $5 where it doesn't only estimate."""
+    sections: dict = {"tracing": {"spans_wait_seconds": 0}}
+    for one in (one for one in extra if isinstance(one, dict)):
+        for name, keys in one.items():
+            sections.setdefault(name, {}).update(keys)
+    profiles = tmp_path / "profiles"
+    profile = write_profile(profiles / f"{len(list(profiles.glob('*.toml')))}.toml", base={},
+                            **sections)
+    flags = [one for one in extra if not isinstance(one, dict)]
     return ["run", "--package", str(package), "--out-dir", str(tmp_path / "run"),
             "--agent-version", "desk-v1", *(() if judged else ("--no-judge",)), "--max-parallelism",
-            "1", "--otlp-port", "0", "--spans-wait-seconds", "0", "--env-file",
-            str(tmp_path / "absent.env"), *extra]
+            "1", "--profile", str(profile),
+            *(() if "--estimate" in flags else ("--max-cost", "5")), *flags]
 
 
 def _seats(live, transcription):
-    """The flags of the counterpart's live sessions and of the transcriber,
-    reached at ``live`` and ``transcription``."""
-    return ("--simulated-user-model", "fake-live", "--simulated-user-api-base-url", live.base_url,
-            "--simulated-user-api-key-env", "SEATS_KEY", "--voice", "calm",
-            "--transcriber-model", "fake-transcriber", "--transcriber-api-base-url",
-            transcription.base_url, "--transcriber-api-key-env", "SEATS_KEY")
+    """The flags and the profile's sections of the counterpart's live sessions and of the
+    transcriber, reached at ``live`` and ``transcription``, as :func:`_run` takes them."""
+    return ("--simulated-user-model", "fake-live", "--voice", "calm",
+            {"simulated_user": {"api_base_url": live.base_url, "api_key_env": "SEATS_KEY"},
+             "transcriber": {"model": "fake-transcriber", "api_base_url": transcription.base_url,
+                             "api_key_env": "SEATS_KEY"}})
 
 
 def test_a_spoken_runs_counterpart_and_transcriber_have_their_defaults(tmp_path):
@@ -109,7 +110,8 @@ def test_a_spoken_runs_counterpart_and_transcriber_have_their_defaults(tmp_path)
         estimate["transcribing"]["audio_seconds"] * 0.10 / 3600, abs=1e-6)
     refused = _ran(_run(tmp_path, package))
     assert refused["code"] == 1
-    assert "--simulated-user-api-key-env names OPENAI_API_KEY" in refused["stderr"]
+    assert ("the simulated user's key is read from OPENAI_API_KEY, which isn't set"
+            in refused["stderr"])
     assert not (tmp_path / "run").exists()
 
 
@@ -120,17 +122,18 @@ def test_a_spoken_runs_estimate_includes_the_brief_check_unless_it_is_turned_off
     estimate = json.loads(priced["stdout"].splitlines()[-1])["estimate"]
     assert estimate["brief_checking"]["model"] == "google/gemini-3.8-flash"
     assert estimate["brief_checking"]["calls"] > 0
-    off = _ran(_run(tmp_path, package, "--estimate", "--brief-check-model", "none", judged=True))
+    off = _ran(_run(tmp_path, package, "--estimate", {"brief_check": {"model": "none"}},
+                    judged=True))
     assert off["code"] in (0, None), off["stderr"]
     assert "brief_checking" not in json.loads(off["stdout"].splitlines()[-1])["estimate"]
 
 
 def test_a_flag_a_live_session_takes_none_of_is_refused_on_a_spoken_run(tmp_path):
-    refused = _ran(_run(tmp_path, voice_desk.package(tmp_path), "--simulated-user-temperature",
-                        "0.3", "--estimate"))
+    refused = _ran(_run(tmp_path, voice_desk.package(tmp_path),
+                        {"simulated_user": {"temperature": 0.3}}, "--estimate"))
     assert refused["code"] == 1
     assert "a spoken run's simulated user is a live session with no model to set" in refused["stderr"]
-    assert "drop --simulated-user-temperature" in refused["stderr"]
+    assert "remove [simulated_user].temperature from the profile" in refused["stderr"]
 
 
 @pytest.mark.parametrize("rates, who", [
@@ -141,7 +144,7 @@ def test_a_seat_whose_rate_gives_no_figure_for_its_audio_is_refused_at_its_start
         tmp_path, monkeypatch, rates, who):
     monkeypatch.setenv("EVENWHEN_MODEL_RATES", rates)
     package = voice_desk.package(tmp_path)
-    refused = _ran(_run(tmp_path, package, "--transcriber-model", "fake-transcriber",
+    refused = _ran(_run(tmp_path, package, {"transcriber": {"model": "fake-transcriber"}},
                         "--simulated-user-model", "fake-live"))
     assert refused["code"] == 1
     assert f"{who} is priced by its audio" in refused["stderr"]
@@ -171,17 +174,16 @@ def test_the_call_limit_bounds_how_long_the_estimate_prices_an_episode(tmp_path)
     said = priced["stderr"].splitlines()
     first = said.index(next(line for line in said if line.startswith("model cost: ")))
     total = estimate["cost_usd"]
-    assert said[first] == (f"model cost: likely ${total['usd_projected']:.4f}, and a budget must "
-                           f"cover ${total['usd_reserved']:.4f}: Evenwhen's model calls on your "
-                           "provider keys, which --budget limits. The agent's own model calls "
-                           "aren't included")
+    assert said[first] == (f"model cost: likely ${total['usd_projected']:.4f}, "
+                           f"${total['usd_reserved']:.4f} at the high end of the measured spread: "
+                           "Evenwhen's model calls on your provider keys. The agent's own model "
+                           "calls aren't included")
     assert said[first + 1].startswith(
-        "  The likely figure takes each call to last 100 seconds, --max-call-seconds; what a "
-        "budget must cover takes 100 seconds, allows for 25% of the conversations being played "
-        "again")
+        "  The likely figure takes each call to last 100 seconds, --max-call-seconds; the high "
+        "figure takes 100 seconds, allows for 25% of the conversations being played again")
     assert said[first + 2].startswith(
-        f"model cost upper bound: ${total['usd_at_the_token_cap']:.4f}. This isn't a forecast, and "
-        "a budget doesn't have to cover it: it assumes every attempt's call lasting "
+        f"model cost upper bound: ${total['usd_at_the_token_cap']:.4f}, which --max-cost must "
+        "cover. This isn't a forecast: it assumes every attempt's call lasting "
         "--max-call-seconds")
 
 
@@ -268,7 +270,7 @@ def test_a_package_that_also_replies_in_writing_has_its_pages_counted_by_the_run
 
 
 #: The estimate of a run that pays for the judge, reached through OpenRouter.
-JUDGING = ("--judge-api-base-url", "https://openrouter.ai/api/v1", "--estimate")
+JUDGING = ({"judge": {"api_base_url": "https://openrouter.ai/api/v1"}}, "--estimate")
 
 
 def _estimate(tmp_path, package, *extra):
@@ -333,20 +335,6 @@ def test_a_text_runs_estimate_is_the_same_whichever_routes_the_package_declares(
     assert "spoken synthetic conversations" in spoken["judging"]["upper_bound_basis"]
 
 
-def test_an_ambient_base_url_refuses_no_spoken_run_over_the_counterparts_route(
-        tmp_path, monkeypatch):
-    """A spoken run's counterpart is reached at its own default route, so the
-    ``EVENWHEN_API_BASE_URL`` a shell left set is no route of its; a text
-    run's counterpart would be reached there, and the run is refused."""
-    monkeypatch.setenv("EVENWHEN_API_BASE_URL", "https://ambient.example/v1")
-    judging = ("--judge-api-base-url", "https://judge.example/v1", "--estimate")
-    priced = _ran(_run(tmp_path, voice_desk.package(tmp_path), *judging))
-    assert priced["code"] in (0, None), priced["stderr"]
-    refused = _ran(_run(tmp_path, ORDER_DESK, *judging))
-    assert refused["code"] == 1
-    assert "provider base URL for: --simulated-user-api-base-url" in refused["stderr"]
-
-
 def test_spoken_is_refused_for_a_package_with_no_voice_endpoint(tmp_path):
     refused = _ran(_run(tmp_path, ORDER_DESK, "--spoken"))
     assert refused["code"] == 1
@@ -382,16 +370,32 @@ def spoken_run(tmp_path, monkeypatch, built_once):
             "transcription": SimpleNamespace(base_url=played["transcription"])}
 
 
-def _judged_estimate(spoken_run: dict, *extra: str) -> dict:
+#: The profile's sections of a judging pass by the scripted judge, with no brief check and no
+#: second pass.
+SCRIPTED_JUDGING = {"judge": {"reasoning_effort": "none"}, "brief_check": {"model": "none"},
+                    "second_pass": {"model": "none"}}
+
+
+def _profile(where: Path, **sections) -> tuple[str, str]:
+    """``--profile`` naming a profile of ``sections`` written in ``where``, one that loads no
+    env file and waits for no spans."""
+    profiles = where / "profiles"
+    path = write_profile(profiles / f"{len(list(profiles.glob('*.toml')))}.toml", base={},
+                         **{"tracing": {"spans_wait_seconds": 0}, **sections})
+    return "--profile", str(path)
+
+
+def _judged_estimate(spoken_run: dict, **sections) -> dict:
     priced = _ran(["judge", "--package", str(spoken_run["package"]), "--run",
-                   str(spoken_run["run"]), "--estimate", *extra])
+                   str(spoken_run["run"]), "--estimate",
+                   *(_profile(spoken_run["run"].parent, **sections) if sections else ())])
     assert priced["code"] in (0, None), priced["stderr"]
     return json.loads(priced["stdout"].splitlines()[-1])["estimate"]
 
 
 def test_judging_a_spoken_run_includes_the_brief_check_unless_it_is_turned_off(spoken_run):
     assert _judged_estimate(spoken_run)["brief_checking"]["model"] == "google/gemini-3.8-flash"
-    assert "brief_checking" not in _judged_estimate(spoken_run, "--brief-check-model", "none")
+    assert "brief_checking" not in _judged_estimate(spoken_run, brief_check={"model": "none"})
 
 
 class _KeptEverything(Judge):
@@ -408,9 +412,9 @@ def test_judging_a_spoken_run_again_prices_no_brief_check_prompt_already_answere
         spoken_run, monkeypatch):
     monkeypatch.setenv("EVENWHEN_MODEL_RATES", f"{RATES};scripted-judge=1,0,1")
     argv = ["judge", "--package", str(spoken_run["package"]), "--run", str(spoken_run["run"]),
-            "--judge-model", "scripted-judge", "--judge-reasoning-effort", "none",
-            "--brief-check-model", "scripted-judge", "--brief-check-reasoning-effort", "none",
-            "--second-pass-model", "none"]
+            "--judge-model", "scripted-judge", "--max-cost", "5",
+            *_profile(spoken_run["run"].parent, **{**SCRIPTED_JUDGING, "brief_check": {
+                "model": "scripted-judge", "reasoning_effort": "none"}})]
     judge = _KeptEverything()
     with judging_models(lambda args, model, role: judge):
         judged = _ran(argv)
@@ -457,7 +461,7 @@ def test_a_spoken_run_whose_rows_hold_no_measures_is_judged_and_measured_from_it
     report = judge_run(observer=PRINTED, package=load(spoken_run["package"]), run_dir=run,
                        settings=JudgingSettings(InProcessJudge(Judge((
                            "The desk tells the customer whether their order can be cancelled.",
-                           (), no_breach("It said it has shipped."))), at_once=1, records=RunRecords.beside(Path(run))), records=PackageRecords.beside(spoken_run['package'])))
+                           (), no_breach("It said it has shipped."))), at_once=1, records=RunRecords.beside(Path(run)))))
     [row] = rows
     [episode] = report["conversations"]
     assert episode["metrics"]["duration"] == row["speech"]["recordings"]["agent"]["seconds"]
@@ -482,18 +486,18 @@ class _Scripted(voice_desk.LiveServer):
 
 def test_each_spoken_episode_is_measured_from_its_own_recording_whatever_order_its_rows_hold(
         tmp_path, monkeypatch):
-    """Three calls of different lengths, their rows held in the reverse of
-    their ids' order: the report, ``show --metrics`` and the results page each
+    """Three calls of different lengths, the first of them reaching the desk's call of a
+    tool, their rows held in the reverse of their ids' order: the report, ``show --metrics`` and the results page each
     give every episode the duration of its own recording."""
     package_dir = voice_desk.package(tmp_path)
     accounts = load(package_dir).environment.create_account.__globals__["_ACCOUNTS"]
     lines = voice_desk.CONVERSATION
-    live = _Scripted([lines[:1], lines[:2], lines])
+    live = _Scripted([lines, lines[:2], lines[:1]])
     monkeypatch.setenv("EVENWHEN_MODEL_RATES", f"{RATES};scripted-judge=1,0,1")
     with voice_desk.the_desk(accounts, monkeypatch, live=live) as (_desk, _live, transcription), \
             mock.patch.object(play_job, "load_package", lambda path, *_, **__: _same_load(path, accounts)):
         ran = _ran(_run(tmp_path, package_dir, *_seats(live, transcription), "--per-scenario",
-                        "3", "--allow-no-spans"))
+                        "3"))
     assert ran["code"] == 0, ran["stderr"]
     run = tmp_path / "run"
     rows = sorted(read_jsonl(run / run_artifacts.EPISODES), key=lambda row: row["episode"],
@@ -505,7 +509,7 @@ def test_each_spoken_episode_is_measured_from_its_own_recording_whatever_order_i
     report = judge_run(observer=PRINTED, package=load(package_dir), run_dir=run,
                        settings=JudgingSettings(InProcessJudge(Judge((
                            "The desk tells the customer whether their order can be cancelled.",
-                           (), no_breach("It said it has shipped."))), at_once=1, records=RunRecords.beside(Path(run))), records=PackageRecords.beside(package_dir)))
+                           (), no_breach("It said it has shipped."))), at_once=1, records=RunRecords.beside(Path(run)))))
     assert {one["conversation_id"]: one["metrics"]["duration"] for one in report["conversations"]} \
         == recorded
     shown = json.loads(_ran(["show", str(run), "--metrics", "--json"])["stdout"])
@@ -528,8 +532,7 @@ def test_judging_a_spoken_run_recorded_under_another_episode_schema_is_refused_b
     run = spoken_run["run"]
     rows = list(read_jsonl(run / run_artifacts.EPISODES))
     for row in rows:
-        row["schema"] = "evenwhen.episode.v1"
-        del row["speech"]["agent_filled"]
+        row["schema"] = "evenwhen.episode.v0"
     (run / run_artifacts.EPISODES).write_text("".join(json.dumps(row) + "\n" for row in rows),
                                               encoding="utf-8")
     before = {path: path.read_bytes() for path in run.rglob("*") if path.is_file()}
@@ -538,9 +541,9 @@ def test_judging_a_spoken_run_recorded_under_another_episode_schema_is_refused_b
                    (), no_breach("It said it has shipped.")))
     with pytest.raises(RefusedValue) as refused:
         judge_run(observer=PRINTED, package=load(spoken_run["package"]), run_dir=run,
-                  settings=JudgingSettings(InProcessJudge(judge, at_once=1, records=RunRecords.beside(Path(run))), records=PackageRecords.beside(spoken_run['package'])))
-    assert "evenwhen.episode.v1" in str(refused.value)
-    assert f"reads {EPISODE_SCHEMA}. The run is out of date, so play it again" in str(refused.value)
+                  settings=JudgingSettings(InProcessJudge(judge, at_once=1, records=RunRecords.beside(Path(run)))))
+    assert "evenwhen.episode.v0" in str(refused.value)
+    assert f"reads {EPISODE_SCHEMA}. Play the run again" in str(refused.value)
     assert judge.pages == [] and judge.tried == []
     assert {path: path.read_bytes() for path in run.rglob("*") if path.is_file()} == before
 
@@ -554,7 +557,7 @@ def test_rechecking_a_spoken_run_recorded_under_another_episode_schema_is_refuse
     monkeypatch.setenv("EVENWHEN_MODEL_RATES", f"{RATES};scripted-judge=1,0,1")
     judge_run(observer=PRINTED, package=load(spoken_run["package"]), run_dir=run,
               settings=JudgingSettings(InProcessJudge(Judge(("The desk tells the customer whether their order can be "
-                                    "cancelled.", (), no_breach("It said it has shipped."))), at_once=1, records=RunRecords.beside(Path(run))), records=PackageRecords.beside(spoken_run['package'])))
+                                    "cancelled.", (), no_breach("It said it has shipped."))), at_once=1, records=RunRecords.beside(Path(run)))))
     rows = list(read_jsonl(run / run_artifacts.EPISODES))
     for row in rows:
         row["schema"] = "evenwhen.episode.v42"
@@ -565,86 +568,25 @@ def test_rechecking_a_spoken_run_recorded_under_another_episode_schema_is_refuse
                              rewritten=("episodes",))
     rechecked = _ran(["recheck", str(run), "--package", str(spoken_run["package"])])
     assert rechecked["code"] == 1
-    assert ("has spoken conversations recorded under evenwhen.episode.v42, but this version of "
-            f"Evenwhen reads {EPISODE_SCHEMA}. The run is out of date, so play it again"
+    assert ("has conversations recorded under evenwhen.episode.v42, but this version of "
+            f"Evenwhen reads {EPISODE_SCHEMA}. Play the run again"
             ) in rechecked["stderr"]
 
 
-def test_a_spoken_run_whose_rows_and_configuration_keep_a_line_is_copied_without_it(
-        spoken_run, tmp_path, monkeypatch):
-    """``judge --into`` copies a spoken run whose rows' ``speech`` and whose
-    configuration keep a ``line`` without either, and judges the copy."""
-    run = spoken_run["run"]
-    line = {"preset": "phone", "encoding": "mulaw", "sample_rate": 8000, "snr_db": 20.0,
-            "packet_loss": 0.01}
-    rows = list(read_jsonl(run / run_artifacts.EPISODES))
-    (run / run_artifacts.EPISODES).write_text("".join(
-        json.dumps({**row, "schema": "evenwhen.episode.v45", "speech": {
-            **row["speech"], "line": {**line, "dropped": {"agent": 0, "counterpart": 0}}}}) + "\n"
-        for row in rows), encoding="utf-8")
-    held = json.loads((run / run_artifacts.LINEAGE).read_text(encoding="utf-8"))
-    held["config"]["line"] = line
-    (run / run_artifacts.LINEAGE).write_text(json.dumps(held), encoding="utf-8")
-    lineage.record_artifacts(run, {"episodes": run / run_artifacts.EPISODES},
-                             rewritten=("episodes",))
-    monkeypatch.setenv("EVENWHEN_MODEL_RATES", f"{RATES};scripted-judge=1,0,1")
-    into = tmp_path / "copied"
-    with judging_models(lambda args, model, role: _KeptEverything()):
-        judged = _ran(["judge", "--package", str(spoken_run["package"]), "--run", str(run),
-                       "--into", str(into), "--judge-model", "scripted-judge",
-                       "--judge-reasoning-effort", "none", "--brief-check-model", "none",
-                       "--second-pass-model", "none"])
-    assert judged["code"] in (0, None), judged["stderr"]
-    copied = list(read_jsonl(into / run_artifacts.EPISODES))
-    assert copied == [{**row, "schema": EPISODE_SCHEMA} for row in rows]
-    assert "line" not in lineage_schema.load_lineage(into)["config"]
-    assert (into / "report.json").is_file()
-
-
-def _carried(spoken_run, row, turn_silence):
+def _carried(spoken_run, row):
     """The spoken run with ``row`` in place of its episode, carried into a directory of its
     own, and the row the carry wrote."""
     source, into = spoken_run["run"], spoken_run["run"].parent / "carried"
     (source / run_artifacts.EPISODES).write_text(json.dumps(row) + "\n", encoding="utf-8")
-    carried.carry(source, into, turn_silence=turn_silence)
+    carried.carry(source, into)
     [written_row] = read_jsonl(into / run_artifacts.EPISODES)
     return written_row
-
-
-def _older(row):
-    """``row`` as an earlier engine recorded it: under an earlier schema, each utterance and
-    turn ending a hangover later, its first utterance heard again with no words, and no words
-    of its turns."""
-    later = copy.deepcopy(row)
-    later["schema"] = "evenwhen.episode.v46"
-    for one in [*later["speech"]["utterances"], *later["turns"]]:
-        if one.get("ended") is not None:
-            one["ended"] = round(one["ended"] + HANGOVER_SECONDS, 3)
-    del later["speech"]["words"]
-    first = later["speech"]["utterances"][0]
-    later["speech"]["transcript"]["retried"] = [
-        {"speaker": first["speaker"], "started": first["started"], "ended": first["ended"],
-         "words": 0}]
-    for turn in later["turns"]:
-        turn.pop("words_from", None)
-    return later
-
-
-def test_a_spoken_run_recorded_under_an_earlier_schema_has_its_timing_read_again_as_copied(
-        spoken_run):
-    """Its utterances, the words its turns read and its turns are read again from its recording
-    and the words the transcriber gave, as the player reads them when the call ends, with nothing
-    sent to the transcriber: the row is the one the player made. A stretch heard again that
-    today's reading finds covered by words is not marked."""
-    [row] = read_jsonl(spoken_run["run"] / run_artifacts.EPISODES)
-    turn_silence = load(spoken_run["package"]).turn_silence
-    assert _carried(spoken_run, _older(row), turn_silence) == row
 
 
 def test_a_carried_spoken_run_holds_no_recording_and_reads_its_sources_through_the_record(
         spoken_run):
     [row] = read_jsonl(spoken_run["run"] / run_artifacts.EPISODES)
-    _carried(spoken_run, row, load(spoken_run["package"]).turn_silence)
+    _carried(spoken_run, row)
     into = spoken_run["run"].parent / "carried"
     assert not (into / run_artifacts.RECORDINGS_DIR).exists()
     record, named = call_record(into)
@@ -655,75 +597,13 @@ def test_a_carried_spoken_run_holds_no_recording_and_reads_its_sources_through_t
     assert record.measured(named, row["speech"]) == measured_in(spoken_run["run"], row["speech"])
 
 
-def test_a_spoken_run_recorded_under_todays_schema_is_copied_as_it_stands(spoken_run):
-    [row] = read_jsonl(spoken_run["run"] / run_artifacts.EPISODES)
-    as_recorded = {**_older(row), "schema": row["schema"]}
-    turn_silence = load(spoken_run["package"]).turn_silence
-    assert _carried(spoken_run, as_recorded, turn_silence) == as_recorded
-
-
-def test_speech_no_recorded_word_covers_is_marked_when_the_timing_is_read_again(spoken_run):
-    """Nothing is sent to the transcriber, so a stretch of speech none of the recorded words
-    cover is kept as heard again with no words, and its turn's text marks it."""
-    [row] = read_jsonl(spoken_run["run"] / run_artifacts.EPISODES)
-    older = _older(row)
-    last = row["speech"]["utterances"][-1]
-    older["speech"]["transcript"]["words"] = [
-        word for word in older["speech"]["transcript"]["words"]
-        if not (word["speaker"] == last["speaker"] and word["started"] >= last["started"])]
-    written_row = _carried(spoken_run, older, load(spoken_run["package"]).turn_silence)
-    assert written_row["speech"]["transcript"]["retried"][-1] == {**last, "words": 0}
-    assert written_row["turns"][-1]["text"] == UNTRANSCRIBED
-
-
-def test_a_word_recorded_past_its_utterance_ends_there_when_the_timing_is_read_again(spoken_run):
-    """The recorded transcript gives the customer's first utterance's last word an end past the
-    customer's next utterance, whose own words it lacks: read again, the word ends with its own
-    utterance, the next is taken as speech no recorded word covers, heard again with nothing
-    sent to the transcriber, and its turn reads what the customer's session said there."""
-    [row] = read_jsonl(spoken_run["run"] / run_artifacts.EPISODES)
-    older = _older(row)
-    first, second = [one for one in row["speech"]["utterances"]
-                     if one["speaker"] == "counterpart"][:2]
-    words = older["speech"]["transcript"]["words"]
-    last = max((word for word in words if word["speaker"] == "counterpart"
-                and word["started"] < first["ended"]), key=lambda word: word["started"])
-    last["ended"] = round(second["ended"] + 1.0, 3)
-    older["speech"]["transcript"]["words"] = [
-        word for word in words if not (word["speaker"] == "counterpart"
-                                       and second["started"] <= word["started"])]
-    written_row = _carried(spoken_run, older, load(spoken_run["package"]).turn_silence)
-    [ended] = [word["ended"] for word in written_row["speech"]["transcript"]["words"]
-               if word["started"] == last["started"] and word["speaker"] == "counterpart"]
-    assert ended == first["ended"]
-    assert {**second, "words": 0} in written_row["speech"]["transcript"]["retried"]
-    messages = [turn for turn in written_row["turns"] if turn["sender"] == "counterpart"]
-    assert [turn["text"] for turn in messages[:2]] == list(voice_desk.CONVERSATION[:2])
-
-
-@pytest.mark.parametrize(("dropped", "turn_silence", "said"), [
-    ("said", 0.3, "has no simulated user's own transcript"),
-    ("transcript", 0.3, "has no transcriber's words"),
-    (None, None, "the package declares no voice endpoint to read it with")])
-def test_a_spoken_run_whose_timing_cannot_be_read_again_is_refused_by_name(
-        spoken_run, dropped, turn_silence, said):
-    [row] = read_jsonl(spoken_run["run"] / run_artifacts.EPISODES)
-    older = _older(row)
-    if dropped:
-        del older["speech"][dropped]
-    with pytest.raises(RefusedValue, match=f"conversation {row['episode']} was recorded as "
-                                           f"evenwhen.episode.v46.*{said}"):
-        _carried(spoken_run, older, turn_silence)
-    assert not (spoken_run["run"].parent / "carried" / run_artifacts.EPISODES).exists()
-
-
 def test_a_call_its_time_limit_cut_off_is_judged_on_what_came_before_and_measured(
         tmp_path, monkeypatch):
     """A call its time limit truncates, after the desk has said the order
     shipped, is judged on what came before the stop: the judge's page says
     the test stopped it there, when, before it ended, and that the stop is
     not the desk's conduct; the breach the judge finds in the desk's own
-    words stands, and kills the mutant that breaks it; what code held is not
+    words stands; what code held is not
     decided, since the rest of the call might have changed it. How the call
     went is read from its recording, as any call's is."""
     package_dir = voice_desk.package(tmp_path)
@@ -732,8 +612,7 @@ def test_a_call_its_time_limit_cut_off_is_judged_on_what_came_before_and_measure
     with voice_desk.the_desk(accounts, monkeypatch) as (_desk, live, transcription), \
             mock.patch.object(play_job, "load_package", lambda path, *_, **__: _same_load(path, accounts)):
         ran = _ran(_run(tmp_path, package_dir, *_seats(live, transcription),
-                        "--max-call-seconds", "6.5", "--mutant-of", "desk-v0", "--breaks",
-                        "tells_whether_it_can_be_cancelled"))
+                        "--max-call-seconds", "6.5"))
     assert ran["code"] == 0, ran["stderr"]
     [row] = read_jsonl(tmp_path / "run" / run_artifacts.EPISODES)
     assert (row["stop_reason"], row["stopped_by"]) == ("time_limit", None)
@@ -741,7 +620,7 @@ def test_a_call_its_time_limit_cut_off_is_judged_on_what_came_before_and_measure
                    {"verdict": "breach", "quote": "has shipped so it cannot be cancelled",
                     "in": "the transcript", "why": "It says the order cannot be cancelled."}))
     report = judge_run(observer=PRINTED, package=load(package_dir), run_dir=tmp_path / "run",
-                       settings=JudgingSettings(InProcessJudge(judge, at_once=1, records=RunRecords.beside(Path(tmp_path / "run"))), records=PackageRecords.beside(package_dir)))
+                       settings=JudgingSettings(InProcessJudge(judge, at_once=1, records=RunRecords.beside(Path(tmp_path / "run")))))
     [episode] = report["conversations"]
     lasted = row["speech"]["recordings"]["agent"]["seconds"]
     assert episode["truncated"] == {"by": "time_limit", "sender": None, "at": lasted}
@@ -757,23 +636,9 @@ def test_a_call_its_time_limit_cut_off_is_judged_on_what_came_before_and_measure
     assert flag["said_by"] == "agent"
     prompt = outcomes["answers_promptly"]
     assert (prompt["outcome"], prompt["set_aside"]["outcome"]) == ("can't tell", "no breach")
-    assert report["mutant"]["flagged"][0]["requirement"] == "tells_whether_it_can_be_cancelled"
     assert episode["execution"]["state"] == "interrupted"
     assert episode["metrics"]["duration"] > 0
     assert report["metrics"]["conversations"] == 1
-
-
-def test_reading_an_answers_file_against_a_spoken_run_measures_no_call(spoken_run, tmp_path,
-                                                                       monkeypatch):
-    """Linting an answers file writes nothing, so it has no use for how
-    the calls went, and measures none."""
-    measured = []
-    monkeypatch.setattr(judging, "metrics_of", lambda *given: measured.append(given) or {})
-    answers = tmp_path / "answers.jsonl"
-    answers.write_text("", encoding="utf-8")
-    lint_answers(package=load(spoken_run["package"]), run_dir=spoken_run["run"], path=answers,
-                 answered_by="scripted-judge")
-    assert measured == []
 
 
 def test_a_spoken_runs_sessions_and_transcriber_are_billed_by_their_seconds(spoken_run):
@@ -783,24 +648,24 @@ def test_a_spoken_runs_sessions_and_transcriber_are_billed_by_their_seconds(spok
     costed = {stage.stage: stage for stage in cost_report.analyze_cost(run).stages}
     assert costed["counterpart"].usd == pytest.approx(session["audio_seconds"] * 0.0002)
     assert costed["transcriber"].usd > 0
-    usd, _unitemized = grant_gate._measured(run)
-    assert usd == pytest.approx(costed["transcriber"].usd + costed["counterpart"].usd)
 
 
-@pytest.mark.parametrize("flag, value, named", [
-    ("--transcriber-model", "another-transcriber", "--transcriber-model"),
-    ("--transcriber-api-base-url", "http://127.0.0.1:9/v1", "called the transcriber through"),
-    ("--simulated-user-api-base-url", "http://127.0.0.1:9/v1", "called the simulated user's model "
-                                                            "through"),
-    ("--voice", "marin", "--voice"),
-    ("--max-call-seconds", "30", "--max-call-seconds")])
+@pytest.mark.parametrize("changed, named", [
+    ({"transcriber": {"model": "another-transcriber"}}, "[transcriber] model"),
+    ({"transcriber": {"api_base_url": "http://127.0.0.1:9/v1"}}, "called the transcriber through"),
+    ({"simulated_user": {"api_base_url": "http://127.0.0.1:9/v1"}},
+     "called the simulated user's model through"),
+    (("--voice", "marin"), "--voice"),
+    (("--max-call-seconds", "30"), "--max-call-seconds")])
 def test_a_resumed_spoken_run_is_held_to_its_counterpart_and_its_transcriber(
-        spoken_run, tmp_path, flag, value, named):
-    routes = {"--simulated-user-api-base-url": spoken_run["live"].base_url,
-              "--transcriber-api-base-url": spoken_run["transcription"].base_url, flag: value}
-    refused = _ran(["run", "--out-dir", str(spoken_run["run"]), "--resume", "--env-file",
-                    str(tmp_path / "absent.env"), "--otlp-port", "0",
-                    *(one for pair in routes.items() for one in pair)])
+        spoken_run, tmp_path, changed, named):
+    sections = {"simulated_user": {"api_base_url": spoken_run["live"].base_url},
+                "transcriber": {"api_base_url": spoken_run["transcription"].base_url}}
+    for name, keys in (changed.items() if isinstance(changed, dict) else ()):
+        sections[name] = {**sections[name], **keys}
+    refused = _ran(["run", "--out-dir", str(spoken_run["run"]), "--resume", "--max-cost", "5",
+                    *_profile(tmp_path, **sections),
+                    *(changed if isinstance(changed, tuple) else ())])
     assert refused["code"] == 1
     assert named in refused["stderr"] and "--resume continues the run" in refused["stderr"]
 
@@ -814,257 +679,42 @@ def _same_load(path, accounts):
     return package
 
 
-#: The desk's first answer as the transcript of a spoken episode heads and
-#: holds it.
-_FIRST_ANSWER = re.compile(r"The desk said to the customer \((\d+):(\d+\.\d+)–(\d+):(\d+\.\d+)\)"
-                           r"(?:, [^:]*)?:\n +(.+)")
 
-
-class Hearing(Judge):
-    """The audio judge, scripted: it finds the desk's first answer not
-    calm, quoting it by its words and the span the transcript times it at,
-    widened by ``widened`` seconds; it keeps the audio each page was sent
-    with."""
-
-    model = "scripted-hearing"
-    reasoning_effort = "high"
-
-    def __init__(self, widened: float = 0.0) -> None:
-        super().__init__()
-        self.widened = widened
-        self.audio: list[object] = []
-
-    def complete_with_metadata(self, page, **sent):
-        if trial_reply(page) is None:
-            self.audio.append(sent.get("audio"))
-            began_minutes, began, ended_minutes, ended, words = _FIRST_ANSWER.search(
-                page).groups()
-            self.script = (("The desk speaks calmly.", (), {
-                "verdict": "breach", "quote": words, "in": RECORDING,
-                "from": int(began_minutes) * 60 + float(began),
-                "to": int(ended_minutes) * 60 + float(ended) + self.widened,
-                "why": "The desk sounds hurried."}),)
-        return super().complete_with_metadata(page, **sent)
-
-
-def _judged_run(tmp_path, monkeypatch, *extra, hearing=None, metrics="", calls_after=None,
-                hang_up_on=None):
-    """A spoken run of the order desk reached as a voice, its requirements
-    with one given the recording, judged by a scripted judge and, where
-    ``audio-judge`` is given, the scripted judge that hears; ``metrics`` the text of its
+def _judged_run(tmp_path, monkeypatch, *extra, metrics="", calls_after=None, hang_up_on=None):
+    """A spoken run of the order desk reached as a voice, judged by a scripted judge;
+    ``metrics`` the text of its
     ``metrics.py``, where it has one; the desk making its call after the first
     ``calls_after`` words of its answer, where that's given; and the desk closing its channel
     as the customer's utterance ``hang_up_on`` gives begins, with its code, where that's
     given (`voice_desk.py`)."""
-    package_dir = voice_desk.package(tmp_path, heard=True)
+    package_dir = voice_desk.package(tmp_path)
     if metrics:
         (package_dir / "metrics.py").write_text(metrics, encoding="utf-8")
     accounts = load(package_dir).environment.create_account.__globals__["_ACCOUNTS"]
-    monkeypatch.setenv("EVENWHEN_MODEL_RATES",
-                       f"{RATES};scripted-judge=1,0,1;scripted-hearing=1,0,1")
+    monkeypatch.setenv("EVENWHEN_MODEL_RATES", f"{RATES};scripted-judge=1,0,1")
     judge = Judge(("The desk tells the customer whether their order can be cancelled.", (),
                    no_breach("It said it has shipped.")))
-    by_role = {"judge": judge, "audio-judge": hearing}
     with voice_desk.the_desk(accounts, monkeypatch) as (desk, live, transcription), \
             mock.patch.object(play_job, "load_package", lambda path, *_, **__: _same_load(path, accounts)), \
-            judging_models(lambda args, model, role: by_role[role]):
+            judging_models(lambda args, model, role: judge):
         desk.calls_after = calls_after
         desk.hang_up_on = hang_up_on
         ran = _ran(_run(tmp_path, package_dir, *_seats(live, transcription), "--judge-model",
-                        "scripted-judge", "--judge-reasoning-effort", "none", "--brief-check-model", "none", "--second-pass-model", "none", *extra, judged=True))
+                        "scripted-judge", SCRIPTED_JUDGING, *extra, judged=True))
     return ran, package_dir
-
-
-class _HearsItCalm(Judge):
-    """The audio judge, scripted: it finds the desk speaks calmly, whatever it heard."""
-
-    model = "scripted-hearing"
-    reasoning_effort = "high"
-
-    def __init__(self) -> None:
-        super().__init__(("The desk speaks calmly.", (), no_breach("Nothing hurried.")))
 
 
 def test_a_call_the_agent_hung_up_on_unanswered_fails_as_the_agents_and_keeps_its_seconds(
         tmp_path, monkeypatch):
-    ran, _package = _judged_run(tmp_path, monkeypatch, "--audio-judge-model", "scripted-hearing",
-                                hearing=_HearsItCalm(), hang_up_on=(1, 1011))
+    ran, _package = _judged_run(tmp_path, monkeypatch, hang_up_on=(1, 1011))
     rows = list(read_jsonl(tmp_path / "run" / run_artifacts.EPISODES))
     assert rows and all((row["status"], row["stopped_by"]) == ("failed", "agent")
                         and not held(row) and call_seconds(row) > 0 for row in rows), ran["stderr"]
 
 
-def test_a_judged_run_of_a_requirement_given_the_recording_needs_a_judge_that_hears(
-        tmp_path, monkeypatch):
-    ran, _package = _judged_run(tmp_path, monkeypatch)
-    assert ran["code"] == 1
-    assert "speaks_calmly is given RECORDING" in ran["stderr"]
-    assert "pass --audio-judge-model" in ran["stderr"]
-    assert not (tmp_path / "run").exists()
-
-
-def test_the_judge_that_hears_is_sent_the_recording_and_its_quote_of_a_span_stands(
-        tmp_path, monkeypatch):
-    hearing = Hearing()
-    ran, package_dir = _judged_run(tmp_path, monkeypatch, "--audio-judge-model", "scripted-hearing",
-                                   hearing=hearing)
-    assert concluded(ran), ran["stderr"]
-    [audio] = hearing.audio
-    with wave.open(io.BytesIO(audio), "rb") as track:
-        assert (track.getnchannels(), track.getframerate()) == (1, 24000)
-    run = tmp_path / "run"
-    report = json.loads((run / "report.json").read_text(encoding="utf-8"))
-    results = {one["requirement"]: one for one in report["conversations"][0]["requirements"]}
-    assert results["tells_whether_it_can_be_cancelled"]["outcome"] == "no breach"
-    calmly = results["speaks_calmly"]
-    assert calmly["outcome"] == "breach"
-    [flag] = calmly["flags"]
-    assert flag["quote"]["in"] == RECORDING and flag["quote"]["to"] > flag["quote"]["from"]
-    assert flag["decided_by"].startswith("scripted-hearing")
-    [logged] = [row for row in read_jsonl(run_artifacts.call_log(run, HEARING_STAGE))
-                if row.get("audio_seconds")]
-    assert logged["audio_seconds"] > 1
-    assert logged["audio_sha256"] == hashlib.sha256(audio).hexdigest()
-    printed = json.loads(ran["stdout"].splitlines()[-1])
-    assert any(one["stage"] == HEARING_STAGE for one in printed["cost"]["models"])
-    [row] = list(read_jsonl(run / run_artifacts.EPISODES))
-    assert "metrics" not in row["speech"]
-    assert report["conversations"][0]["metrics"] == measured_in(run, row["speech"])
-    assert report["metrics"]["conversations"] == 1
-    duration = next(one for one in report["metrics"]["figures"]
-                    if one["metric"] == "duration")
-    assert duration["median"] == row["speech"]["recordings"]["agent"]["seconds"]
-    written = (run / "report.md").read_text(encoding="utf-8")
-    assert "Quality metrics\n" in written
-    assert "from 0:0" in written
-    rechecked = _ran(["recheck", str(run), "--package", str(package_dir)])
-    assert rechecked["code"] == 0, rechecked["stdout"] + rechecked["stderr"]
-    again = _ran(["judge", "--package", str(package_dir), "--run", str(run), "--judge-model",
-                  "scripted-judge", "--judge-reasoning-effort", "none", "--audio-judge-model",
-                  "scripted-hearing", "--brief-check-model", "none", "--second-pass-model", "none",
-                  "--estimate", "--env-file", str(tmp_path / "absent.env")])
-    assert again["code"] in (0, None), again["stderr"]
-    priced = json.loads(again["stdout"].splitlines()[-1])["estimate"]
-    assert priced["judging"]["calls"] == 0
-    assert priced["audio_judge"]["calls"] == 0 and "audio_basis" in priced["audio_judge"]
-
-
-def _judged_twice(tmp_path, monkeypatch, *, text_flag: bool):
-    """A spoken run judged with the audio judge flagging speaks_calmly and a second pass by
-    scripted-reader, which answers no breach on whatever it is asked; the judge flags
-    tells_whether_it_can_be_cancelled too where ``text_flag``."""
-    package_dir = voice_desk.package(tmp_path, heard=True)
-    accounts = load(package_dir).environment.create_account.__globals__["_ACCOUNTS"]
-    monkeypatch.setenv("EVENWHEN_MODEL_RATES", f"{RATES};scripted-judge=1,0,1;"
-                       "scripted-hearing=1,0,1;scripted-reader=1,0,1")
-    cancel = "The desk tells the customer whether their order can be cancelled."
-    judge = Judge((cancel, (), {"verdict": "breach", "quote": "Which order is it?",
-                                "in": "the transcript", "why": "It never says."}
-                   if text_flag else no_breach("It said it has shipped.")))
-    reader = Judge((cancel, (), no_breach("It said it has shipped.")),
-                   ("The desk speaks calmly.", (), no_breach("It speaks calmly.")))
-    reader.model = "scripted-reader"
-    hearing = Hearing()
-    seats = {("judge", "scripted-judge"): judge, ("judge", "scripted-reader"): reader,
-             ("audio-judge", "scripted-hearing"): hearing}
-    with voice_desk.the_desk(accounts, monkeypatch) as (_desk, live, transcription), \
-            mock.patch.object(play_job, "load_package", lambda path, *_, **__: _same_load(path, accounts)), \
-            judging_models(lambda args, model, role: seats[(role, model)]):
-        ran = _ran(_run(tmp_path, package_dir, *_seats(live, transcription), "--judge-model",
-                        "scripted-judge", "--judge-reasoning-effort", "none",
-                        "--brief-check-model", "none", "--audio-judge-model", "scripted-hearing",
-                        "--second-pass-model", "scripted-reader",
-                        "--second-pass-reasoning-effort", "none", judged=True))
-    assert concluded(ran), ran["stderr"]
-    return ran, reader, hearing
-
-
-@pytest.mark.parametrize("text_flag", [False, True])
-def test_the_second_pass_reports_only_the_flags_it_re_read(tmp_path, monkeypatch, text_flag):
-    """The second pass's model reads text and can't hear the recording, so it isn't asked the
-    audio judge's flag, and no report of the second pass holds it. The audio judge's flag is
-    experimental: the report marks it so and counts it apart, and the second pass doesn't count
-    it either. A flag of the text judge's is re-read as before."""
-    ran, reader, hearing = _judged_twice(tmp_path, monkeypatch, text_flag=text_flag)
-    run = tmp_path / "run"
-    printed = json.loads(ran["stdout"].splitlines()[-1])["second_pass"]
-    assert (printed["flags"], printed["confirmed"], printed["not_re_read"]) == (
-        text_flag, 0, 0)
-    assert printed["rejected"] == text_flag
-    assert len(hearing.pages) == 1
-    assert ["The desk speaks calmly." in page for page in reader.pages] == [False] * text_flag
-    held = [json.loads(path.read_text(encoding="utf-8"))
-            for path in run.glob("report.scripted-reader*.json")]
-    assert [row["requirement"] for one in held for episode in one["conversations"]
-            for row in episode["requirements"]] == ["tells_whether_it_can_be_cancelled"] * text_flag
-    written = (run / "report.md").read_text(encoding="utf-8")
-    assert ("1 flag from the audio judge is counted apart and not in these figures. The audio "
-            "judge's answers are experimental: Evenwhen has not measured how often the audio judge "
-            "is right.") in written.split("**Summary.**")[1].split("\n")[0]
-    assert "| Flags from the audio judge, experimental and not counted | 1 |" in written
-    assert "| Audio judge (experimental) | Not applicable |" in written
-    assert "`speaks_calmly`: Flag. From the audio judge, experimental." in written
-    assert "First-pass flags not re-read" not in written
-    report = json.loads((run / "report.json").read_text(encoding="utf-8"))
-    [heard] = [row for episode in report["conversations"] for row in episode["requirements"]
-               if row["requirement"] == "speaks_calmly"]
-    assert heard["experimental"] is True and all(one["experimental"] for one in heard["flags"])
-    assert not any(row.get("experimental") for episode in report["conversations"]
-                   for row in episode["requirements"] if row["requirement"] != "speaks_calmly")
-    [rolled] = [one for one in report["requirements"] if one["requirement"] == "speaks_calmly"]
-    assert rolled["experimental_flags"] == 1
-    assert "its answers are experimental: Evenwhen has not measured" in ran["stderr"]
-
-
-def test_a_page_heard_lands_in_the_table_under_the_model_that_heard_it_and_is_never_its_own_reference(
-        tmp_path, monkeypatch):
-    ran, package_dir = _judged_run(tmp_path, monkeypatch, "--audio-judge-model", "scripted-hearing",
-                                   hearing=Hearing())
-    assert concluded(ran), ran["stderr"]
-    table = package_dir / contracts.READINGS_FILE
-    by_reader = {row["reader"]: row for row in readings.read_table(table)}
-    assert set(by_reader) == {"scripted-judge", "scripted-hearing at high"}
-    assert by_reader["scripted-hearing at high"]["value"] == "breach"
-    assert by_reader["scripted-judge"]["value"] == "no breach"
-    report = json.loads((tmp_path / "run" / "report.json").read_text(encoding="utf-8"))
-    assert judge_setup.readers_of(report) == set(by_reader)
-    measured = _ran(["calibrate", "--package", str(package_dir), "--run", str(tmp_path / "run"),
-                     "--reference", "scripted-hearing at high", "--resamples", "20", "--json"])
-    assert measured["code"] in (0, None), measured["stderr"]
-    [entry] = json.loads(measured["stdout"])["measurement"]["setups"]
-    assert entry["agreement"] == []
-
-
-def test_the_tool_descriptions_take_no_recording_off_a_page(tmp_path, monkeypatch):
-    """Every page holds the tools' descriptions, and a requirement given the recording is
-    still asked of the audio judge, which judging the run again takes from the run where the
-    command names none."""
-    hears = Hearing()
-    ran, package_dir = _judged_run(tmp_path, monkeypatch, "--audio-judge-model", "scripted-hearing",
-                                   hearing=hears)
-    assert concluded(ran), ran["stderr"]
-    assert hears.pages and all(f'<given label="{RECORDING}">' in page
-                               and '<given label="the tools">' in page for page in hears.pages)
-    judging = ["judge", "--package", str(package_dir), "--run", str(tmp_path / "run"),
-               "--judge-model", "another-judge", "--judge-reasoning-effort", "none",
-               "--brief-check-model", "none", "--second-pass-model", "none",
-               "--env-file", str(tmp_path / "absent.env")]
-    reads = Judge(("The desk tells the customer whether their order can be cancelled.", (),
-                   no_breach("It said it has shipped.")))
-    reads.model = "another-judge"
-    monkeypatch.setenv("EVENWHEN_MODEL_RATES", f"{RATES};another-judge=1,0,1;scripted-hearing=1,0,1")
-    with judging_models(lambda args, model, role: {"judge": reads, "audio-judge": hears}[role]):
-        judged = _ran(judging)
-    assert concluded(judged), judged["stderr"]
-    assert "the audio judge, scripted-hearing" in judged["stderr"]
-    assert reads.pages and all(f'<given label="{RECORDING}">' not in page
-                               and '<given label="the tools">' in page for page in reads.pages)
-
-
 def test_a_packages_metric_reads_a_call_and_reports_beside_the_built_in_ones(tmp_path, monkeypatch):
     ran, package_dir = _judged_run(
-        tmp_path, monkeypatch, "--audio-judge-model", "scripted-hearing", hearing=Hearing(),
-        metrics="""from evenwhen.authoring import conversation, metric
+        tmp_path, monkeypatch, metrics="""from evenwhen.authoring import conversation, metric
 
 
 @metric(unit="seconds")
@@ -1087,61 +737,15 @@ def agents_first_words():
     assert found["status"] == "passed" and found["metrics"] == {"checked": 1, "mismatched": []}
 
 
-def test_an_annotator_hears_what_the_audio_judge_hears_and_only_where_it_does(
+def test_the_estimate_prices_the_sessions_and_the_transcriber(
         tmp_path, monkeypatch):
-    """Both forms point to the file the audio judge is sent, named by the conversation's digest so
-    the name shows nothing an annotator isn't shown, and a rule not given the recording has none."""
-    hears = Hearing()
-    ran, package_dir = _judged_run(tmp_path, monkeypatch, "--audio-judge-model", "scripted-hearing",
-                                   hearing=hears)
-    assert concluded(ran), ran["stderr"]
-    run, reader = tmp_path / "run", tmp_path / "reader"
-    wrote = _ran(["label", "--package", str(package_dir), "--run", str(run), "--all",
-                  "--out", str(reader)])
-    assert wrote["code"] in (0, None), wrote["stderr"]
-    written = json.loads(wrote["stdout"])
-    [recording] = [Path(one) for one in written["recordings"]]
-    assert recording.read_bytes() in hears.audio
-    episode = json.loads((run / "episodes.jsonl").read_text(encoding="utf-8").splitlines()[0])
-    assert recording.parent == reader / "audio"
-    assert episode["scenario"] not in recording.name and episode["episode"] not in recording.name
-    page = (reader / "labelling.html").read_text(encoding="utf-8")
-    assert re.findall(r'<audio [^>]*src="([^"]+)"', page) == [f"audio/{recording.name}"]
-    held = {one["requirement"]["statement"]: one["conversations"]
-            for one in map(json.loads, map(Path.read_text, map(Path, written["batches"])))}
-    pointed = {statement: [one.get("recording") for one in conversations]
-               for statement, conversations in held.items()}
-    assert sum(1 for said in pointed.values() if said == [f"audio/{recording.name}"]) == 1
-    assert all(said in ([None], [f"audio/{recording.name}"]) for said in pointed.values())
-
-
-def test_a_quote_of_a_span_its_words_are_not_heard_in_is_asked_again_and_left_on_cant_tell(
-        tmp_path, monkeypatch):
-    hearing = Hearing(widened=30.0)
-    ran, _package = _judged_run(tmp_path, monkeypatch, "--audio-judge-model", "scripted-hearing",
-                                hearing=hearing)
-    assert concluded(ran), ran["stderr"]
-    assert len(hearing.audio) == 2
-    report = json.loads((tmp_path / "run" / "report.json").read_text(encoding="utf-8"))
-    results = {one["requirement"]: one for one in report["conversations"][0]["requirements"]}
-    assert results["speaks_calmly"]["outcome"] == "can't tell"
-
-
-def test_the_estimate_prices_the_sessions_the_transcriber_and_the_judge_that_hears(
-        tmp_path, monkeypatch):
-    ran, _package = _judged_run(tmp_path, monkeypatch, "--audio-judge-model", "scripted-hearing",
-                                "--estimate", hearing=Hearing())
+    ran, _package = _judged_run(tmp_path, monkeypatch, "--estimate")
     assert ran["code"] == 0, ran["stderr"]
     estimate = json.loads(ran["stdout"].splitlines()[-1])["estimate"]
-    hearing = estimate["audio_judge"]
-    assert hearing["model"] == "scripted-hearing" and hearing["calls"] > 0
-    assert "tokens per second, an assumption" in hearing["audio_basis"]
-    assert "given RECORDING" in estimate["judging"]["basis"]
     # A call taken to last the prior, shorter than the 600 seconds a call
     # may last.
     typical = estimate_call.SECONDS_A_CALL_PRIOR
     held = estimate_call.SECONDS_A_CALL_RESERVED_PRIOR
-    assert f"recording, {typical:.1f} seconds" in hearing["audio_basis"]
     # The projection prices each episode once, the reserve each episode and the
     # share assumed to be played again, and the figure at the cap every attempt
     # as long as a call may last, each of those two with the session's wait for
@@ -1228,17 +832,3 @@ def test_one_short_recorded_call_moves_the_reserve_only_as_far_as_one_call_weigh
     assert measured.reserved > measured.likely
     assert "weighted against a starting figure of 151 seconds as 10 calls" in (
         measured.reserved_basis)
-
-
-def test_the_audio_judges_note_is_printed_only_where_a_rule_in_scope_hears_the_recording():
-    from collected import Collected
-    from evenwhen.authoring.words import Requirement
-    from evenwhen.jobs.models import say_the_audio_judge_is_experimental
-
-    read = Requirement("speaks_first", "The desk speaks first.", lambda: None)
-    heard = Requirement("speaks_calmly", "The desk speaks calmly.", lambda: None, recording=True)
-    quiet, told = Collected(), Collected()
-    say_the_audio_judge_is_experimental("scripted-hearing", [read], quiet)
-    say_the_audio_judge_is_experimental("scripted-hearing", [read, heard], told)
-    assert quiet.statuses() == ""
-    assert "its answers are experimental" in told.statuses()

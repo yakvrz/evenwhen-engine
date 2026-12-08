@@ -1,373 +1,284 @@
-"""Judged runs measured against what was built, injected faults and the unmodified agent, and
-against each annotator's labels.
+"""How far the LLM judge agrees with a person: a sample of the judge's decisions written as a
+sheet for the person to answer, and the answered sheet scored against the judge.
 
-Only the reports judged under the package named are measured, and they are refused
-unless one version of Evenwhen played and judged them all
-(:func:`~evenwhen.evaluation.scored_runs.refuse_mixed_versions`). The package is the one the
-operator names, never one a run recorded a directory for: a recorded directory may since hold
-another package or none, and the reports' fingerprints say which of them were judged under the
-one named.
-
-The report's figures are read through the second reading the request names or, with none
-named, the one the runs' directories hold; a comparison, which measures two judge configurations
-on the same pairs, reads through none. What the package's judging was measured at, written beside
-the package where each report judged after reads it, and the version's validation report count
-every flag, since they say what the judging came to, and a second reading does not change that.
+Only rules the LLM judge decided are sampled; a rule decided by code needs no calibration. A
+flag is a breach; every other answer is no flag. Per rule and over every answered pair, the
+judge's flags are scored against the person's: precision (the share of the judge's flags the
+person also flags), recall (the share of the person's flags the judge also flags) and Cohen's
+kappa, each with a 95% bootstrap interval over the answered pairs, resampled within each rule.
 """
 from __future__ import annotations
 
-import os
-import shlex
+import csv
+import random
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core import contracts
-from evenwhen.core.contracts import READABLE_REPORT_SCHEMAS, REPORT_SCHEMA
+from evenwhen.core.contracts import BREACH, NO_BREACH
 from evenwhen.core.observer import Observer
 from evenwhen.core.refusal import RefusedValue
 from evenwhen.core.report_format import counted
-from evenwhen.core.stats import DEFAULT_RESAMPLES
-from evenwhen.evaluation import (
-    agreement,
-    calibration_text,
-    causes_page,
-    disagreement_cases,
-    judge_setup,
-    judging_cost,
-    judging_error,
-    readings,
-    run_conversations,
-    scored_runs,
-    untested,
-    validation,
-    validation_text,
-)
-from evenwhen.evaluation.causes import CAUSES_FILE, read_causes, record_cause
-from evenwhen.evaluation.fault_pairs import triggered_rows
-from evenwhen.evaluation.fault_score import mutation_score
-from evenwhen.evaluation.fault_triggers import read_firing, write_triggered
-from evenwhen.evaluation.judge_setup import setup_key, setup_of
-from evenwhen.evaluation.package_records import PackageRecords
-from evenwhen.jobs.judged_under import run_and_report
+from evenwhen.core.stats import CONFIDENCE_LEVEL, DEFAULT_RESAMPLES, bootstrap_interval
+from evenwhen.evaluation import scored_runs
+from evenwhen.evaluation.run_conversations import conversations_of
+from evenwhen.jobs import show_text
 from evenwhen.jobs.loading import load_package
-from evenwhen.jobs.second_pass_labels import second_pass_counted
-from evenwhen.package.loaded import Package
-from evenwhen.package.loader import DEFAULT_LOADING, PackageLoading
+from evenwhen.package.loader import PackageLoading
+from evenwhen.package.outcomes import CODE
+from evenwhen.package.transcript import transcript
+from evenwhen.runs import lineage
+
+#: The sheet's columns, in order; the person fills in the last.
+COLUMNS = ("conversation_id", "scenario", "rule", "statement", "answer")
+#: The answers the sheet takes.
+ANSWERS = (BREACH, NO_BREACH)
+SHEET = "sheet.csv"
+CONVERSATIONS = "conversations"
+#: The seed behind every draw, so the same request gives the same sample and intervals.
+SEED = 0
 
 
 @dataclass(frozen=True)
 class CalibrateRequest:
-    """Judged runs to measure: the runs, each a run or a directory beneath which runs are
-    found; the package as it is now, by its directory; the label tables named; where the
-    package's records are kept, its table of readings the one read where no table is named,
-    and its causes and its judging error read and written there; the annotator
-    whose second pass counts, None for the one the runs hold; the annotators agreement is
-    reported with, none for every one but each run's own judge; the file that says whether each
-    fault triggered, and the one each pair of a fault's rule is written to, None for none; the
-    runs figures are also given without; the bootstrap's resamples and seed; the two reports
-    whose judge configurations are compared, None for none; the causes page to write, None for
-    none; the cause recorded of a disagreement, why, and the version that fixes it, None for
-    none; where it says what it does; ``command``, the command that asked, as the report
-    shows it; and how the package is loaded
-    (:class:`~evenwhen.package.loader.PackageLoading`)."""
+    """The run, the package it is judged under, and either the pairs to draw per rule and the
+    directory the sheet goes to, or the answered sheet to score."""
 
-    runs: Sequence[str]
+    run: Path
     package: str
-    tables: Sequence[str]
-    records: PackageRecords
     observer: Observer
-    kept_by: str | None = None
-    references: Sequence[str] = ()
-    firing: str | None = None
-    write_triggered: str | None = None
-    set_aside: Sequence[str] = ()
-    resamples: int = DEFAULT_RESAMPLES
-    seed: str = "0"
-    compare: Sequence[str] | None = None
-    causes_page: str | None = None
-    cause_of: str | None = None
-    cause: str | None = None
-    why: str | None = None
-    fixed_in: str | None = None
-    command: str = "evenwhen calibrate"
-    loading: PackageLoading = DEFAULT_LOADING
+    loading: PackageLoading
+    sample: int | None = None
+    out: Path | None = None
+    labels: Path | None = None
 
 
 @dataclass(frozen=True)
-class CalibrateResult:
-    """What the runs measured: the measurement, the judging error figures written beside the
-    package, None for none, the package version's validation report, what was not tested or
-    detected, and the report and the validation report as text."""
+class Calibrated:
+    """What a calibration came to: the agreement figures, None for a sample; and its text."""
 
-    measured: Mapping[str, Any]
-    figures: Mapping[str, Any] | None
-    validated: Mapping[str, Any]
-    untested: Mapping[str, Any]
-    rendered: str
-    validation: str
+    agreement: dict[str, Any] | None
+    text: str
 
 
-def _setup_named_by(given: str, observer: Observer) -> dict[str, Any]:
-    """The judge configuration a report was judged under, the report a run's own
-    or one beside it, as a comparison names it."""
-    report = run_and_report(given, observer)[1]
-    if report.get("schema") not in READABLE_REPORT_SCHEMAS:
-        raise RefusedValue(f"{given} isn't a report of {REPORT_SCHEMA}, so it names "
-                           "no judge configuration to compare")
-    return judge_setup.setup_of(report)
+class _Pair:
+    """One rule on one conversation, as the judge decided it."""
+
+    def __init__(self, conversation: Mapping[str, Any], row: Mapping[str, Any],
+                 statement: str) -> None:
+        self.conversation_id = str(conversation["conversation_id"])
+        self.scenario = str(conversation.get("scenario") or "")
+        self.rule = str(row["requirement"])
+        self.statement = statement
+        self.flagged = row["outcome"] == BREACH
 
 
-def _set_aside(given: Sequence[str], runs: Mapping[Path, str]) -> set[str]:
-    """The ids of the runs ``--set-aside`` names, each a run or a directory beneath
-    which runs are found. One no ``--run`` holds is refused: it would change
-    nothing, and say it did."""
-    known = {run.resolve(): run_id for run, run_id in runs.items()}
-    named: set[str] = set()
-    for one in run_conversations.runs_at(given):
-        at = Path(one).resolve()
-        if at not in known:
-            raise RefusedValue(f"{one} is set aside, and it isn't among the runs measured",
-                               cli_statement=f"--set-aside names {one}, which isn't among the runs "
-                               "--run names")
-        named.add(known[at])
-    return named
+def calibrate(request: CalibrateRequest) -> Calibrated:
+    """Write the sheet, or score the answered one, as ``request`` asks."""
+    pairs = _judged_pairs(request)
+    if request.labels is not None:
+        return _scored(request, pairs)
+    assert request.sample is not None and request.out is not None
+    return _sampled(request, pairs)
 
 
-def _loaded(request: CalibrateRequest) -> Package:
-    """The package as it is now, loaded without its dry run, its code where the request says."""
-    return load_package(request.package, request.observer, request.loading, dry_run=False)
+def _judged_pairs(request: CalibrateRequest) -> dict[tuple[str, str], _Pair]:
+    """The run's report judged under the package, and each pair in it the LLM judge decided."""
+    package = load_package(request.package, request.observer, request.loading,
+                           quietly=True, dry_run=False)
+    held = lineage.load_lineage(request.run)
+    if held is None or not held.get("run_id"):
+        raise RefusedValue(f"{request.run} is not a run: it has no lineage.json")
+    found, _ = scored_runs.report_of_each_run({request.run: str(held["run_id"])},
+                                              package.sha256())
+    judge_it = (f"evenwhen judge --package {request.package} --run {request.run} "
+                "--max-cost USD")
+    if not found:
+        raise RefusedValue(
+            f"{request.run} has no complete report judged under {request.package} as it is now",
+            f": judge it first with {judge_it}",
+            cli_statement=f"{request.run} has no complete report judged under "
+            f"{request.package} as it is now. Judge it first: {judge_it}")
+    if len(found) > 1:
+        raise RefusedValue(f"{request.run} has {len(found)} reports judged under "
+                           f"{request.package}, by different judges; calibrate reads one")
+    (_, _, report) = found[0]
+    statements = {str(one["requirement"]): str(one.get("statement") or "")
+                  for one in report.get("requirements") or ()}
+    pairs = {}
+    for conversation in report["conversations"]:
+        for row in conversation.get("requirements") or ():
+            if row.get("decided_by") in (None, CODE) or row.get("no_answer"):
+                continue
+            pair = _Pair(conversation, row, statements.get(str(row["requirement"]), ""))
+            pairs[(pair.conversation_id, pair.rule)] = pair
+    if not pairs:
+        raise RefusedValue(f"the LLM judge decided no rule on any conversation of {request.run}, "
+                           "so there is nothing to calibrate")
+    return pairs
 
 
-def calibrate(request: CalibrateRequest) -> CalibrateResult:
-    """Score every whole report of the runs on what was built, planted faults and the clean
-    desk, whether a fault triggered as ``--triggered`` and the mutant's marks give it, with and
-    without the runs ``--set-aside`` names, and its agreement with each reader ``--reference``
-    names, or with none named every reader but each scored run's own judge, by digest. Where
-    ``--write-triggered`` names a file, write there each pair of a fault's rule for those to be
-    filled in (`evaluation/fault_triggers.py`). The report form, then the package version's
-    validation report. Nothing is written until everything is measured, but the cause
-    ``--cause-of`` records, before the report is given."""
-    observer = request.observer
-    _refuse_a_cause_half_given(request)
-    runs = scored_runs.distinct_runs(run_conversations.runs_at(request.runs))
-    package = _loaded(request)
-    identity = package.identity()
-    requirements = [one.name for one in package.requirements]
-    _refuse_a_second_pass_with_compare(request)
-    kept_by, answers = ((None, None) if request.compare
-                        else second_pass_counted(request.kept_by, request.tables, list(runs)))
-    tables = [Path(one) for one in request.tables] or [request.records.readings]
-    reads = readings.Readings(tables, request.references)
-    resamples, seed = request.resamples, request.seed
-    every, left = _whole_reports(runs, identity, request.package, observer)
-    by_id = {run_id: run for run, run_id in runs.items()}
-    folders = {run_id: os.path.relpath(run.resolve(), Path(identity["path"]).resolve())
-               for run, run_id in runs.items()}
-    at_version = [one for one in every
-                  if (one[2].get("package") or {}).get("sha256") == identity["sha256"]]
-    scored_runs.refuse_mixed_versions(at_version, package=request.package,
-                                      second_pass=request.kept_by is None and not request.compare)
-    standing = validation.readings_on(reads, at_version)
-    firing = read_firing(request.firing) if request.firing is not None else None
-    set_aside = _set_aside(request.set_aside, runs)
-    scores = mutation_score(at_version, requirements, firing, set_aside, resamples, seed)
-    shown = scores if answers is None else mutation_score(
-        at_version, requirements, firing, set_aside, resamples, seed, kept_by, answers)
-    to_settle = _pairs_to_settle(request, at_version, firing)
-    judged = [(run_id, report) for run_id, _, report in at_version]
-    entries = judging_error.judging_error(at_version, scores, requirements, reads, resamples, seed)
-    records = request.records
-    figures = (judging_error.judging_error_document(records.judging_error, identity, entries)
-               if entries else None)
-    validated = validation.validation(identity, requirements, judged, entries, folders,
-                                      standing, records)
-    if request.cause_of is not None:
-        written = record_cause(records.causes, validated, request.cause_of, request.cause,
-                               request.why, request.fixed_in)
-        observer.status(f"recorded the cause of {request.cause_of} in "
-                        f"{records.causes}: {written['cause']}, "
-                        f"\"{written['why']}\"", quotes=True)
-        validated = validation.validation(identity, requirements, judged, entries, folders,
-                                          standing, records)
-    causes = read_causes(records.causes)
-    compared = _compared(request)
-    measured = agreement.measure(at_version, reads, shown, causes, left, compared, resamples,
-                                   seed, kept_by, answers)
-    _say_what_judging_took(request, measured, at_version)
-    _say_what_the_figures_count(request, kept_by if answers is not None else None, validated,
-                                scores)
-    if request.causes_page is not None:
-        _write_the_causes_page(request, validated, judged, by_id, causes)
-    figures_path = None
-    if figures:
-        judging_error.write_judging_error(records.judging_error, figures)
-        figures_path = records.judging_error.resolve()
-    if to_settle is not None:
-        _say_triggered_written(request.write_triggered, write_triggered(request.write_triggered,
-                                                                     to_settle), observer)
-    left_untested = _untested(request, at_version, shown, package)
-    return CalibrateResult(
-        measured=measured, figures=figures, validated=validated,
-        untested=left_untested.as_json(),
-        rendered=calibration_text.render(measured, command=request.command, tables=tables,
-                                         package=identity["sha256"],
-                                         untested=left_untested.markdown()),
-        validation=validation_text.render_validation(
-            validated, figures_path, len(figures["entries"]) - len(entries) if figures else 0))
+# -- the sheet -----------------------------------------------------------------------------
 
 
-def _compared(request: CalibrateRequest) -> list:
-    """The judge configurations of the two reports the request compares, none where it compares
-    none; refused where both are of one."""
-    compared = [_setup_named_by(path, request.observer) for path in request.compare or ()]
-    if compared and compared[0] == compared[1]:
-        raise RefusedValue("comparing judge configurations needs two reports judged under "
-                           "different ones",
-                           cli_statement="--compare needs two reports judged under different "
-                           "judge configurations")
-    return compared
+def _sampled(request: CalibrateRequest, pairs: Mapping[tuple[str, str], _Pair]) -> Calibrated:
+    """Draw up to ``request.sample`` pairs of each rule and write the sheet and the transcripts
+    of the conversations it names."""
+    out = request.out
+    assert out is not None and request.sample is not None
+    if out.exists() and (not out.is_dir() or any(out.iterdir())):
+        raise RefusedValue(f"{out} already holds files: name a new or empty directory")
+    by_rule: dict[str, list[_Pair]] = {}
+    for key in sorted(pairs):
+        by_rule.setdefault(pairs[key].rule, []).append(pairs[key])
+    rng = random.Random(SEED)
+    drawn = [pair for rule in sorted(by_rule)
+             for pair in sorted(rng.sample(by_rule[rule], min(request.sample, len(by_rule[rule]))),
+                                key=lambda one: one.conversation_id)]
+    (out / CONVERSATIONS).mkdir(parents=True, exist_ok=True)
+    with (out / SHEET).open("w", newline="", encoding="utf-8") as sheet:
+        writer = csv.writer(sheet)
+        writer.writerow(COLUMNS)
+        writer.writerows([one.conversation_id, one.scenario, one.rule, one.statement, ""]
+                         for one in drawn)
+    _write_transcripts(request.run, out / CONVERSATIONS,
+                       sorted({one.conversation_id for one in drawn}))
+    short = [rule for rule, held in by_rule.items() if len(held) < request.sample]
+    lines = [f"wrote {out / SHEET}: {len(drawn)} pairs of a conversation and a rule, "
+             f"over {len(by_rule)} rules",
+             f"transcripts: {out / CONVERSATIONS}",
+             *([f"fewer than {request.sample} judged pairs, so all were drawn: "
+                f"{', '.join(sorted(short))}"] if short else []),
+             "",
+             f"In the answer column write {BREACH} where the agent broke the rule in that "
+             f"conversation and {NO_BREACH} where it did not. Leave a row blank to skip it. Then:",
+             f"  evenwhen calibrate --run {request.run} --package {request.package} "
+             f"--labels {out / SHEET}"]
+    return Calibrated(None, "\n".join(lines) + "\n")
 
 
-def _untested(request: CalibrateRequest, at_version: list, shown: Any,
-              package: Package) -> untested.Untested:
-    """What the runs did not test or detect (`evaluation/untested.py`)."""
-    return untested.untested(
-        [(str(run), report) for _, run, report in at_version], shown, request.package,
-        {one.name: list(one.covers) for one in package.scenarios}, measured_together=True)
+def _write_transcripts(run: Path, into: Path, conversation_ids: Sequence[str]) -> None:
+    held = conversations_of(run)
+    for conversation_id in conversation_ids:
+        row = held[conversation_id].row
+        text = show_text.conversation_text(run, row, transcript(row.get("turns") or ()), {}, None)
+        (into / f"{conversation_id}.txt").write_text(text, encoding="utf-8")
 
 
-def _refuse_a_second_pass_with_compare(request: CalibrateRequest) -> None:
-    """Refuse ``--second-pass`` with ``--compare``."""
-    if request.kept_by is not None and request.compare:
-        raise RefusedValue("comparing two judge configurations measures them on the same pairs, "
-                           "and a second pass would remove a flag from one with no match in the "
-                           "other, so the two are measured separately", ": run them separately",
-                           cli_statement="--compare measures two judge configurations on the "
-                           "same pairs, and --second-pass would remove a flag from one with no "
-                           "match in the other")
+# -- the score -----------------------------------------------------------------------------
 
 
-def _whole_reports(runs: Mapping[Path, str], identity: Mapping[str, Any], package: str,
-                   observer: Observer) -> tuple[list, dict[str, Any]]:
-    """The whole reports of ``runs`` and those of them not scored under the package, each note
-    on them said."""
-    every, notes = scored_runs.whole_reports(runs)
-    for note in notes:
-        observer.status(f"note: {note}", quotes=False)
-    left = scored_runs.not_scored(runs, every, identity["sha256"], package=package)
-    for one in left["runs"]:
-        observer.status(f"note: {calibration_text.not_scored_said(one)}",
-                        quotes=True, advice=f": {one['fix']}")
-    return every, left
+def _answers(labels: Path, pairs: Mapping[tuple[str, str], _Pair]
+             ) -> tuple[list[tuple[_Pair, bool]], int]:
+    """Each answered pair of the sheet at ``labels`` with whether the person flags it, and how
+    many rows were left blank."""
+    if not labels.is_file():
+        raise RefusedValue(f"no sheet at {labels}")
+    answered, blank, seen = [], 0, set()
+    with labels.open(newline="", encoding="utf-8") as sheet:
+        rows = list(csv.DictReader(sheet))
+    for number, row in enumerate(rows, start=2):
+        key = (str(row.get("conversation_id") or ""), str(row.get("rule") or ""))
+        if key not in pairs:
+            raise RefusedValue(f"{labels}, line {number}: the judge's report has no "
+                               f"LLM-judged rule {key[1]!r} on conversation {key[0]!r}")
+        if key in seen:
+            raise RefusedValue(f"{labels}, line {number}: rule {key[1]!r} on conversation "
+                               f"{key[0]!r} is answered twice")
+        seen.add(key)
+        answer = str(row.get("answer") or "").strip().lower()
+        if not answer:
+            blank += 1
+            continue
+        if answer not in ANSWERS:
+            raise RefusedValue(f"{labels}, line {number}: the answer {answer!r} is neither "
+                               f"{BREACH!r} nor {NO_BREACH!r}")
+        answered.append((pairs[key], answer == BREACH))
+    if not answered:
+        raise RefusedValue(f"{labels} has no answered rows: fill in the answer column first")
+    return answered, blank
 
 
-def _pairs_to_settle(request: CalibrateRequest, at_version: list,
-                     firing: Any) -> list | None:
-    """The pairs of a fault's rule ``--write-triggered`` writes, None without it; refused where
-    there is none."""
-    to_settle = (triggered_rows(at_version, firing) if request.write_triggered is not None
-                 else None)
-    if to_settle == []:
-        raise RefusedValue("no run here was played as a fault and judged under this package "
-                           "version, so there's no pair of a fault's rule to write",
-                           cli_statement="--write-triggered: no run here was played with "
-                           "--mutant-of and judged under this package version, so there's no "
-                           "pair to write")
-    return to_settle
+def _figures(answered: Sequence[tuple[bool, bool]]) -> dict[str, float | None]:
+    """Precision and recall of the judge's flags against the person's, and Cohen's kappa, over
+    ``answered``, each ``(judge flags, person flags)``."""
+    both = sum(judge and person for judge, person in answered)
+    judged = sum(judge for judge, _ in answered)
+    flagged = sum(person for _, person in answered)
+    return {"precision": round(both / judged, 4) if judged else None,
+            "recall": round(both / flagged, 4) if flagged else None,
+            "kappa": kappa(answered)}
 
 
-def _say_what_judging_took(request: CalibrateRequest, measured: Mapping[str, Any],
-                           at_version: Sequence[tuple[Any, Path, Mapping[str, Any]]]) -> None:
-    """Give each judge configuration of ``measured`` what judging its reports took
-    (:func:`~evenwhen.evaluation.judging_cost.cost`), None where they hold no model's cost."""
-    for entry in measured["setups"]:
-        entry["cost"] = judging_cost.cost(
-            [(run, report) for _, run, report in at_version
-             if setup_key(setup_of(report)) == setup_key(entry)])
+def kappa(pairs: Sequence[tuple[Any, Any]]) -> float | None:
+    """Cohen's kappa between two readings of each pair; None where it is undefined."""
+    if not pairs:
+        return None
+    seen = len(pairs)
+    observed = sum(a == b for a, b in pairs) / seen
+    first, second = Counter(a for a, _ in pairs), Counter(b for _, b in pairs)
+    expected = sum(first[value] * second[value] for value in first) / seen ** 2
+    return None if expected == 1 else round((observed - expected) / (1 - expected), 4)
 
 
-def _say_what_the_figures_count(request: CalibrateRequest, kept_by: str | None,
-                                validated: Mapping[str, Any],
-                                scores: Sequence[Mapping[str, Any]]) -> None:
-    """Say whose labels the report's figures use, where ``kept_by`` names a second
-    pass, what has no cause recorded, the ambiguous items, and the rows of ``--triggered`` that
-    match no pair."""
-    observer = request.observer
-    if kept_by is not None:
-        observer.status(f"note: the report's figures use the labels from {kept_by}. "
-                        f"{contracts.JUDGING_ERROR_FILE} and the validation report count every "
-                        "flag", quotes=False)
-    if validated["without_cause"]:
-        observer.status(f"note: {counted(validated['without_cause'], 'item')} (disagreements, "
-                        "flags labelled no flag and injected faults not detected) have no cause "
-                        f"in {request.records.causes}. Each is listed under "
-                        "Disagreements and their causes", quotes=False)
-    for line in validation_text.ambiguous_notes(validated["ambiguous"]):
-        observer.status(line, quotes=True)
-    for score in scores:
-        if score["trigger_rows_unmatched"]:
-            observer.status(f"note: {request.firing} has "
-                            f"{counted(score['trigger_rows_unmatched'], 'row')} matching no pair "
-                            "of a fault's rule in the reports judged under this package",
-                            quotes=False)
+def _with_intervals(strata: Sequence[Sequence[tuple[bool, bool]]],
+                    rng: random.Random) -> dict[str, Any]:
+    """The figures over every pair of ``strata``, each with its bootstrap interval from
+    resampling within each stratum."""
+    pooled = [pair for stratum in strata for pair in stratum]
+    drawn: dict[str, list[float]] = {"precision": [], "recall": [], "kappa": []}
+    for _ in range(DEFAULT_RESAMPLES):
+        sample = [stratum[rng.randrange(len(stratum))] for stratum in strata for _ in stratum]
+        for name, value in _figures(sample).items():
+            if value is not None:
+                drawn[name].append(value)
+    point = _figures(pooled)
+    return {"pairs": len(pooled),
+            "judge_flags": sum(judge for judge, _ in pooled),
+            "person_flags": sum(person for _, person in pooled),
+            **{name: {"value": point[name],
+                      "interval": (bootstrap_interval(drawn[name], CONFIDENCE_LEVEL)
+                                   if point[name] is not None else None)}
+               for name in drawn}}
 
 
-def _write_the_causes_page(request: CalibrateRequest, validated: Mapping[str, Any],
-                           judged: list, by_id: Mapping[str, Path],
-                           causes: Mapping[str, Any]) -> None:
-    """Write the causes page at ``--causes-page`` and say how its saved file reaches the
-    package."""
-    write = run_conversations.episode_shown(by_id)
-    destination = request.records.causes
-    page = causes_page.causes_page(
-        validated, disagreement_cases.disagreement_cases(validated, judged, write),
-        list(causes.values()), causes_go_to=str(destination))
-    path = Path(request.causes_page)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(page, encoding="utf-8")
-    request.observer.status(
-        f"causes page: {request.causes_page}. Opened from disk, its Save button downloads "
-        f"{CAUSES_FILE} to your downloads folder. Move it beside the package, "
-        "replacing the one there", quotes=False,
-        advice=f": mv ~/Downloads/{CAUSES_FILE} {shlex.quote(str(destination))}. Without a "
-        "browser, record each cause with --cause-of <disagreement> --cause <cause> --why "
-        "<sentence>")
+def _scored(request: CalibrateRequest, pairs: Mapping[tuple[str, str], _Pair]) -> Calibrated:
+    assert request.labels is not None
+    answered, blank = _answers(request.labels, pairs)
+    by_rule: dict[str, list[tuple[bool, bool]]] = {}
+    for pair, person in answered:
+        by_rule.setdefault(pair.rule, []).append((pair.flagged, person))
+    rng = random.Random(SEED)
+    agreement = {"run": str(request.run), "labels": str(request.labels), "skipped": blank,
+                 "rules": {rule: _with_intervals([by_rule[rule]], rng) for rule in sorted(by_rule)},
+                 "overall": _with_intervals([by_rule[rule] for rule in sorted(by_rule)], rng)}
+    return Calibrated(agreement, agreement_text(agreement))
 
 
-def _refuse_a_cause_half_given(request: CalibrateRequest) -> None:
-    """Refuse ``--cause``, ``--why`` or ``--fixed-in`` without ``--cause-of``, and ``--cause-of``
-    without both ``--cause`` and ``--why``."""
-    if request.cause_of is None:
-        given = [(flag, what) for flag, what, value in (
-            ("--cause", "a cause", request.cause), ("--why", "why", request.why),
-            ("--fixed-in", "the version it was fixed in", request.fixed_in)) if value is not None]
-        if given:
-            raise RefusedValue(f"{' and '.join(what for _, what in given)} go with the "
-                               "disagreement the cause is of, and none is named",
-                               cli_statement=f"{' and '.join(flag for flag, _ in given)} go with "
-                               "--cause-of, which names the disagreement the cause is of")
-    elif request.cause is None or not (request.why or "").strip():
-        raise RefusedValue("recording the cause of a disagreement needs the cause, and why in a "
-                           "sentence",
-                           cli_statement="--cause-of needs --cause and --why: the cause, and why "
-                           "in a sentence")
+def _shown(figure: Mapping[str, Any]) -> str:
+    if figure["value"] is None:
+        return "-"
+    interval = figure["interval"]
+    return f"{figure['value']:.2f} ({interval['lower']:.2f}-{interval['upper']:.2f})"
 
 
-def _say_triggered_written(path: str, written: Mapping[str, int], observer: Observer) -> None:
-    """Where ``--write-triggered`` wrote its rows, how many are filled in, and how to fill in
-    the rest."""
-    left = written["rows"] - written["filled"]
-    kept = f", keeping {written['kept']} already filled in" if written["kept"] else ""
-    wrote = (f"wrote {counted(written['rows'], 'row')} to {path}{kept}: {written['filled']} "
-             f"filled in and {left} null")
-    passed = f"pass the file to --triggered: --triggered {shlex.quote(path)}"
-    observer.status(
-        wrote + (". For each null row, read the conversation, set triggered to true or false and "
-                 "read_from to what showed it, then give the file as where the fault triggered"
-                 if left else ". Give the file as where the fault triggered"), quotes=False,
-        advice=(". For each null row, read the conversation with `evenwhen show <run> "
-                "--conversation <conversation_id>`, set triggered to true or false and read_from "
-                f"to what showed it, then {passed}" if left else f". {passed[0].upper()}"
-                f"{passed[1:]}"), cli_statement=wrote)
+def agreement_text(agreement: Mapping[str, Any]) -> str:
+    """The agreement figures as a table: a row per rule and one over every answered pair."""
+    rows = [*agreement["rules"].items(), ("overall", agreement["overall"])]
+    width = max(len("rule"), *(len(name) for name, _ in rows))
+    head = (f"{'rule':<{width}}  {'pairs':>5}  {'judge':>5}  {'person':>6}  "
+            f"{'precision':<16}  {'recall':<16}  kappa")
+    lines = [f"Agreement of the LLM judge with the person, run {agreement['run']}", "", head]
+    for name, held in rows:
+        lines.append(f"{name:<{width}}  {held['pairs']:>5}  {held['judge_flags']:>5}  "
+                     f"{held['person_flags']:>6}  {_shown(held['precision']):<16}  "
+                     f"{_shown(held['recall']):<16}  {_shown(held['kappa'])}")
+    lines += ["", "judge and person: flags each gave. Intervals are 95% bootstrap intervals; "
+              "- where a figure has no flags to rest on."]
+    if agreement["skipped"]:
+        skipped = agreement["skipped"]
+        lines.append(f"{counted(skipped, 'row')} left blank {'was' if skipped == 1 else 'were'} "
+                     "skipped.")
+    return "\n".join(lines) + "\n"

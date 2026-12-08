@@ -3,18 +3,20 @@ finished playing in and whatever order its report holds them in: by ``show``, by
 by ``recheck``."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import shutil
 from pathlib import Path
 
 import pytest
 
+import lab_command
 import order_desk_run as desk
 from evenwhen.core.data import read_jsonl, write_jsonl
 from evenwhen.evaluation.results_run import read_run, run_and_report
 from evenwhen.runs import artifacts as run_artifacts
 from evenwhen.runs import lineage, verification
-from test_export import _ran
 
 
 @pytest.fixture(scope="module")
@@ -28,6 +30,16 @@ def finished_backwards(tmp_path_factory) -> dict:
                lambda path: write_jsonl(path, list(read_jsonl(path))[::-1]))
     planned = [str(one["episode"]) for one in read_jsonl(out / run_artifacts.PLANNED_EPISODES)]
     return {"out": out, "package": ran["package"], "planned": planned}
+
+
+def _ran(argv: list) -> dict:
+    printed, said = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(said):
+        try:
+            code = lab_command.main(argv)
+        except SystemExit as exited:
+            code = exited.code
+    return {"code": code, "stdout": printed.getvalue(), "stderr": said.getvalue()}
 
 
 def _rewritten(run: Path, name: str, recorded_as: str, rewrite) -> None:

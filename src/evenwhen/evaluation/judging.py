@@ -9,10 +9,6 @@ asked of a model (:meth:`~evenwhen.package.outcomes.Outcome.decided_by_code`). W
 has a brief check, each judged episode is also read against its counterpart's brief.
 
 A rule a prompt of which is asked anew is judged anew, and the report says so on each episode.
-A run may be played without a judge, and
-judged after from an answers file: where the file leaves a prompt unanswered, the pass writes a
-partial report, each outcome waiting on a prompt pending. A pass is whole once no prompt is
-pending.
 """
 from __future__ import annotations
 
@@ -23,13 +19,8 @@ from typing import Any
 
 from evenwhen.core import endings
 from evenwhen.core.call_log import now_iso
-from evenwhen.core.contracts import (
-    BRIEF_CHECK_STAGE,
-    HEARING_STAGE,
-    JUDGE_STAGE,
-)
+from evenwhen.core.contracts import BRIEF_CHECK_STAGE, JUDGE_STAGE
 from evenwhen.core.data import read_jsonl
-from evenwhen.core.endings import HEARING
 from evenwhen.core.judge_protocol import PROTOCOL_VERSION
 from evenwhen.core.observer import Observer
 from evenwhen.core.refusal import Refusal, RefusedValue
@@ -52,8 +43,7 @@ from evenwhen.evaluation import (
 from evenwhen.evaluation import report as report_module
 from evenwhen.evaluation.agent_turns import with_agent_turns
 from evenwhen.evaluation.digests import conversation_digest, digest_of
-from evenwhen.evaluation.fault_triggers import undeclared
-from evenwhen.evaluation.judge_interface import Judging, JudgingModel, SpendLimit
+from evenwhen.evaluation.judge_interface import Judging, JudgingModel
 from evenwhen.evaluation.judge_names import judge_name
 from evenwhen.evaluation.judged_before import (
     aside_name,
@@ -62,12 +52,10 @@ from evenwhen.evaluation.judged_before import (
     report_or_none,
     stage_of,
 )
-from evenwhen.evaluation.judged_episodes import Held, PlayedEpisodes, Put, judged
-from evenwhen.evaluation.package_files import approval_of, judging_error_of
-from evenwhen.evaluation.package_records import PackageRecords
+from evenwhen.evaluation.judged_episodes import PlayedEpisodes, Put, judged
 from evenwhen.evaluation.report_comparison import changed_from
 from evenwhen.evaluation.second_passes import second_pass_ids
-from evenwhen.package.loaded import Package, RequirementData
+from evenwhen.package.loaded import Package
 from evenwhen.package.metrics import measured as metrics_of
 from evenwhen.package.recorded import Recorded
 from evenwhen.package.speech_figures import refuse_stale
@@ -81,30 +69,18 @@ JUDGED_AT_ONCE = 32
 
 @dataclass(frozen=True)
 class JudgingSettings:
-    """How a judging pass judges: the judge it asks (`evaluation/judge_interface.py`), and
-    where the package's records are kept, the table of readings its models' answers are appended
-    to among them; and the deadline it is judged under, with what its caller asks to stop it
-    sooner, and the most its model calls may bill, each None for none."""
+    """How a judging pass judges: the judge it asks (`evaluation/judge_interface.py`); the
+    table of readings a second pass's answers are appended to, None for a pass of the run's own
+    judging; and the deadline it is judged under, with what its caller asks to stop it sooner,
+    None for none."""
 
     judge: Judging
-    records: PackageRecords
+    readings: Path | None = None
     deadline: Deadline | None = None
-    spend: SpendLimit | None = None
 
     def model(self, stage: str) -> JudgingModel | None:
         """The judge's model of ``stage``, None where it has none."""
         return next((one for one in self.judge.models if one.stage == stage), None)
-
-
-def refuse_unheard(requirements: Sequence[RequirementData], hearing: Any) -> None:
-    """Refuse judging ``requirements`` with no model that hears, ``hearing``,
-    where any of them is given ``RECORDING``."""
-    unheard = [one.name for one in requirements if one.recording]
-    if unheard and hearing is None:
-        raise RefusedValue(
-            f"{', '.join(unheard)} {'is' if len(unheard) == 1 else 'are'} given RECORDING, and "
-            "judging a spoken conversation on its recording needs an audio judge",
-            ": pass --audio-judge-model")
 
 
 def _finished_by_judging(refused: Refusal) -> Refusal:
@@ -117,7 +93,6 @@ def _finished_by_judging(refused: Refusal) -> Refusal:
 def judge_run(*, package: Package, run_dir: str | Path, settings: JudgingSettings,
               only: Sequence[str] | None = None,
               selection: Mapping[str, Any] | None = None,
-              second_pass: bool = False,
               recorded_episodes: Mapping[str, Recorded] | None = None,
               observer: Observer) -> dict[str, Any]:
     """Judge a run whose episodes are on disk, as ``settings`` say, saying to ``observer``
@@ -125,11 +100,7 @@ def judge_run(*, package: Package, run_dir: str | Path, settings: JudgingSetting
     scope run on each played episode, paying for the judging and never for the episodes
     again. The brief check, where given, decides on each judged episode
     whether the counterpart followed its brief, its page asked whatever
-    requirements the pass names. The audio judge
-    is asked in the judge's place the page of a requirement given
-    ``RECORDING`` on a spoken episode, sent with its recording; a pass whose
-    requirements in scope give any ``RECORDING`` refuses without a model that
-    hears. With
+    requirements the pass names. With
     ``only``, just the requirements named are judged and their rows replace
     the ones on the report already there; every other requirement stays as
     the earlier judging pass left it. On a run with no report yet, the
@@ -137,30 +108,25 @@ def judge_run(*, package: Package, run_dir: str | Path, settings: JudgingSetting
     package's others in ``rules_not_judged``, which a report of the whole
     package holds empty.
 
-    ``selection``, a selection recorded beside the table, chooses the pairs
+    ``selection``, the selection of a run's second pass, chooses the pairs
     instead: only the pairs it draws on this run are asked, whatever code
     would settle them, since none of their code runs and the model's answer on
     the page is the outcome (:func:`~evenwhen.package.outcomes.read_alone`), and
     the report holds those pairs alone. The report is then written beside the
-    run's own under a name that says so, and never in its place, since a sample
-    is no judging of the run as its package asks.
-
-    With ``second_pass``, this pass is a run's second pass on that selection: what
-    its model answered is recorded in the settings' table however the pass ends, so what stops
+    run's own under a name that says so, and never in its place. What its model
+    answered is recorded in the settings' table however the pass ends, so what stops
     it part way leaves the flags it answered read and the rest not re-read. The
     failure is raised as it was.
 
-    What the report holds, where it is written and what it builds on, and what the pass does
-    with the pages an answers file leaves unanswered, are said on the steps of
+    What the report holds, where it is written and what it builds on are said on the steps of
     :class:`_JudgingPass`.
 
     Each requirement on one episode is decided in order: its code, then, where the code leaves
     it to the statement, the judge (:func:`~evenwhen.evaluation.judged_episodes.judged`).
 
     Where the judge's deadline passes, no report is written, and
-    :class:`~evenwhen.evaluation.judging_stopped.DeadlinePassed` is raised; where its spend
-    stop would be passed, the same, and :class:`~evenwhen.evaluation.judging_stopped.SpendReached`
-    is raised. Where the deadline's caller cancels the run, the same, the run's summary in its
+    :class:`~evenwhen.evaluation.judging_stopped.DeadlinePassed` is raised. Where the deadline's
+    caller cancels the run, the same, the run's summary in its
     lineage records the stop under ``cancelled``, and
     :class:`~evenwhen.episodes.deadline.Cancelled` is raised; the next judging finishes it.
 
@@ -174,7 +140,7 @@ def judge_run(*, package: Package, run_dir: str | Path, settings: JudgingSetting
     ``recorded_episodes`` holds the run's episodes as the pass's estimate built them, by
     their ids (:func:`~evenwhen.estimates.pages.pages_put`), so the pass doesn't build them
     again, nor the speech models' results kept on them."""
-    judging = _JudgingPass(package, Path(run_dir), settings, selection, second_pass, observer)
+    judging = _JudgingPass(package, Path(run_dir), settings, selection, observer)
     judging.placed(only)
     judging.read_run()
     judging.read_judgings()
@@ -190,17 +156,17 @@ class _JudgingPass:
     :func:`judge_run` calls them, each reading what the steps before it set."""
 
     def __init__(self, package: Package, out_path: Path, settings: JudgingSettings,
-                 selection: Mapping[str, Any] | None, second_pass: bool,
-                 observer: Observer) -> None:
+                 selection: Mapping[str, Any] | None, observer: Observer) -> None:
         self.package, self.out_path, self.settings = package, out_path, settings
         self.observer = observer
-        self.selection, self.second_pass = selection, second_pass
+        self.selection, self.second_pass = selection, selection is not None
         # When this pass began: what names it in the report's judgings and in
         # each reply it is given.
         self.judged_at = now_iso()
         self.identity = package.identity()
-        self.table = settings.records.readings
-        readings.read_table(self.table)
+        self.table = settings.readings
+        if self.table is not None:
+            readings.read_table(self.table)
         judge, brief_check = settings.model(JUDGE_STAGE), settings.model(BRIEF_CHECK_STAGE)
         self.model, self.effort = judge.model, judge.reasoning_effort
         self.brief_check = (judge_name(brief_check.model, brief_check.reasoning_effort)
@@ -232,8 +198,7 @@ class _JudgingPass:
         partial = only is not None
         self.set_aside = (judged_before.set_aside(
             destination, out_path, identity["sha256"], judge=(self.model, self.effort),
-            brief_check=stage_of(settings.model(BRIEF_CHECK_STAGE)),
-            audio_judge=stage_of(settings.model(HEARING_STAGE)))
+            brief_check=stage_of(settings.model(BRIEF_CHECK_STAGE)))
             if destination and partial else None)
         self.aside = destination
         if self.set_aside:
@@ -245,7 +210,6 @@ class _JudgingPass:
         self.reported = [one.name for one in self.in_scope]
         if only is not None and not self.in_scope:
             raise RefusedValue("judging part of a run needs at least one rule")
-        refuse_unheard(self.in_scope, settings.model(HEARING_STAGE))
         if only is not None and destination is not None:
             report_readers.refuse_partial(destination, f"{out_path / self.report_name}")
             held = set((destination.get("run_summary") or {}).get("requirements_in_scope") or ())
@@ -260,21 +224,18 @@ class _JudgingPass:
         if (self.run_lineage is None or not self.run_lineage.get("package")
                 or self.run_lineage.get("receipt") is None):
             raise RefusedValue(f"{out_path} has no lineage.json with a package and run summary")
-        self.agent, self.mutant = _mutant(self.run_lineage, self.package, self.observer)
+        self.agent = (self.run_lineage.get("config") or {}).get("agent") or {}
         self.recorded_rows, self.played_rows, self.receipt = _played_rows(
             out_path, self.run_lineage, self.reported)
         self.snapshots = episode_snapshots(out_path, self.recorded_rows)
         self.judged_under = judge_setup.setup(self.model, self.effort, PROTOCOL_VERSION,
                                               selection=self.chosen)
-        self.judging_error = _judging_error(self.settings.records.judging_error, self.identity,
-                                            self.judged_under, self.observer)
 
     def read_judgings(self) -> None:
         """What this pass judges under, and each requirement's last judging on
         each episode as the run's reports record it, read before any page is
-        asked; and the approval of the package version."""
-        self.hears = _hearing_setup(self.settings.model(HEARING_STAGE))
-        self.now = {**self.judged_under, **self.hears, "package_sha256": self.identity["sha256"]}
+        asked."""
+        self.now = {**self.judged_under, "package_sha256": self.identity["sha256"]}
         recorded = recorded_judgings(self.out_path, str(self.run_lineage["run_id"]))
         if self.set_aside and self.aside is not None:
             # The report set aside is named where it is kept, as each requirement's last judging
@@ -284,13 +245,11 @@ class _JudgingPass:
                         for name, held in recorded]
         self.recorded = recorded
         # A judging again is set against the run's last judging, a second pass against its
-        # last second pass, and a labelling sample's pass against that sample's last pass.
+        # last second pass.
         second_passes = second_pass_ids(self.out_path)
         self.last_judged = judged_before.last_judged(
             [(name, held) for name, held in recorded
-             if (held.get("sample") in second_passes if self.second_pass
-                 else held.get("sample") == self.chosen)])
-        self.approval = _approval(self.settings.records.approvals, self.identity, self.observer)
+             if (held.get("sample") in second_passes) == self.second_pass])
 
     def set_models(self) -> None:
         """The rows of the earlier report a partial pass keeps."""
@@ -299,14 +258,7 @@ class _JudgingPass:
                         if self.only is not None else {})
 
     def judged(self, recorded_episodes: Mapping[str, Recorded] | None) -> list[dict[str, Any]]:
-        """The played episodes judged (:func:`~evenwhen.evaluation.judged_episodes.judged`).
-
-        Judged from an answers file, a pass that meets a page the file does not answer leaves the
-        pages the requirements need beside the run, whichever way those still unanswered are
-        answered, and writes a partial report, each outcome still waiting on a page pending; the
-        report it returns names the file and how many pages it holds, ``{"pages": {"file",
-        "pending"}}``. A partial report is never read as the run's report: a later pass judges as
-        though it were not there, and judging part of the run refuses it."""
+        """The played episodes judged (:func:`~evenwhen.evaluation.judged_episodes.judged`)."""
         self.answered: list[Put] = []
         self.built = dict(recorded_episodes or {})
         try:
@@ -314,11 +266,8 @@ class _JudgingPass:
                 played = PlayedEpisodes(self.played_rows, self.snapshots, self.out_path,
                                         str(self.run_lineage["run_id"]), self.built)
                 found = judged(self.package, played, self.in_scope, self.settings.judge,
-                               asked_in=self.judged_at,
-                               held=Held(self.settings.deadline,
-                                         self.settings.spend),
-                               drawn=self.drawn, answered=self.answered,
-                               sample=None if self.second_pass else self.chosen)
+                               asked_in=self.judged_at, deadline=self.settings.deadline,
+                               drawn=self.drawn, answered=self.answered)
             except Refusal as refused:
                 _finished_by_judging(refused)
                 raise
@@ -329,19 +278,17 @@ class _JudgingPass:
                     "played": len(self.played_rows), key: entry})
                 raise
         except BaseException:
-            if self.second_pass:
+            if self.table is not None:
                 record_readings.record_pass(self.table, str(self.run_lineage["run_id"]),
                                             self.selection, self.as_answered(),
                                             self.settings.judge.version)
             raise
         self.asked = found.asked
-        self.prompts_pending = found.prompts_pending
         return found.episodes
 
     def as_answered(self) -> list[record_readings.Answered]:
         """What the pass's models answered, as the table of readings takes it."""
-        return _as_answered(self.answered, self.played_rows, self.snapshots, self.judged_under,
-                            self.hears)
+        return _as_answered(self.answered, self.played_rows, self.snapshots, self.judged_under)
 
     def completed(self, episodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """The episodes judged with their metrics, beside the earlier report's rows where the
@@ -394,9 +341,7 @@ class _JudgingPass:
         result = report_module.compose_report(package=self.package, episodes=episodes,
                                               receipt=self.receipt, cost=cost,
                                               system=system_under_test(self.played_rows),
-                                              judging_error=self.judging_error,
-                                              brief_check=self.brief_check, unplayed=unplayed,
-                                              mutant=self.mutant, approval=self.approval)
+                                              brief_check=self.brief_check, unplayed=unplayed)
         if self.selection is None:
             # A pass judging part of a run with no report under this version to build on holds
             # only the rules it judged, and says which of the package's it left out.
@@ -424,16 +369,13 @@ class _JudgingPass:
              "requirements": [one.name for one in self.in_scope]}]
 
     def written(self, result: dict[str, Any]) -> dict[str, Any]:
-        """Record the judging in the run's lineage, write the report and the pages still
-        unanswered, keep the report set aside, and record what the models answered;
-        ``result`` with where each went.
+        """Record the judging in the run's lineage, write the report, keep the report set aside,
+        and, for a second pass, record what its model answered; ``result`` with where each went.
 
-        What the pass's models answered is appended to ``table``, the table of
-        readings, beside the package unless it is given
-        (:func:`~evenwhen.evaluation.readings.record_pass`), each pair's row what
+        A second pass's answers are appended to its table of readings
+        (:func:`~evenwhen.evaluation.record_readings.record_pass`), each pair's row what
         the model said on its page. What code decided is no model's answer, so it
-        has no row; the report stays the run's evidence and the source of its
-        figures."""
+        has no row."""
         out_path, run_lineage = self.out_path, self.run_lineage
         lineage.record_judging(out_path, self.judged_at, self.identity["sha256"])
         result["run"] = {"run_id": run_lineage["run_id"],
@@ -449,35 +391,17 @@ class _JudgingPass:
         result["artifacts"] = results.write_report(
             result, out_path, judge=self.model if self.separate else "",
             reasoning_effort=self.effort, selection=self.chosen)
-        result["recorded"] = {"table": str(self.table), "by_reader": record_readings.record_pass(
-            self.table, str(run_lineage["run_id"]), self.selection, self.as_answered(),
-            self.settings.judge.version)}
-        if self.prompts_pending:
-            result["prompts"] = {"file": run_artifacts.PAGES, "pending": self.prompts_pending}
+        if self.table is not None:
+            result["recorded"] = {"table": str(self.table),
+                                  "by_reader": record_readings.record_pass(
+                                      self.table, str(run_lineage["run_id"]), self.selection,
+                                      self.as_answered(), self.settings.judge.version)}
         if kept_aside is not None:
             result["set_aside"] = {"report": self.report_name, "why": self.set_aside,
                                    "kept": kept_aside}
         if self.beside is not None:
             result["beside"] = self.beside
         return result
-
-
-def _mutant(run_lineage: Mapping[str, Any], package: Package, observer: Observer
-            ) -> tuple[dict[str, Any], dict[str, Any] | None]:
-    """The agent the run's lineage records it was played against, and the mutant it was,
-    None where it was none; noting each requirement the mutant is declared to break
-    that ``package`` doesn't declare."""
-    agent = (run_lineage.get("config") or {}).get("agent") or {}
-    mutant = ({"agent_version": agent.get("agent_version"),
-               **agent["mutant"]} if agent.get("mutant")
-              else None)
-    # A run refused a requirement its mutant breaks that the package does
-    # not declare; judged again under a package that has since lost one, the
-    # run is judged, and the report names it as not judged.
-    for name in undeclared(mutant["breaks"], package) if mutant is not None else ():
-        observer.status(f"note: the mutant is declared to break {name}, which {package.name} "
-                        "doesn't declare, so this report lists it as not judged", quotes=True)
-    return agent, mutant
 
 
 def _played_rows(out_path: Path, run_lineage: Mapping[str, Any], reported: Sequence[str]
@@ -514,29 +438,16 @@ def _cost_of_pass(spent: Mapping[str, Any], before: tuple[Mapping[str, Any], str
 
 
 def _as_answered(put: Sequence[Put], rows: Sequence[Mapping[str, Any]],
-                 snapshots: Mapping[str, Sequence[Any]], judged_under: Mapping[str, Any],
-                 hears: Mapping[str, Any]) -> list[record_readings.Answered]:
+                 snapshots: Mapping[str, Sequence[Any]],
+                 judged_under: Mapping[str, Any]) -> list[record_readings.Answered]:
     """Each pair of ``put``, a pair once however many episodes hold its conversation, as
-    the table takes it: by its digests, and by who it was put to, ``judged_under``, or
-    where an audio judge was in the judge's seat, ``hears``."""
+    the table takes it: by its digests, and by who it was put to, ``judged_under``."""
     reader = {JUDGE_STAGE: judge_setup.reader_name(judged_under)}
-    heard = judge_setup.heard_setup(judged_under, hears)
-    if heard is not None:
-        reader[HEARING_STAGE] = judge_setup.reader_name(heard)
     digests = {str(row["episode"]): conversation_digest(
         row, snapshots[str(row["episode"])]) for row in rows}
     return list({(digests[one.episode], digest_of(one.requirement)): record_readings.Answered(
         digests[one.episode], digest_of(one.requirement), reader[one.stage], one.found)
         for one in put}.values())
-
-
-def _hearing_setup(hearing: JudgingModel | None) -> dict[str, Any]:
-    """The model of this pass that hears, in the judge's place, by its model
-    and the effort it reasons at, null where the pass names none
-    (:data:`~evenwhen.core.endings.HEARING`)."""
-    model, effort = HEARING
-    return {model: hearing.model if hearing is not None else None,
-            effort: hearing.reasoning_effort if hearing is not None else None}
 
 
 def _earlier(held: Mapping[str, Any]) -> dict[str, Any]:
@@ -546,35 +457,6 @@ def _earlier(held: Mapping[str, Any]) -> dict[str, Any]:
     calls = {"earlier_calls": int(held.get("calls") or 0) + int(held.get("earlier_calls") or 0)}
     usd = [held.get("usd"), *([held["earlier_usd"]] if "earlier_usd" in held else [])]
     return {"earlier_usd": None if None in usd else round(sum(usd), 6), **calls}
-
-
-def _judging_error(path: Path, package: Mapping[str, Any], setup: Mapping[str, Any],
-                   observer: Observer) -> dict[str, Any] | None:
-    """The figures of what the judging was measured at the report will show,
-    read before the judging pays for anything, so a report carries those
-    made before it was judged and never later ones: figures that cannot be
-    read never cost the report the calls already paid for, so it is said
-    once and the judging is left unmeasured."""
-    try:
-        return judging_error_of(path, package, setup)
-    except ValueError as unreadable:
-        observer.status(f"warning: {unreadable}; how often this report's judging is wrong isn't "
-                        "measured", quotes=True)
-        return None
-
-
-def _approval(approvals: Path, package: Mapping[str, Any],
-              observer: Observer) -> dict[str, Any] | None:
-    """The approval of the package version the report will say, read before
-    the judging pays for anything: an approvals file that cannot be read
-    never costs the report the calls already paid for, so it is said once
-    and the version is not approved."""
-    try:
-        return approval_of(approvals, package)
-    except ValueError as unreadable:
-        observer.status(f"warning: {unreadable}; this report's package version isn't approved",
-                        quotes=True)
-        return None
 
 
 def _beside_earlier(fresh: Mapping[str, Any],

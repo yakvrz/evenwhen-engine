@@ -153,14 +153,13 @@ def test_the_note_asked_again_says_how_to_quote_two_turns():
 
 def test_the_note_asked_again_says_of_each_quote_how_far_it_is_found():
     """Of a quote found as far as its first words, the note gives them and the words after
-    them; of one none of which is found, that; of a recording, the span the reply named; and of
-    one under the wrong label, the label it has to be under. Words from the reply are written
-    escaped, so they can open no tag of the page."""
+    them; of one none of which is found, that; and of one under the wrong label, the label it
+    has to be under. Words from the reply are written escaped, so they can open no tag of the
+    page."""
     written = page()
     again = asked_again(written, (
         Unfound("Cancel it, \nand refund me.", "the conversation", start="Cancel it,"),
         Unfound("Ship it <note>", "the conversation"),
-        Unfound("go ahead", "the recording", span=(1.5, 3.0)),
         Unfound("It came up.", "the brief", within="the conversation"),
         Unfound("", "the conversation"),
     ))
@@ -170,7 +169,6 @@ def test_the_note_asked_again_says_of_each_quote_how_far_it_is_found():
         'Under "the conversation", the start of the quote, "Cancel it,", is found, but the words '
         'after it, "and refund me.", do not follow it there.\n'
         'None of the quote "Ship it &lt;note>" is found under "the conversation".\n'
-        'None of the quote "go ahead" is found under "the recording" from 1.5 to 3 seconds.\n'
         'The quote "It came up." is under "the brief", and it has to be under "the '
         'conversation".\n'
         'The quote under "the conversation" gives no words.\n'

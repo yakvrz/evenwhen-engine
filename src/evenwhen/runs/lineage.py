@@ -3,7 +3,7 @@
 A run is one directory. Its episodes are played and judged, everything they
 produced is written beside them, and this file sits at the top
 of that directory: the package it played, the scenarios and episode ids,
-the models it called, the grant it spent under, the run summary, the measured cost,
+the models it called, the run summary, the measured cost,
 and the path and sha256 of every artifact it read and wrote. A report or a
 call log can be edited afterwards with nothing to say so; the lineage is what
 they are checked against (`runs/verification.py`).
@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core.contracts import CALL_LOGS_DIR, NO_REASONING
+from evenwhen.core.contracts import NO_REASONING
 from evenwhen.core.data import locked, sha256_file, write_json_object
 from evenwhen.core.refusal import RefusedValue
 from evenwhen.runs import code_revision
@@ -134,27 +134,6 @@ def record_artifacts(run: str | Path, artifacts: Mapping[str, str | Path | None]
         lineage["artifacts"] = recorded
         write_json_object(path, lineage)
     return path
-
-
-def forget_carried_out(run: str | Path) -> None:
-    """Forget each call log the lineage of ``run`` names that ``run`` no
-    longer holds, where ``run`` is the backup a forced run left and its call
-    logs were carried out of it to ``<run>.replaced<n>``
-    (``core.data.preserve_call_logs``): the backup records what it holds, so,
-    moved back, it verifies, resumes and judges. What those calls billed is
-    read from where they went."""
-    root = run_dir(run)
-    path = root / LINEAGE_FILENAME
-    with locked(root / LINEAGE_LOCK):
-        lineage = read_lineage(path)
-        if lineage is None:
-            return
-        lineage["artifacts"] = {
-            name: entry for name, entry in (lineage.get("artifacts") or {}).items()
-            if not (isinstance(entry, Mapping) and isinstance(entry.get("path"), str)
-                    and entry["path"].startswith(f"{CALL_LOGS_DIR}/")
-                    and not (root / entry["path"]).is_file())}
-        write_json_object(path, lineage)
 
 
 def record_publishing(run: str | Path, files: Mapping[str, tuple[Path, Path]],
@@ -325,61 +304,9 @@ def record_cost(run: str | Path, cost: Mapping[str, Any]) -> Path:
     return path
 
 
-def record_grant(
-    run: str | Path,
-    *,
-    cite: Mapping[str, Any],
-    reconciliation: Mapping[str, Any] | None = None,
-) -> Path:
-    """Stamp the grant the run's spend is under into its lineage, keeping
-    each earlier grant the run's spend was under.
-
-    A run's lineage is where the rest of its configuration already lives, so
-    the grant belongs beside it: a lineage that names every model, every artifact
-    sha and the code revision, but not the grant the spend happened under, is
-    missing the one field a payer would ask for first. Written through
-    this function rather than by reaching into the JSON, for the same reason the
-    rest of the lineage is: one writer, one atomic write, no hand-edited keys.
-
-    An estimate may prove too low only after a provider returns usage. A later
-    command on the run therefore cites a new grant; overwriting the earlier
-    citation would erase the grant that paid for what came before.
-    ``prior_approvals`` is an append-only history of those earlier grant
-    blocks. A run launched without a grant never calls this and its lineage
-    carries no ``grant`` key at all."""
-    root = run_dir(run)
-    root.mkdir(parents=True, exist_ok=True)
-    path = root / LINEAGE_FILENAME
-    # Under the same lock as `record_run`, for the same reason: a gate and a
-    # settlement can write this block at the same time.
-    with locked(root / LINEAGE_LOCK):
-        lineage = read_lineage(path) or {"schema": LINEAGE_SCHEMA, "run_dir": str(root)}
-        lineage.setdefault("run_id", new_run_id())
-        existing = lineage.get("grant")
-        entry: dict[str, Any] = {"cited": dict(cite)}
-        if isinstance(existing, Mapping):
-            history = list(existing.get("prior_approvals") or [])
-            if existing.get("cited") != dict(cite):
-                previous = {
-                    key: value for key, value in existing.items() if key != "prior_approvals"
-                }
-                history.append(previous)
-            elif reconciliation is None and isinstance(existing.get("reconciliation"), Mapping):
-                entry["reconciliation"] = dict(existing["reconciliation"])
-            if history:
-                entry["prior_approvals"] = history
-        if reconciliation is not None:
-            entry["reconciliation"] = dict(reconciliation)
-        lineage["grant"] = entry
-        write_json_object(path, lineage)
-    return path
-
-
-def played_identity(held: Mapping[str, Any],
-                    episode_schema: str | None) -> dict[str, Any] | None:
+def played_identity(held: Mapping[str, Any]) -> dict[str, Any] | None:
     """What played the conversations of the run whose lineage is ``held``: the
-    commit and Evenwhen version that played them, the schema they were
-    recorded under, ``episode_schema``, and the simulated user's and, on a
+    commit and Evenwhen version that played them, and the simulated user's and, on a
     spoken run, the transcriber's model and settings, as its configuration
     records them. Of a run carried from another, it is what the source records
     of what played them, and None where its copy records none."""
@@ -390,7 +317,6 @@ def played_identity(held: Mapping[str, Any],
     config = held.get("config") or {}
     return {"code_revision": held.get("code_revision"),
             "evenwhen": (held.get("environment") or {}).get("evenwhen"),
-            "episode_schema": episode_schema,
             "simulated_user": config.get("counterpart"),
             "transcriber": config.get("transcriber")}
 

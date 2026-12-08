@@ -173,8 +173,7 @@ def test_a_run_played_alone_whose_agent_cannot_be_reached_stops_and_exits_1(tmp_
     with _failing():
         played = command(tmp_path, ["run", "--package", str(package_of(tmp_path)), "--out-dir",
                                     str(out), "--agent-version", "desk-v1", "--per-scenario", "4",
-                                    "--max-parallelism", "1", "--otlp-port", "0",
-                                    "--spans-wait-seconds", "0", "--no-judge"])
+                                    "--max-parallelism", "1", "--no-judge"])
     assert played["code"] == 1
     summary = json.loads(played["stdout"])
     assert "result" not in summary
@@ -187,8 +186,7 @@ def test_a_run_played_alone_with_an_episode_the_agent_failed_says_so_and_exits_0
     with _failing(on={2}):
         played = command(tmp_path, ["run", "--package", str(package_of(tmp_path)), "--out-dir",
                                     str(out), "--agent-version", "desk-v1", "--per-scenario", "4",
-                                    "--max-parallelism", "1", "--otlp-port", "0",
-                                    "--spans-wait-seconds", "0", "--no-judge"])
+                                    "--max-parallelism", "1", "--no-judge"])
     assert played["code"] == 0, played["stderr"]
     assert ("1 of the 4 conversations in " in played["stderr"]
             and " weren't played: the agent never replied. Why: " in played["stderr"])

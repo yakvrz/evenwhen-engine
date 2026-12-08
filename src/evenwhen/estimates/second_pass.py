@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core.contracts import BREACH, JUDGE_STAGE, READABLE_REPORT_SCHEMAS, report_as_current
+from evenwhen.core.contracts import BREACH, JUDGE_STAGE, REPORT_SCHEMA
 from evenwhen.core.json_contracts import sha256_text
 from evenwhen.core.judge_protocol import PROTOCOL_VERSION
 from evenwhen.core.report_format import counted
@@ -16,10 +16,10 @@ from evenwhen.estimates import token_priors
 from evenwhen.estimates.judging import judging_estimate
 from evenwhen.estimates.pages import Judging, prefixes, reading_pages, with_the_trial
 from evenwhen.evaluation import judge_setup, report_readers
-from evenwhen.evaluation.answered import kept_answers
 from evenwhen.evaluation.estimate_interface import PricedModel
 from evenwhen.evaluation.judge_names import judge_name
 from evenwhen.evaluation.judge_reply import protocol_layouts
+from evenwhen.evaluation.kept_replies import kept_answers
 from evenwhen.evaluation.page import Page, requirement_prefix
 from evenwhen.evaluation.quote_found import flagged_by
 from evenwhen.package.loaded import Package
@@ -45,10 +45,10 @@ def flag_share(runs: Sequence[Path], judge: tuple[str, str]) -> tuple[float, str
     flags = asked = 0
     for path in (path for run in runs for path in run_artifacts.reports(run)):
         try:
-            report = report_as_current(json.loads(path.read_text(encoding="utf-8")))
+            report = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if (report.get("schema") not in READABLE_REPORT_SCHEMAS or report.get("sample")
+        if (report.get("schema") != REPORT_SCHEMA or report.get("sample")
                 or report_readers.pending(report)
                 or judge_setup.judge_models(report) != [judge[0]]
                 or judge_setup.judge_effort(report, judge[0]) != judge[1]):
@@ -74,7 +74,7 @@ def second_pass_estimate(second_pass: PricedModel, prompts: float, page: float, 
                          ) -> dict[str, Any]:
     """What a second pass is taken to cost, under ``second_pass``, and what that assumes: its
     flags are not known until the first pass has judged, so the likely figure takes the likely
-    number of them, the figures a budget reserves :data:`RESERVED_FLAG_SHARE` times as many, and
+    number of them, the high figure :data:`RESERVED_FLAG_SHARE` times as many, and
     it is priced again once they are known. ``prompts`` is how many
     prompts the judge is put and hasn't answered, each of ``page`` tokens; :func:`flag_share`
     says how many of them it takes to come to a flag, and ``usd_every_prompt_flagged`` and the

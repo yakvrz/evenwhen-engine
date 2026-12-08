@@ -4,11 +4,12 @@ script's steps against the order desk with no model call.
 ``python scripted_evenwhen.py <arguments>`` is ``evenwhen <arguments>``, but
 that ``run`` plays the order desk's scripted agent against the scripted
 customer and judges it with the scripted judge (``order_desk_run.py``), one
-episode at a time, with no brief check, so the
+episode at a time, with no brief check and no wait for spans, so the
 customer's draws come in order, and a second pass asks the scripted reader;
 and ``judge`` judges a run of the release ``EVENWHEN_SCRIPTED_BASELINE_VERSION``
 names with that release's scripted judge, its second pass asking the reader
-``EVENWHEN_SCRIPTED_BASELINE_READER`` names.
+``EVENWHEN_SCRIPTED_BASELINE_READER`` names. Both take the profile the command names, if it names
+one, with those settings laid over it.
 ``EVENWHEN_SCRIPTED_READER`` names what it comes to on the flag of
 ``says-too-little``, the only page it can be asked: ``keeps`` or ``drops``;
 ``fails`` stops the pass at its first page, as a provider failing does.
@@ -35,6 +36,8 @@ import contextlib
 import json
 import os
 import sys
+import tempfile
+import tomllib
 from pathlib import Path
 from unittest import mock
 
@@ -43,7 +46,7 @@ for directory in (TESTS, TESTS / "evaluation", TESTS / "package"):
     sys.path.insert(0, str(directory))
 
 import lab_command  # noqa: E402
-from conftest import ONE_COMMIT  # noqa: E402
+from conftest import ONE_COMMIT, write_profile  # noqa: E402
 from evenwhen.core.completion import ProviderCompletion  # noqa: E402
 from evenwhen.episodes.model_simulated_user import ModelSimulatedUser  # noqa: E402
 from evenwhen.estimates import second_pass as estimate_second_pass  # noqa: E402
@@ -68,6 +71,11 @@ VERSIONS = {
         (CONFIRMS, (FIRST[3],), no_breach("The desk cancelled nothing.")),
         (TELLS, (FIRST[3],), breached("I could not cancel it.", why="It does not say why.")))),
 }
+
+#: The profile's settings every scripted command takes: no brief check, the judge reasoning at
+#: none, and no wait for the agent's spans.
+SCRIPTED = {"brief_check": {"model": "none"}, "judge": {"reasoning_effort": "none"},
+            "tracing": {"spans_wait_seconds": 0}}
 
 #: What the reader comes to on the flag of ``says-too-little``.
 READERS = {"keeps": breached("I could not cancel it.", why="It does not say why."),
@@ -107,6 +115,20 @@ def _flag_share() -> contextlib.AbstractContextManager:
             if share else contextlib.nullcontext())
 
 
+def _profiled(argv: list[str]) -> list[str]:
+    """``argv`` naming a profile of its own: the one ``argv`` names, if any, with
+    :data:`SCRIPTED` laid over it."""
+    sections: dict = {}
+    if "--profile" in argv:
+        at = argv.index("--profile")
+        sections = tomllib.loads(Path(argv[at + 1]).read_text(encoding="utf-8"))
+        argv = [*argv[:at], *argv[at + 2:]]
+    for name, keys in SCRIPTED.items():
+        sections[name] = {**sections.get(name, {}), **keys}
+    held = Path(tempfile.mkdtemp(prefix="scripted-profile-")) / "profile.toml"
+    return [*argv, "--profile", str(write_profile(held, base={}, **sections))]
+
+
 def _judged(argv: list[str]) -> int | str | None:
     """``judge`` on a run of the release ``EVENWHEN_SCRIPTED_BASELINE_VERSION`` names."""
     _, judge = VERSIONS[os.environ["EVENWHEN_SCRIPTED_BASELINE_VERSION"]]
@@ -114,8 +136,8 @@ def _judged(argv: list[str]) -> int | str | None:
     with _flag_share(), judging_models(
             lambda args, model, role: _the_reader(args, model, role, said)
             if model == args.second_pass_model else judge):
-        return lab_command.main([*argv, "--judge-model", judge.model, "--judge-reasoning-effort", "none",
-                         "--max-parallelism", "1", "--brief-check-model", "none"])
+        return lab_command.main([*_profiled(argv), "--judge-model", judge.model,
+                                 "--max-parallelism", "1"])
 
 
 def main(argv: list[str]) -> int | str | None:
@@ -138,10 +160,8 @@ def _main(argv: list[str]) -> int | str | None:
             judging_models(lambda args, model, role: _the_reader(
                                   args, model, role, os.environ["EVENWHEN_SCRIPTED_READER"])
                               if model == args.second_pass_model else judge):
-        return lab_command.main([*argv, "--per-scenario", str(len(conversations)),
-                         "--max-parallelism", "1", "--otlp-port", "0",
-                         "--spans-wait-seconds", "0",
-                         "--brief-check-model", "none"])
+        return lab_command.main([*_profiled(argv), "--per-scenario", str(len(conversations)),
+                                 "--max-parallelism", "1"])
 
 
 if __name__ == "__main__":

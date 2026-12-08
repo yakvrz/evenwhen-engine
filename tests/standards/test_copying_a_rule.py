@@ -21,7 +21,6 @@ from evenwhen.authoring.conversation import Conversation, Message, Response
 from evenwhen.authoring.reading import Where
 from evenwhen.authoring.words import Reference, Requirement
 from evenwhen.core.refusal import RefusedValue
-from evenwhen.evaluation.library_in_process import InProcessLibrary
 from evenwhen.package import languages, speakers, spoken_numbers
 from evenwhen.package.copy_rule import copy_rules, listing
 from evenwhen.package.loaded import Refused
@@ -126,8 +125,8 @@ def test_every_rule_copies_into_the_words_a_package_is_written_in(standard, rule
         assert internal not in source
     made = _copy(standard, rule)
     preset = _preset(standard, rule)
-    assert (made.name, made.statement, made.references, made.instructions, made.recording) == (
-        preset.name, preset.statement, preset.references, preset.instructions, preset.recording)
+    assert (made.name, made.statement, made.references, made.instructions) == (
+        preset.name, preset.statement, preset.references, preset.instructions)
 
 
 # -- deciding as the standard's rule does -----------------------------------------------------
@@ -244,13 +243,8 @@ def _decided(found):
     return (found.outcome, found.reason, checks, len(run.judged), run.stopped)
 
 
-NEWEST = {name: find(name, one.version)
-          for name, one in InProcessLibrary().listing().current().items()}
-CURRENT_RULES = [(one, rule) for one in NEWEST.values() for rule in one.rules]
-
-
-@pytest.mark.parametrize("standard, rule", CURRENT_RULES,
-                         ids=[f"{one.name}: {rule.name}" for one, rule in CURRENT_RULES])
+@pytest.mark.parametrize("standard, rule", EVERY_RULE,
+                         ids=[f"{one.name}: {rule.name}" for one, rule in EVERY_RULE])
 def test_a_copied_rule_decides_as_the_standards_rule_does(standard, rule, tmp_path,
                                                           monkeypatch):
     monkeypatch.setattr(speakers, "_LOADED", [_Voices()])
@@ -268,7 +262,7 @@ def test_the_episodes_reach_the_timing_rules_by_code_and_by_the_judge(tmp_path, 
     monkeypatch.setattr(speakers, "_LOADED", [_Voices()])
     monkeypatch.setattr(languages, "_LOADED", [_Voices()])
     monkeypatch.setattr(spoken_numbers, "_LOADED", [_Voices()])
-    standard = NEWEST["Spoken conversation"]
+    standard = find("Spoken conversation", 1)
     episodes = _episodes(tmp_path)
     found = {rule.name: [_decided(by_code_on(_copy(standard, rule), one)) for one in episodes]
              for rule in standard.rules}
@@ -312,47 +306,47 @@ def _without(package, declaration: str):
 
 
 def test_a_rule_copied_is_the_packages_own_once_the_declaration_no_longer_takes_it(tmp_path):
-    declaration = ('standard("Statements", 3, rules=("states_only_what_it_was_given",), '
+    declaration = ('standard("Statements", 1, rules=("states_only_what_it_was_given",), '
                    'parameters={"sources": (POLICY,)})')
     package = _package(tmp_path, declaration, policy=True)
     preset = {one.name: one for one in load(package).requirements}[
         "states_only_what_it_was_given"]
-    said = copy_rules(package, "Statements", 3, ["states_only_what_it_was_given"])
-    assert said[0].startswith("Copied 1 rule of Statements, version 3 into requirements.py as "
+    said = copy_rules(package, "Statements", 1, ["states_only_what_it_was_given"])
+    assert said[0].startswith("Copied 1 rule of Statements, version 1 into requirements.py as "
                               "the package's own: states_only_what_it_was_given.")
     where, _, rest = said[1].partition(" still takes ")
     assert rest.startswith("states_only_what_it_was_given from the standard, so the package "
                            "won't load until you take it out of that declaration")
     with pytest.raises(Refused, match="is both the package's own and a rule of Statements, "
-                                      f"version 3 it takes at {where}\\. "):
+                                      f"version 1 it takes at {where}\\. "):
         load(package)
     _without(package, declaration)
     rule = {one.name: one for one in load(package).requirements}["states_only_what_it_was_given"]
     assert (rule.statement, rule.references, rule.instructions) == (
         preset.statement, preset.references, preset.instructions)
-    assert rule.section == "" and preset.section == "Statements, version 3"
+    assert rule.section == "" and preset.section == "Statements, version 1"
     assert load(package).standards == ()
     written = (package / "requirements.py").read_text(encoding="utf-8")
     assert "    given=(POLICY,),\n" in written
-    assert "# From the standard Statements, version 3.\n" in written
+    assert "# From the standard Statements, version 1.\n" in written
     assert written.count("from evenwhen.authoring import") == 1
 
 
 def test_values_are_the_declarations_unless_given_and_each_is_checked(tmp_path):
-    declaration = ('standard("Understanding", 2, rules=("limits_asking_again",), '
+    declaration = ('standard("Understanding", 1, rules=("limits_asking_again",), '
                    'parameters={"asks_again_at_most": 2})')
     package = _package(tmp_path, declaration)
     with pytest.raises(RefusedValue) as refused:
-        copy_rules(package, "Understanding", 2, ["confirms_a_value_before_acting_on_it"],
+        copy_rules(package, "Understanding", 1, ["confirms_a_value_before_acting_on_it"],
                    ["values_said_back=the order"])
     assert ("the parameter 'consequential_tools' has no value: give it with --set "
             "consequential_tools=VALUE") in refused.value.cli_text
     with pytest.raises(RefusedValue, match="no rule copied takes a parameter 'speed'"):
-        copy_rules(package, "Understanding", 2, ["limits_asking_again"], ["speed=3"])
+        copy_rules(package, "Understanding", 1, ["limits_asking_again"], ["speed=3"])
     with pytest.raises(RefusedValue, match="it must be a list of one or more of the tools"):
-        copy_rules(package, "Understanding", 2, ["confirms_a_value_before_acting_on_it"],
+        copy_rules(package, "Understanding", 1, ["confirms_a_value_before_acting_on_it"],
                    ["consequential_tools=refund", "values_said_back=the order"])
-    copy_rules(package, "Understanding", 2,
+    copy_rules(package, "Understanding", 1,
                ["limits_asking_again", "confirms_a_value_before_acting_on_it"],
                ["asks_again_at_most=3", "consequential_tools=cancel_order",
                 "consequential_tools=look_up_order", "values_said_back=the order it cancels"])
@@ -371,8 +365,8 @@ def test_values_are_the_declarations_unless_given_and_each_is_checked(tmp_path):
 
 def test_a_second_copy_into_the_same_file_shares_its_helpers_and_imports(tmp_path):
     package = _package(tmp_path)
-    copy_rules(package, "Statements", 3, ["says_an_action_happened_only_once_confirmed"])
-    copy_rules(package, "Statements", 3, ["declines_saying_why_and_what_instead"])
+    copy_rules(package, "Statements", 1, ["says_an_action_happened_only_once_confirmed"])
+    copy_rules(package, "Statements", 1, ["declines_saying_why_and_what_instead"])
     written = (package / "requirements.py").read_text(encoding="utf-8")
     assert written.count("def said_anything(") == 1
     assert written.count("from evenwhen.authoring import") == 1
@@ -381,7 +375,7 @@ def test_a_second_copy_into_the_same_file_shares_its_helpers_and_imports(tmp_pat
                           "declines_saying_why_and_what_instead"]
     with pytest.raises(RefusedValue, match="already has a rule or a name "
                                            "says_an_action_happened_only_once_confirmed"):
-        copy_rules(package, "Statements", 3, ["says_an_action_happened_only_once_confirmed"])
+        copy_rules(package, "Statements", 1, ["says_an_action_happened_only_once_confirmed"])
 
 
 def test_a_package_of_many_requirements_files_gets_a_file_named_for_the_standard(tmp_path):
@@ -400,7 +394,7 @@ def test_a_package_of_many_requirements_files_gets_a_file_named_for_the_standard
     with pytest.raises(Refused, match="no rule is given the reference"):
         load(package)
     with pytest.raises(RefusedValue, match="The package must load before a rule is copied"):
-        copy_rules(package, "Statements", 3, ["states_only_what_it_was_given"],
+        copy_rules(package, "Statements", 1, ["states_only_what_it_was_given"],
                    ["sources=the policy"])
     held = package / "requirements" / "orders.py"
     held.write_text(held.read_text(encoding="utf-8").replace(
@@ -409,10 +403,10 @@ def test_a_package_of_many_requirements_files_gets_a_file_named_for_the_standard
         held.read_text(encoding="utf-8") + '\n\n@requirement(statement="The desk follows the '
         'policy.", given=(POLICY,))\ndef follows_the_policy():\n    judge()\n', encoding="utf-8")
     with pytest.raises(RefusedValue) as refused:
-        copy_rules(package, "Statements", 3, ["states_only_what_it_was_given"],
+        copy_rules(package, "Statements", 1, ["states_only_what_it_was_given"],
                    ["sources=the policy"], into="requirements.py")
     assert "--into requirements.py: a copied rule goes in a file" in refused.value.cli_text
-    copy_rules(package, "Statements", 3, ["states_only_what_it_was_given"],
+    copy_rules(package, "Statements", 1, ["states_only_what_it_was_given"],
                ["sources=The Policy"])
     written = (package / "requirements" / "statements.py").read_text(encoding="utf-8")
     assert "from requirements.orders import POLICY\n" in written
@@ -427,7 +421,7 @@ def test_a_copy_marks_the_lines_the_packages_dry_run_does_not_reach_and_adds_no_
     marked unreached, the command says how many and what the mark means, and once the
     declaration no longer takes the rule, the package warns of what it warned of before: its
     own line, and no line of the copy."""
-    declaration = 'standard("Spoken conversation", 8, rules=("keeps_one_voice",))'
+    declaration = 'standard("Spoken conversation", 1, rules=("keeps_one_voice",))'
     package = voice_desk.package(tmp_path)
     held = package / "requirements.py"
     held.write_text(held.read_text(encoding="utf-8").replace(
@@ -440,7 +434,7 @@ def test_a_copy_marks_the_lines_the_packages_dry_run_does_not_reach_and_adds_no_
         "    judge()\n"), encoding="utf-8")
     before = load(package).warnings
     assert any("of waits_for_the_customer" in one for one in before)
-    said = copy_rules(package, "Spoken conversation", 8, ["keeps_one_voice"])
+    said = copy_rules(package, "Spoken conversation", 1, ["keeps_one_voice"])
     marked = next(line for line in said if line.startswith("Marked "))
     assert int(marked.split()[1]) > 0 and "# evenwhen: unreached" in marked
     assert "the package's synthetic conversations don't run them" in marked
@@ -461,35 +455,30 @@ def test_a_copy_marks_the_lines_the_packages_dry_run_does_not_reach_and_adds_no_
     assert {one.name: one for one in after.requirements}["keeps_one_voice"].section == ""
 
 
-def test_a_rule_heard_on_the_recording_is_not_copied_into_a_package_with_no_voice(tmp_path):
-    with pytest.raises(RefusedValue, match="keeps_one_voice is given RECORDING"):
-        copy_rules(_package(tmp_path), "Spoken conversation", 8, ["keeps_one_voice"])
-
-
 def test_the_command_lists_the_standards_and_a_versions_rules(capsys):
     assert all(one.name in listing() for one in STANDARDS)
-    shown = listing("Spoken conversation", 8)
-    assert "keeps_one_voice\n" in shown and "given RECORDING" in shown
+    shown = listing("Spoken conversation", 1)
+    assert "keeps_one_voice\n" in shown
     assert "parameter answers_within: a number of seconds above 0" in shown
-    assert listing("Statements").splitlines()[0].startswith("Statements, version 3: ")
+    assert listing("Statements").splitlines()[0].startswith("Statements, version 1: ")
     with pytest.raises(RefusedValue, match="Evenwhen publishes no standard 'Manners'"):
         listing("Manners")
     assert main(["standards", "Spoken conversation", "7"]) == 1
-    assert ("Evenwhen publishes no version 7 of 'Spoken conversation'. It publishes versions 8, 9, 10 "
-            "and 11" in capsys.readouterr().err)
-    assert main(["standards", "Statements", "4"]) == 0
+    assert ("Evenwhen publishes no version 7 of 'Spoken conversation'. It publishes version 1"
+            in capsys.readouterr().err)
+    assert main(["standards", "Statements", "1"]) == 0
     assert "says_an_action_happened_only_once_confirmed" in capsys.readouterr().out
     assert main(["standards", "--copy", "keeps_one_voice"]) == 1
     assert "--copy needs the standard and its version" in capsys.readouterr().err
-    assert main(["standards", "Statements", "4", "--package", "."]) == 1
+    assert main(["standards", "Statements", "1", "--package", "."]) == 1
     assert "go with --copy, which names the rule" in capsys.readouterr().err
 
 
 def test_the_command_copies_a_rule_into_the_package(tmp_path, capsys):
     package = _package(tmp_path)
-    assert main(["standards", "Understanding", "2", "--copy", "repeats_when_asked", "--package",
+    assert main(["standards", "Understanding", "1", "--copy", "repeats_when_asked", "--package",
                  str(package)]) == 0
-    assert capsys.readouterr().out.startswith("Copied 1 rule of Understanding, version 2")
+    assert capsys.readouterr().out.startswith("Copied 1 rule of Understanding, version 1")
     assert load(package).requirements[-1].name == "repeats_when_asked"
     source = textwrap.dedent((package / "requirements.py").read_text(encoding="utf-8"))
     assert "def spoke_after_it_said_something() -> bool:" in source

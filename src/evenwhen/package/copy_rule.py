@@ -47,7 +47,6 @@ from pathlib import Path
 from typing import Any
 
 from evenwhen.authoring.words import Adoption, Reference, folded
-from evenwhen.core.contracts import EXPERIMENTAL_MEANS
 from evenwhen.core.refusal import RefusedValue
 from evenwhen.core.report_format import counted, listed
 from evenwhen.package.dry_run import UNREACHED, lines_code_runs_on
@@ -111,10 +110,6 @@ def listing(name: str | None = None, version: int | None = None) -> str:
             if one.instructions:
                 lines.append("  given INSTRUCTIONS: the judge reads what the operator told the "
                              "agent")
-            if one.recording:
-                lines.append("  given RECORDING: the audio judge hears the recording, so it "
-                             "needs a voice endpoint. Its answers are experimental: "
-                             f"{EXPERIMENTAL_MEANS}")
             lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
@@ -146,12 +141,6 @@ def copy_rules(directory: Path, name: str, version: int, rules: Sequence[str],
     declared = next((one for one in package.declarations
                      if one.name == standard.name and one.version == standard.version), None)
     values = _values(taken, declared, settings, package)
-    if package.speaks is None:
-        unheard = [one.name for one in taken if one.recording]
-        if unheard:
-            raise RefusedValue(f"{', '.join(unheard)} is given RECORDING, which the audio judge "
-                               "hears, but the package has no voice endpoint, so no conversation "
-                               "in it has a recording")
     target = _target(package.path, standard, into)
     bindings = {one.name: _bound(one, package.path) for kind_values in (
         values[parameter] for one in taken for parameter, kind in one.parameters.items()

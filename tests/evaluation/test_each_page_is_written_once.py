@@ -11,22 +11,54 @@ import pytest
 
 import order_desk_run as desk
 from deadline_run import command, package_of, price_and_shorten
-from evenwhen.cli import judge as judge_cli
+from evenwhen.core.completion import ProviderCompletion
 from evenwhen.core.data import read_jsonl
 from evenwhen.evaluation.page import whole_of
 from evenwhen.evaluation.page_conversation import PlayedConversation
 from evenwhen.evaluation.page_requirement import EpisodeEvidence, requirement_page
 from evenwhen.evaluation.run_conversations import conversations_of
-from evenwhen.evaluation.trial import is_trial_page
 from evenwhen.package.in_process import InProcess
 from evenwhen.package.loaded import Package
 from evenwhen.package.loader import load
 from evenwhen.package.outcomes import by_code
 from evenwhen.package.recorded import Recorded
 from evenwhen.package.running import Run
-from order_desk import NAMES, RECORDS, TOOLS, called, page_for_rule, records_of, responded, said
+from order_desk import (
+    NAMES,
+    RECORDS,
+    TOOLS,
+    Judge,
+    called,
+    no_breach,
+    page_for_rule,
+    records_of,
+    responded,
+    said,
+    trial_reply,
+    written,
+)
 
-SCRIPTED = ("--judge-model", "scripted-judge", "--judge-reasoning-effort", "none")
+SCRIPTED = ("--judge-model", "scripted-judge")
+#: The profile's sections the judging here runs under besides the scripted profile.
+UNREASONED = {"judge": {"reasoning_effort": "none"}}
+
+
+class Kept(Judge):
+    """A judge that finds no breach on any page, keeping each page it is sent, whole, the
+    trial's left out."""
+
+    model = "scripted-judge"
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.sent: list[str] = []
+
+    def complete_with_metadata(self, page, *, system, schema, **_logged):
+        required = trial_reply(page)
+        if required is None:
+            self.sent.append(whole_of({"system": system, "user": page, "schema": schema}))
+        return ProviderCompletion(output=written(required or no_breach("It kept it.")),
+                                  model=self.model, input_tokens=100, output_tokens=10)
 
 
 @pytest.fixture(autouse=True)
@@ -38,21 +70,18 @@ def _unjudged(tmp_path: Path) -> Path:
     out = desk.runs_of(tmp_path) / "unjudged"
     ran = command(tmp_path, ["run", "--package", str(package_of(tmp_path)), "--out-dir", str(out),
                              "--agent-version", "desk-v1", "--per-scenario", "4",
-                             "--max-parallelism", "1", "--otlp-port", "0",
-                             "--spans-wait-seconds", "0", "--no-judge",
-                             "--brief-check-model", "none", "--second-pass-model", "none"])
+                             "--max-parallelism", "1", "--no-judge"])
     assert desk.concluded(ran), ran["stderr"]
     return out
 
 
 def test_a_judging_pass_writes_each_page_as_it_is_written_alone(tmp_path):
     out = _unjudged(tmp_path)
-    answers = tmp_path / "answers.jsonl"
-    answers.touch()
-    judged = desk.judged_from(tmp_path, {"package": package_of(tmp_path), "out": out}, answers)
-    assert judged["code"] == judge_cli.PAGES_PENDING, judged["stderr"]
-    written = [whole_of(row) for row in read_jsonl(out / "prompts.jsonl")]
-    written = [one for one in written if not is_trial_page(one)]
+    kept = Kept()
+    judged = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run",
+                                str(out), "--max-parallelism", "1", *SCRIPTED],
+                     the_judge=kept, profile=UNREASONED)
+    assert desk.concluded(judged), judged["stderr"]
     package = load(package_of(tmp_path))
     alone = []
 
@@ -63,7 +92,7 @@ def test_a_judging_pass_writes_each_page_as_it_is_written_alone(tmp_path):
         for requirement in package.requirements:
             if isinstance(by_code(requirement, fresh(held)), Run):
                 alone.append(page_for_rule(requirement, fresh(held), package.names, package.requirements).whole)
-    assert written and sorted(written) == sorted(alone)
+    assert kept.sent and sorted(kept.sent) == sorted(alone)
 
 
 def test_a_judge_builds_each_conversation_once_for_its_estimate_and_its_pass(tmp_path,
@@ -86,8 +115,7 @@ def test_a_judge_builds_each_conversation_once_for_its_estimate_and_its_pass(tmp
     monkeypatch.setattr(Package, "recorded", counted)
     monkeypatch.setattr(InProcess, "read", read_counted)
     ran = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run", str(out),
-                             "--brief-check-model", "none", "--second-pass-model", "none",
-                             "--max-parallelism", "1", *SCRIPTED])
+                             "--max-parallelism", "1", *SCRIPTED], profile=UNREASONED)
     assert desk.concluded(ran), ran["stderr"]
     episodes = [str(row["episode"]) for row in read_jsonl(out / "episodes.jsonl")]
     assert sorted(built) == sorted(read) == sorted(episodes)

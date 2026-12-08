@@ -15,8 +15,8 @@ DEFAULT_SKILLS_DIR = ".evenwhen/skills"
 def add_parser(sub) -> None:
     skills = sub.add_parser(
         "skills",
-        help="Write the skills a coding agent uses to connect, write, run and mutation-test a "
-             "package, and the standards, to a directory")
+        help="Write the skills a coding agent uses to connect, write and run a package, and the "
+             "standards, to a directory")
     skills.add_argument("--out-dir", default=DEFAULT_SKILLS_DIR, metavar="DIR",
                         help="The directory your coding agent loads skills from, such as "
                              ".claude/skills in the project for Claude Code (default: "

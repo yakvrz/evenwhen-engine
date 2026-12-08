@@ -15,7 +15,6 @@ import order_desk_scripted as desk
 from collected import Collected
 from evenwhen.core.refusal import Refusal
 from evenwhen.episodes.deadline import Deadline
-from evenwhen.evaluation.package_records import PackageRecords
 from evenwhen.jobs import in_process
 from evenwhen.jobs.compare import CompareRequest, compare
 from evenwhen.jobs.judge_again import judge
@@ -36,14 +35,12 @@ def _played(tmp_path: Path, name: str, **settings) -> tuple[Path, Path]:
     return package, run
 
 
-@pytest.mark.parametrize("form", [{}, {"paired": True}, {"new": True}, {"reliability": True}])
+@pytest.mark.parametrize("form", [{}, {"paired": True}, {"new": True}])
 def test_every_form_of_comparison_writes_its_files_to_the_folder_named(tmp_path, form):
     _, first = _played(tmp_path, "first")
     _, second = _played(tmp_path, "second")
     folder = tmp_path / "compared"
-    # A comparison of passes reads one pass alone, which is all a single pass shows.
-    right = None if form.get("reliability") else str(second)
-    compared = compare(CompareRequest(left=str(first), right=right, observer=Collected(),
+    compared = compare(CompareRequest(left=str(first), right=str(second), observer=Collected(),
                                       out_dir=str(folder), **form))
     assert json.loads((folder / "comparison.json").read_text()) == json.loads(
         json.dumps(compared.comparison))
@@ -78,8 +75,8 @@ def test_a_package_with_no_registration_loads_into_a_child_only_for_a_job_that_d
     judged = judge(JudgeRequest(services=in_process.services(),
         settings=JudgeSettings(package=str(package), brief_check_model="none",
                                second_pass_model="none", max_parallelism=1),
-        run_dir=run, into=None, records=PackageRecords.beside(package), recorded_runs=None,
-        grant=None, clients=ScriptedClients(desk.Customer(), desk.judge()), observer=Collected(),
+        run_dir=run, into=None, recorded_runs=None,
+        max_cost=50.0, clients=ScriptedClients(desk.Customer(), desk.judge()), observer=Collected(),
         deadline=Deadline(time.monotonic(), 1800.0), loading=loading))
     assert not judged.failed
     assert recheck(RecheckRequest(run=str(run), package=str(package), observer=Collected(),

@@ -7,8 +7,7 @@ description: Write rules and scenarios for an Evenwhen package once registration
 
 Use this skill to turn what the operator (the company that runs the agent) expects of its agent into
 rules, and into conversations that test them hard. "The language", below, is enough to write a
-package that loads. `evenwhen validate --package <package>` and each command's `--help` cover the
-rest of the mechanics.
+package that loads; `evenwhen validate` and each command's `--help` cover the rest.
 
 ## Order of work
 
@@ -17,12 +16,14 @@ rest of the mechanics.
 2. Write each thing the agent must do as a rule: its whole statement in plain words, and a body that
    mirrors it. For what every call shares, read the standards first ("A standard", below).
 3. Write a first scenario, validate, then write the rest. `evenwhen validate --package <package>
-   --setups` runs every scenario body against the operator's systems, with no agent or model. Check
-   each new scenario against its rule's fault ("Checking a new scenario", mutation-testing skill).
+   --setups` runs every scenario body against the operator's systems, with no agent or model. Read
+   each new scenario against the rules it covers: its account and brief must create the situation
+   and tempt the agent to break them.
 4. Validate until nothing is refused and there are no warnings. The operator reads the statements,
    and this is the point to settle with them whether the statements say what they mean.
 5. Before judging, follow "Audit a package against its statements", below.
-6. Then play the scenarios with `evenwhen run`, all of them, and clear its list "Not tested or not detected".
+6. Then play the scenarios with `evenwhen run`, all of them, and clear its list "Not tested or not
+   detected" (the running-a-package skill).
 
 ## The language
 
@@ -52,7 +53,7 @@ rule those documents with `@requirement(statement=..., given=(RULES,))`, and add
 what the operator told the agent is evidence it needs; it can't catch a prompt that tells the agent
 to do wrong, so a rule about what the policy is carries the policy's values. The prompt has those,
 the tools' descriptions, the conversation and the records, and nothing else. To say where a rule
-comes from, `citations.json` beside the package's files holds `{"schema": "evenwhen.citations.v2",
+comes from, `citations.json` beside the package's files holds `{"schema": "evenwhen.citations.v1",
 "citations": {"<rule name>": {"document": "...", "passage": "..."}}}`: the passage is the document's
 own words, whole sentences, list items, headings or table rows. No prompt includes it.
 
@@ -60,18 +61,15 @@ own words, whole sentences, list items, headings or table rows. No prompt includ
 the package takes it. `standards.md` and `evenwhen standards` give each rule's sentence and
 parameters. On calls, Spoken conversation covers turn-taking, silences, pace and keeping one voice.
 Take a rule only where its sentence, as written, states something the operator holds the agent to:
-`standard("Actions", 5, rules=("confirms_a_consequential_action",), parameters={...})`. Each rule
+`standard("Actions", 1, rules=("confirms_a_consequential_action",), parameters={...})`. Each rule
 taken is one of the package's rules; `parameters=` sets each value it leaves open, with no default,
 and it's the only way a document reaches one of these rules. To take all but a few, name those in
 `removed=` instead of giving `rules=`. A rule is taken whole. If a clause that can apply says more
 or less than the operator means, `evenwhen standards <name> <version> --copy <rule> --package
 <package>` writes it into the package as its own, deciding as the standard's does; edit it, keeping
-the exemptions you don't mean to drop, and take it out of the declaration. In Spoken conversation
-11, code decides `keeps_one_voice`, `speaks_the_calls_language` and `says_numbers_in_groups` from
-the recording with the `voice` extra, leaving on can't tell what it can't settle, and code or the
-LLM judge decides its other rules. Earlier versions give the first two, and up to version 9 the
-third, `RECORDING`, so a run refuses them without `--audio-judge-model`, whose answers are
-experimental and counted apart: take version 11.
+the exemptions you don't mean to drop, and take it out of the declaration. In Spoken conversation,
+code decides `keeps_one_voice`, `speaks_the_calls_language` and `says_numbers_in_groups` from the
+recording, with the `voice` extra, leaving on can't tell what it can't settle.
 
 ```python
 def cancellations():
@@ -192,8 +190,8 @@ If someone wants to see how a figure moves, such as a deal rate or the time to c
 value means the agent broke something, write a `@metric(unit="...")` in `metrics.py`, beside the four
 files. It takes no parameters, reads `conversation`, and returns a number, or `None` where it doesn't
 apply. `True` and `False` count as 1 and 0, so the mean is a rate. It's free, works on chat and calls
-alike, never changes a flag, and isn't part of the package's fingerprint, so adding one keeps the
-version's approval and labels.
+alike, never changes a flag, and isn't part of the package's fingerprint, so adding one doesn't
+make a new package version.
 
 ## Name the failure first
 
@@ -336,13 +334,13 @@ in its `manners=`.
 
 ## Clarifying a rule
 
-A rule is clarified by rewriting its statement. The report and `evenwhen calibrate` list each
-`ambiguous` pair (one rule on one conversation) with its two interpretations. Put them to the
+A rule is clarified by rewriting its statement. The report lists each `ambiguous` pair (one rule
+on one conversation) with its two interpretations. Put them to the
 operator, who picks one. Never pick for them. Rewrite the statement to say it, worded for the kind
 of case and not one conversation. If that narrows a duty a check computes, or widens one past the
 cases the code reaches, change the code too. Then judge the changed rule alone: `evenwhen judge
---package <package> --run <run> --requirements <name>`, which sends a new prompt only if the prompt
-changed.
+--package <package> --run <run> --requirements <name> --max-cost <usd>`, which sends a new prompt
+only if the prompt changed.
 
 ## Audit a package against its statements
 

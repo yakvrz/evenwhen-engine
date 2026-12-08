@@ -945,8 +945,8 @@ _NOT_SAID = re.compile(r"``[^`]*``|`[^`]*`|\"[^\"]*\"|\{[^}]*\}")
 
 #: Words spelled in capitals: acronyms, banking's, telecoms' and airlines' among them, the HTTP methods a route names and the
 #: SIP request a call is placed with, the date format a refusal asks for, `RECORDS`, `TOOLS` and `MANNERS`, the
-#: constants a package declares, and `INSTRUCTIONS` and `RECORDING`, which a
-#: requirement is given, each of which a refusal names bare.
+#: constants a package declares, and `INSTRUCTIONS`, which a requirement is given, each of which a
+#: refusal names bare.
 _SPELLED_IN_CAPITALS = frozenset({
     "AI", "API", "ASCII", "ASR", "AST", "CDF", "CI", "CLI", "CPU", "CSS", "CWD", "DNS", "EOF", "EST",
     "FAQ", "FD", "HTML", "HTTP", "HTTPS", "IANA", "ID", "IO", "ISO", "JSON", "JSONL",
@@ -955,7 +955,7 @@ _SPELLED_IN_CAPITALS = frozenset({
     "ULID", "SKU", "URL", "USD", "UTC", "UTF", "WAV", "YAML",
     "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "INVITE",
     "YYYY-MM-DD", "YYYY-MM-DDTHH",
-    "RECORDS", "TOOLS", "MANNERS", "INSTRUCTIONS", "RECORDING", "MCP",
+    "RECORDS", "TOOLS", "MANNERS", "INSTRUCTIONS", "MCP",
     "OWASP", "PNAS",
     "ATM", "CFPB", "CFR", "DSS", "EU", "FFIEC", "PCI", "PIN", "UK",
     "AT", "BT", "CPNI", "FCC", "GB", "SIM", "US",
@@ -1111,7 +1111,7 @@ def test_the_capitals_sweep_reaches_every_surface_it_claims():
 _PROMPT_MODULES = ("core/judge_protocol.py", "evaluation/judge_reply.py", "evaluation/page.py", "evaluation/page_asked_again.py",
                    "evaluation/page_brief.py", "evaluation/page_conversation.py",
                    "evaluation/page_ending.py", "evaluation/page_moments.py",
-                   "evaluation/page_recording.py", "evaluation/page_records.py",
+                   "evaluation/page_records.py",
                    "evaluation/page_requirement.py", "evaluation/page_text.py",
                    "evaluation/page_tools.py", "episodes/model_prompt.py")
 
@@ -1174,10 +1174,8 @@ def test_the_pattern_tells_another_name_from_the_two():
 _THE_PAGES_TAG = re.compile(r'</?parties\b|\bThe parties are named in\b|"parties"')
 
 
-#: An example agent's own code, and the tools its adapted package imported from it, in the
-#: agent's own words.
-_AN_AGENTS_OWN_WORDS = (TESTS / "fixtures" / "kits" / "retail" / "retail_desk_app",
-                        TESTS / "fixtures" / "kits" / "retail" / "retail_desk" / "agent.py")
+#: The tools an example agent's adapted package took from the agent, in the agent's own words.
+_AN_AGENTS_OWN_WORDS = (TESTS / "fixtures" / "kits" / "retail" / "retail_desk" / "agent.py",)
 
 
 def test_src_and_the_tests_name_the_agent_and_the_counterpart():

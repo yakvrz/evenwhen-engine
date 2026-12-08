@@ -4,8 +4,8 @@ Why this is data and not a paragraph. A token prior is a measurement, and a
 measurement whose provenance lives in a prose comment cannot be re-derived,
 re-weighted, or audited against the runs it came from — it can only be believed.
 The rows are in ``token_prior_survey.json`` beside this module. Each token row
-is one recorded run's own ``costs.json`` ``token_intensity`` section,
-transcribed verbatim: the run's durable id (``ls`` resolves it to a directory),
+is one recorded run's ``token_intensity`` cost figures (``show --cost --json``),
+transcribed verbatim: the run's durable id (``show`` lists it),
 the pricing class, the call count, and the three per-call token averages. The
 constants the estimator uses are derived from these rows by the functions
 below, so the derivation is the code and the citation is the data.
@@ -198,9 +198,8 @@ def cold_cache_support() -> dict[str, tuple[int, int]]:
 #: retail desks under the current prompt layout, from whole passes to passes of one rule, each
 #: priced as ``judge --estimate`` prices it with no run recorded before it, as on a package's
 #: first pass, the smoke test included. The simulated user's model is sent a routing session
-#: for each attempt at a conversation, so its rows are chat runs that only played, each named
-#: by the budget reservation its playing was held under in the session's place, with the
-#: projection the run's estimate recorded and what the reservation settled.
+#: for each attempt at a conversation, so its rows are chat runs that only played, each with
+#: the projection the run's estimate recorded and what the run was billed.
 SURVEY_SPREAD_ROWS: tuple[tuple[str, str, str, float, float], ...] = _TABLES["spread_rows"]
 
 #: The percentile of billed over projected a builtin multiplier is.

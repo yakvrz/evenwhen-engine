@@ -48,8 +48,9 @@ as the run did (`cli/export.py`). It imports nothing but Python's standard libra
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from datetime import datetime
-from typing import Any, Mapping
+from typing import Any
 
 #: The senders of an episode's turns, as its row names them.
 AGENT, COUNTERPART = "agent", "counterpart"
@@ -93,16 +94,7 @@ SAID_BY = "said_by"
 #: whose pairs alone it asks.
 SETUP = ("judge_model", "judge_reasoning_effort", "prompt_version", "sample")
 
-#: What a report of an earlier schema, and each judging it records, holds as
-#: true where every page was given the tools' descriptions beside what its
-#: requirement was given: another judge configuration, which nothing writes.
-TOOLS_ADDED = "tool_descriptions"
 
-#: The model of a judge configuration that hears, by its model and the effort it
-#: reasons at: the one asked in the judge's place a requirement's page sent with
-#: a call's recording. A judging that hears nothing need name none, so it is
-#: compared only where both judgings name one.
-HEARING = ("audio_judge_model", "audio_judge_reasoning_effort")
 
 
 
@@ -123,7 +115,7 @@ def played(row: Mapping[str, Any]) -> bool:
     return row.get("speech") is not None or held(row)
 
 
-def cut_off(row: Mapping[str, Any]) -> "dict[str, Any] | None":
+def cut_off(row: Mapping[str, Any]) -> dict[str, Any] | None:
     """How the conversation an episode's ``row`` holds was truncated, ``{"by",
     "sender", "at"}``: ``by`` the stop reason, a guard's, ``failed`` or
     ``snapshot_failed``; ``sender`` whose turn stopped it, None where a
@@ -160,7 +152,7 @@ def cut_off(row: Mapping[str, Any]) -> "dict[str, Any] | None":
     return {"by": reason, "sender": row.get("stopped_by"), "at": lasted}
 
 
-def ended(row: Mapping[str, Any]) -> "dict[str, Any] | None":
+def ended(row: Mapping[str, Any]) -> dict[str, Any] | None:
     """How the conversation an episode's ``row`` holds ended of its own
     accord, ``{"by", "sender", "at"}``: ``by`` its stop reason, ``done``,
     ``silence`` or ``hung_up``; ``sender`` whose turn ended it, None where the
@@ -230,7 +222,7 @@ def stands(result: Mapping[str, Any]) -> bool:
                                      for flag in result.get("flags") or ())
 
 
-def as_cut_off(result: Mapping[str, Any], cut: "Mapping[str, Any] | None") -> dict[str, Any]:
+def as_cut_off(result: Mapping[str, Any], cut: Mapping[str, Any] | None) -> dict[str, Any]:
     """What one requirement came to on an episode, ``result`` as a report
     keeps it, given how its conversation was truncated, ``cut``: ``result``
     where it was not, or where it stands (:func:`stands`); otherwise not

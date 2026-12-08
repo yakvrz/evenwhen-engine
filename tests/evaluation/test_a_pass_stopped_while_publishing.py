@@ -61,7 +61,7 @@ def test_a_pass_killed_while_publishing_is_finished_from_its_record(tmp_path, st
     assert desk.concluded(again), again["stderr"]
     assert "there's nothing left to play" in again["stderr"]
     judged = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run",
-                                str(out), "--brief-check-model", "none", "--second-pass-model", "none", "--max-parallelism", "1"])
+                                str(out), "--max-parallelism", "1"])
     assert desk.concluded(judged), judged["stderr"]
     assert len(desk.report(out)["conversations"]) == 4
     assert verification.verify_run(out)["lineage"] == verification.VERIFIED
@@ -106,7 +106,7 @@ def test_one_resume_or_judge_at_a_time_goes_on_with_a_run(tmp_path):
                    f"{out / '.run.lock'}" in refused["stderr"]
             assert "a child process of the agent, keeps it locked" in refused["stderr"]
         judged = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run",
-                                    str(out), "--brief-check-model", "none", "--second-pass-model", "none"])
+                                    str(out)])
         assert judged["code"] != 0 and "is locked" in judged["stderr"]
         assert not (out / "report.json").exists()
         # verify says a pass is working on the run rather than auditing what it writes.

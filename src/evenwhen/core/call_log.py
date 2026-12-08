@@ -11,10 +11,7 @@ token counts, ``latency_ms``) joined with the stage's validation ``status``.
 
 Every row carries the prompt text and the output text beside their
 sizes and the prompt's hash: a run that stored only a hash could not be
-replayed or audited, and would lose a rejected attempt's output entirely. The
-downstream health analyzer reads ``<run>/call_logs/<stage>.jsonl`` for output
-instability, retry pressure and anomalies off the generic signals alone, so
-it holds for a package it was never built against.
+replayed or audited, and would lose a rejected attempt's output entirely.
 """
 
 from __future__ import annotations
@@ -28,17 +25,11 @@ from pathlib import Path
 from evenwhen.core.completion import ProviderCompletion
 from evenwhen.core.contracts import (
     CALL_RECORD_SCHEMA,
-    NO_AUDIO_CALL_RECORD_SCHEMA,
     STATUS_ACCEPTED,
     STATUS_ERROR,
     STATUS_REJECTED,
-    UNPREFIXED_CALL_RECORD_SCHEMA,
 )
 from evenwhen.core.json_contracts import sha256_text
-
-#: The records the estimate learns from: those that mark a call of the trial.
-MEASURED_CALL_RECORD_SCHEMAS = (CALL_RECORD_SCHEMA, NO_AUDIO_CALL_RECORD_SCHEMA,
-                                UNPREFIXED_CALL_RECORD_SCHEMA)
 
 
 def now_iso() -> str:
@@ -59,10 +50,8 @@ class CallRecord:
     attempt: int
     max_attempts: int
     status: str
-    # Wall-clock time the attempt was recorded (UTC ISO, millisecond resolution). It does
-    # not participate in retry/instability analysis (call_health.py) — it lets a call log be
-    # replayed into a timeline (calls per N-second window) after the fact, without having
-    # watched the run live.
+    # Wall-clock time the attempt was recorded (UTC ISO, millisecond resolution), so a call log
+    # can be replayed into a timeline (calls per N-second window) after the fact.
     recorded_at: str | None = None
     model: str | None = None
     # The model the provider reported as answering, versus `model` (what was requested). The
@@ -130,10 +119,8 @@ class CallRecord:
     prefix_sha256: str | None = None
     # The seconds of audio a call of the transcriber was sent, or a live
     # session of the counterpart's was open: what the rate table prices it by
-    # where its provider states no charge; and, for a call of a model that
-    # hears, the fingerprint of the audio file it was sent.
+    # where its provider states no charge.
     audio_seconds: float | None = None
-    audio_sha256: str | None = None
 
     def __post_init__(self) -> None:
         if self.status not in _STATUSES:
@@ -159,9 +146,8 @@ class CallRequest:
     a page of the trial, ``trial``, the ``requirement`` its page asks and the fingerprint
     of the beginning the package's pages share, ``prefix_sha256``; the routing session the
     caller's run of calls goes under; and ``audio_seconds``, the audio a call of the
-    transcriber or of an audio judge was sent, or the seconds a live session of the
-    counterpart's was billed for, with ``audio_sha256``, the fingerprint of the audio file
-    an audio judge was sent."""
+    transcriber was sent, or the seconds a live session of the counterpart's was billed
+    for."""
 
     prompt: str
     template_version: str | None = None
@@ -172,7 +158,6 @@ class CallRequest:
     prefix_sha256: str | None = None
     routing_session: str | None = None
     audio_seconds: float | None = None
-    audio_sha256: str | None = None
 
 
 def call_record(*, stage: str, unit_id: str, attempt: int, max_attempts: int, status: str,
@@ -228,7 +213,6 @@ def call_record(*, stage: str, unit_id: str, attempt: int, max_attempts: int, st
         requirement=request.requirement,
         prefix_sha256=request.prefix_sha256,
         audio_seconds=request.audio_seconds,
-        audio_sha256=request.audio_sha256,
     )
 
 
@@ -262,7 +246,6 @@ def call_record_error(*, stage: str, unit_id: str, attempt: int, max_attempts: i
         requirement=request.requirement,
         prefix_sha256=request.prefix_sha256,
         audio_seconds=request.audio_seconds,
-        audio_sha256=request.audio_sha256,
     )
 
 

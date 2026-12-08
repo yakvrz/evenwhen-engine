@@ -1,4 +1,4 @@
-"""A run's cost figures: each stage's and the run's, as ``costs.json`` stores them.
+"""A run's cost figures: each stage's and the run's, as ``show --cost --json`` prints them.
 
 What the report says beyond the figures, because each of these changes what a
 figure means without changing the figure.
@@ -16,10 +16,6 @@ figure means without changing the figure.
 * ``abandoned_usd`` beside ``abandoned_input_tokens``, and both rendered —
   timeout-abandoned prompts are summed into the stage and run totals, so the
   markdown names them.
-* ``unitemized_charge`` beside ``billed_from``: the provider's charge on
-  calls whose records state it unitemized (``UNITEMIZED_CALL_RECORD_SCHEMA``),
-  counted as recorded, at most twice what those calls billed, and set against
-  no rate in ``charge_vs_rate_table``.
 * ``model_rate_provenance`` over every model, never two lists naming only the
   exceptions: those are empty on a well-priced run and so say nothing
   about where any of its rates came from.
@@ -39,11 +35,8 @@ from typing import Any
 
 from evenwhen.core import contracts
 from evenwhen.core.model_rates import BILLED_FROM_CHARGE, BILLED_FROM_TABLE
-from evenwhen.runs import artifacts as run_artifacts
 
 COST_REPORT_SCHEMA = contracts.COST_REPORT_SCHEMA
-COST_JSON_FILENAME = run_artifacts.COSTS
-COST_MARKDOWN_FILENAME = run_artifacts.COSTS_RENDERED
 
 # The payer boundary. The agent runs on the operator's own infrastructure, so
 # its turns are the operator's spend — reported for transparency, never ours.
@@ -53,11 +46,6 @@ COST_MARKDOWN_FILENAME = run_artifacts.COSTS_RENDERED
 # spend of ours — over-attribution to ourselves is the honest failure mode. This
 # module only measures.
 AGENT_SIDE_STAGES = frozenset({contracts.AGENT_STAGE})
-#: A priced stage from a replaced pass (one that paid and was then replaced,
-#: its call logs carried out beside the run) carries this suffix on its stage
-#: name: the money is real and counted on the run's side, the calls are not the
-#: scored run's and enter no health, completeness or cache-recovery figure.
-REPLACED_PASS_SUFFIX = contracts.REPLACED_PASS_SUFFIX
 
 # How each payer side's figure stands: ours is tokens we counted at the rate we are
 # billed, our own bill recomputed; the agent's side is counted and never priced.
@@ -124,7 +112,7 @@ class StageCost:
     # ``measured`` unless this stage made at least one non-errored call and none of its
     # calls (errored or not) ever reported a usage field — see ``METERING_*`` above. The
     # arithmetic ``usd`` still carries 0.0 then (every internal consumer of
-    # ``.usd`` — grant reconciliation, the spend gate — keeps summing real numbers,
+    # ``.usd`` — the ``--max-cost`` check — keeps summing real numbers,
     # unaffected); only the rendered figure (``to_dict``/``to_markdown``) shows that
     # 0.0 as an explicit unknown, because 0.0 there is a silent, indistinguishable lie.
     metering: str = METERING_MEASURED
@@ -138,11 +126,6 @@ class StageCost:
     charged_usd: float = 0.0
     tabled_calls: int = 0
     tabled_usd: float = 0.0
-    # Among the charged calls, those whose record states the charge unitemized
-    # (``UNITEMIZED_CALL_RECORD_SCHEMA``), and that charge as recorded: at most
-    # twice what those calls billed.
-    unitemized_calls: int = 0
-    unitemized_usd: float = 0.0
 
     @property
     def cache_hit_fraction(self) -> float:
@@ -152,7 +135,7 @@ class StageCost:
     def rendered_usd(self) -> float | None:
         """``usd``, for display: null when ``unmetered`` rather than the internal 0.0 —
         the one figure every JSON/markdown surface must show instead of a silent
-        zero. Internal consumers (grant reconciliation, the spend gate) keep using
+        zero. Internal consumers (the ``--max-cost`` check) keep using
         ``.usd`` directly and are unaffected."""
         return None if self.metering == METERING_UNMETERED else round(self.usd, 4)
 
@@ -180,8 +163,7 @@ class StageCost:
                if self.abandoned_input_tokens else {}),
             **({"reasoning_tokens": self.reasoning_tokens}
                if self.reasoning_tokens is not None else {}),
-            **({"billed_from": self.billed_from(),
-                "unitemized_charge": self.unitemized_charge()} if self.evenwhen_side else {}),
+            **({"billed_from": self.billed_from()} if self.evenwhen_side else {}),
         }
 
     def billed_from(self) -> dict[str, dict[str, Any]]:
@@ -191,11 +173,6 @@ class StageCost:
                 BILLED_FROM_TABLE: {"calls": self.tabled_calls,
                                     "usd": round(self.tabled_usd, 6)}}
 
-    def unitemized_charge(self) -> dict[str, Any]:
-        """The part of ``billed_from``'s provider charge whose calls' records
-        state it unitemized: its calls and its USD, at most twice what they
-        billed."""
-        return {"calls": self.unitemized_calls, "usd": round(self.unitemized_usd, 6)}
 
 
 def _sum_stages(
@@ -232,8 +209,6 @@ def _sum_stages(
         charged_usd=sum(s.charged_usd for s in stages),
         tabled_calls=sum(s.tabled_calls for s in stages),
         tabled_usd=sum(s.tabled_usd for s in stages),
-        unitemized_calls=sum(s.unitemized_calls for s in stages),
-        unitemized_usd=sum(s.unitemized_usd for s in stages),
     )
 
 
@@ -299,15 +274,6 @@ class CostReport:
         return _sum_stages("EVENWHEN_SIDE", (s for s in self.stages if s.evenwhen_side))
 
     @property
-    def replaced_passes(self) -> StageCost:
-        """Spend on a pass that paid and was then replaced, its call logs carried
-        out beside the run they came from. Inside ``evenwhen_side`` already —
-        this is the same money named separately, so a reader can see how much of
-        the run's bill bought nothing the scored run uses."""
-        return _sum_stages("REPLACED_PASSES",
-                           (s for s in self.stages if s.stage.endswith(REPLACED_PASS_SUFFIX)))
-
-    @property
     def agent_side(self) -> StageCost:
         """The agent's turns, on the operator's own infrastructure: counted,
         never priced."""
@@ -336,9 +302,6 @@ class CostReport:
                 "evenwhen_side_usd": ours.rendered_usd,
                 "evenwhen_side_calls": ours.calls,
                 "evenwhen_side_basis": BASIS_METERED,
-                "evenwhen_side_unitemized_charge": ours.unitemized_charge(),
-                "replaced_passes_usd": self.replaced_passes.rendered_usd,
-                "replaced_passes_calls": self.replaced_passes.calls,
                 "agent_side_turns": theirs.calls,
                 "agent_side_basis": METERING_UNMETERED,
                 "note": "the agent's turns run on your infrastructure and their log reports no "

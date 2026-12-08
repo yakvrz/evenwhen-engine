@@ -18,7 +18,6 @@ from evenwhen.core.command_line import command, typed
 from evenwhen.core.contracts import (
     BREACH,
     DID_NOT_COME_UP,
-    EXPERIMENTAL,
     JUDGE_STAGE,
     NO_BREACH,
     NO_REASONING,
@@ -57,7 +56,7 @@ from evenwhen.evaluation.results_figures import (
     flags_per_conversation,
     rule_test,
 )
-from evenwhen.evaluation.results_format import ANSWERS, EXPERIMENTAL_SAID, pct, without_who
+from evenwhen.evaluation.results_format import ANSWERS, pct, without_who
 from evenwhen.evaluation.results_marks import Mark, note_moment, sits
 from evenwhen.evaluation.results_run import Flag, Run
 from evenwhen.package.call_record import measured_in
@@ -105,8 +104,6 @@ def every_rule(ran: Run) -> Fold:
                *([Column("Earlier version", True), Column("Rate", True),
                   Column("Exact test p", True)] if compared else [])]
     tally = ran.now.rules
-    heard = {row["requirement"] for episode in report["conversations"]
-             for row in episode.get("requirements") or () if row.get(EXPERIMENTAL) is True}
 
     def order(one: Mapping[str, Any]) -> tuple[int, int, str]:
         name = one["requirement"]
@@ -128,14 +125,10 @@ def every_rule(ran: Run) -> Fold:
                             if applied_count(earlier) else "–"] if earlier else ["–", "–"])
             earlier_row.append(_p(chance) if chance is not None else "–")
         rows.append([*([one.get("section") or OWN_SECTION] if sections else []),
-                     [Code(name), *([Break(), Muted(["Decided by the audio judge where code "
-                                                     "didn't, experimental"])]
-                                    if name in heard else [])],
+                     [Code(name)],
                      _statement(one), f"{applied}", f"{flags}",
                      pct(flags / applied) if applied else "–", *earlier_row])
-    return Fold(3, "Every rule", [Table(columns, rows),
-                                  *([Para(f"Flags here don't count the audio judge's. "
-                                          f"{EXPERIMENTAL_SAID}")] if heard else [])])
+    return Fold(3, "Every rule", [Table(columns, rows)])
 
 
 def _ended_said(row: Mapping[str, Any]) -> str:
@@ -220,9 +213,13 @@ def reproduce(ran: Run) -> Fold:
 def _commands(ran: Run, package: str, played: Sequence[tuple[str, str, str]],
               judged: Sequence[tuple[str, str, str]]) -> str:
     """The commands that check the run, print a conversation whole, judge it again with the
-    settings ``judged``, and play it again with those ``played`` too."""
+    settings ``judged``, and play it again with those ``played`` too. A setting a profile sets
+    is named in a line above the commands."""
     run = str(ran.run)
-    judge_flags = [part for _, flag, value in judged for part in (flag, value)]
+    judge_flags = [*(part for _, flag, value in judged if flag.startswith("--")
+                     for part in (flag, value)), "--max-cost", "<usd>"]
+    profile = [f'# Profile: {key} = "{value}"' for _, key, value in judged
+               if not key.startswith("--")]
     play = ["evenwhen", "run", "--package", package, "--out-dir", "<new-run>",
             *(part for _, flag, value in played for part in (flag, value)), *judge_flags]
     lines = [" ".join(typed(one) for one in play[:6])]
@@ -238,6 +235,7 @@ def _commands(ran: Run, package: str, played: Sequence[tuple[str, str, str]],
         command(["evenwhen", "recheck", run, "--package", package]),
         "# Print one conversation with every tool result in full",
         _show_command(ran),
+        *profile,
         "# Judge the same conversations again",
         command(["evenwhen", "judge", "--package", package, "--run", run, *judge_flags]),
         "# Play new conversations and judge them, which gives different conversations and flags",
@@ -264,8 +262,8 @@ def _play_settings(ran: Run) -> list[tuple[str, str, str]]:
 
 
 def _judging_settings(ran: Run) -> list[tuple[str, str, str]]:
-    """The models the run was judged by, each as its label, the option of ``judge`` that names
-    it and its value."""
+    """The models the run was judged by, each as its label, the option of ``judge`` or the
+    profile setting that names it, and its value."""
     settings = []
     rows = (ran.report.get("cost") or {}).get("models") or ()
     for row in rows if ran.second_pass is None else ():
@@ -273,13 +271,13 @@ def _judging_settings(ran: Run) -> list[tuple[str, str, str]]:
             settings.append(("Judge", "--judge-model", str(row["model"])))
             effort = row.get("reasoning_effort")
             if effort and effort != NO_REASONING:
-                settings.append(("Judge reasoning effort", "--judge-reasoning-effort", effort))
+                settings.append(("Judge reasoning effort", "[judge] reasoning_effort", effort))
     read_again = ran.kept_by or (ran.second_pass.annotator if ran.second_pass else None)
     if read_again:
         model, _, effort = read_again.partition(" at ")
-        settings.append(("Second pass", "--second-pass-model", model))
+        settings.append(("Second pass", "[second_pass] model", model))
         if effort:
-            settings.append(("Second pass reasoning effort", "--second-pass-reasoning-effort",
+            settings.append(("Second pass reasoning effort", "[second_pass] reasoning_effort",
                              effort))
     return settings
 
@@ -308,15 +306,14 @@ def _notes(judged: Mapping[str, Any] | None, shown: Sequence[Mapping[str, Any]],
             notes.append(Note(number, [Code(name), f": the rule's code raised an error: "
                                                    f"{row['fault']['error']}"]))
             continue
-        heard = (f" {_EXPERIMENTAL_NOTE}" if row.get(EXPERIMENTAL) is True else "")
         if outcome != BREACH:
-            notes.append(Note(number, [Code(name), f": {ANSWERS[outcome].lower()}.{heard} ",
+            notes.append(Note(number, [Code(name), f": {ANSWERS[outcome].lower()}. ",
                                        *_undecided_said(row)]))
             continue
         flag = kept.get(name)
         lead = ("Rejected by the second pass" if flag is not None and flag.came_to
                 == readings.FLAG_NOT_KEPT else "Flag")
-        words: list[Any] = [Code(name), f": {lead}.{heard} "]
+        words: list[Any] = [Code(name), f": {lead}. "]
         moments: list[float] = []
         for one in row["flags"]:
             places, found = sits(one, shown, items)
@@ -339,8 +336,6 @@ def _notes(judged: Mapping[str, Any] | None, shown: Sequence[Mapping[str, Any]],
     return notes, marks
 
 
-#: What a note on an answer of the audio judge's says of it.
-_EXPERIMENTAL_NOTE = "From the audio judge, experimental."
 
 
 def _undecided_said(row: Mapping[str, Any]) -> list[Any]:

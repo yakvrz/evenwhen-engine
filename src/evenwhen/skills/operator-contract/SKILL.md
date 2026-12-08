@@ -99,7 +99,8 @@ latest message in `message_field`, or, with `"history": true`, every message so 
 from `reply_field`, and `done_field`, if set, is `true` when the conversation is over. The agent's
 tool calls and instructions reach the run as spans, not in its reply: point its exporter at the
 address the run prints, by default `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4319`, and join the
-trace from the `traceparent` header. If no span arrives on the first conversation, the run stops there.
+trace from the `traceparent` header. If the package declares tools and no span arrives on the first
+conversation, the run stops there.
 
 **The hooks.** `set_up` and `read_records` are required, and `tear_down` is optional. Each is a POST
 of a JSON object with an `Authorization: Bearer` header carrying the value of the environment

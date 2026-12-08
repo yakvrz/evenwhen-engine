@@ -1,6 +1,6 @@
 """A package that reaches its agent as a voice: ``speaks = voice_endpoint(...)``
-beside ``reply`` or in its place, ``RECORDING``, and the dry run on spoken
-synthetic episodes."""
+beside ``reply`` or in its place, and the dry run on spoken synthetic
+episodes."""
 from __future__ import annotations
 
 import re
@@ -137,25 +137,6 @@ def test_account_parameters_not_a_mapping_of_texts_refuse_the_package_as_it_load
     assert said in reason
 
 
-HEARD = '''\
-from evenwhen.authoring import RECORDING, judge, reference, requirement
-
-POLICY = reference("the policy", "requirements.py")
-
-
-@requirement(statement="The desk says the customer's name as they say it.",
-             given=(POLICY, RECORDING))
-def says_the_name_as_the_customer_does():
-    judge()
-'''
-
-
-def test_recording_is_given_only_in_a_package_with_a_voice_endpoint(tmp_path):
-    assert load(_speaking(tmp_path / "voice", requirements=HEARD)).requirements[0].recording
-    [reason] = _refused(_speaking(tmp_path / "text", voice=False, requirements=HEARD))
-    assert "is given RECORDING, but agent.py doesn't declare speaks" in reason
-
-
 TIMED = '''\
 from evenwhen.authoring import check, conversation, requirement
 
@@ -178,9 +159,21 @@ def test_the_dry_run_reads_the_timing_of_spoken_synthetic_episodes(tmp_path):
     assert not [one for one in loaded.warnings if "answers_promptly" in one]
 
 
+NAMED = '''\
+from evenwhen.authoring import judge, reference, requirement
+
+POLICY = reference("the transcript", "requirements.py")
+
+
+@requirement(statement="The desk says the customer's name as they say it, as the transcript says.",
+             given=(POLICY,))
+def says_the_name_as_the_customer_does():
+    judge()
+'''
+
+
 def test_a_reference_is_not_named_as_a_label_of_a_spoken_page(tmp_path):
-    named = HEARD.replace('"the policy"', '"the transcript"').replace(
-        "given=(POLICY, RECORDING)", "given=(POLICY,)")
+    named = NAMED
     assert load(_speaking(tmp_path / "text", voice=False, requirements=named))
     [reason] = _refused(_speaking(tmp_path / "voice", requirements=named))
     assert "the reference 'the transcript' has the same name as a label the prompt uses" in reason

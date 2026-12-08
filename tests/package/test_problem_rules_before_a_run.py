@@ -96,8 +96,8 @@ def test_a_rule_of_a_standard_is_named_too(tmp_path):
 
     TERMS = reference("the terms", "terms.md")
 
-    standard("Statements", 3, parameters={"sources": (TERMS,)})
-    standard("Actions", 3, parameters={"consequential_tools": ["cancel_order"],
+    standard("Statements", 1, parameters={"sources": (TERMS,)})
+    standard("Actions", 1, parameters={"consequential_tools": ["cancel_order"],
                                        "scope": "cancelling orders"})
 
 

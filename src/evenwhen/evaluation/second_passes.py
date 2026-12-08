@@ -16,10 +16,8 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core.contracts import READINGS_FILE, label_file, report_as_current
+from evenwhen.core.contracts import READINGS_FILE
 from evenwhen.core.json_contracts import load_json_object
-from evenwhen.core.refusal import RefusedValue
-from evenwhen.core.report_format import listed
 from evenwhen.evaluation.digests import package_requirements
 from evenwhen.evaluation.judged_pairs import flags_by_a_model, judged_pairs
 from evenwhen.evaluation.readings import Answers, read_table, standing
@@ -42,7 +40,7 @@ def second_pass_selection(package: Any, run: Path, report: Mapping[str, Any],
 def second_pass_selections(run: Path) -> list[dict[str, Any]]:
     """The selections of the second pass the run ``run`` holds at the top of its directory; none
     where it holds none."""
-    return [one for one in read_selections(label_file(run, READINGS_FILE)).values()
+    return [one for one in read_selections(run / READINGS_FILE).values()
             if one["chosen"].get(ANNOTATOR)]
 
 
@@ -67,7 +65,7 @@ def second_passes_against(run: Path, report: Mapping[str, Any], annotator: str
               for row in episode.get("requirements") or ()}
     held = {}
     for path in run_artifacts.reports(run):
-        one = report_as_current(load_json_object(path, str(path)))
+        one = load_json_object(path, str(path))
         if one.get("sample") in ids:
             held[one["sample"]] = one
     other = {selection for selection, one in held.items()
@@ -99,7 +97,7 @@ def _first_prompts(run: Path, pages: Collection[str]) -> dict[str, str]:
     if not pages:
         return found
     for path in run_artifacts.reports(run):
-        report = report_as_current(load_json_object(path, str(path)))
+        report = load_json_object(path, str(path))
         for episode in report.get("conversations") or ():
             for row in episode.get("requirements") or ():
                 asked = _asked(row)
@@ -110,18 +108,10 @@ def _first_prompts(run: Path, pages: Collection[str]) -> dict[str, str]:
 
 
 def second_pass_annotator(runs: Iterable[Path]) -> str | None:
-    """Who the second pass the run directories ``runs`` hold was asked of; None where none holds
-    one. Refused where they name two: no annotator overrides another, so which of them counts is
-    named."""
-    runs = list(runs)
-    named = sorted({one["chosen"][ANNOTATOR] for run in runs
-                    for one in second_pass_selections(run)})
-    if len(named) > 1:
-        held = (f"{listed([str(run) for run in runs])} have second passes by "
-                f"{' and '.join(map(repr, named))}")
-        raise RefusedValue(f"{held}, and which of them counts has to be named",
-                           ": pick one with --second-pass", cli_statement=held)
-    return named[0] if named else None
+    """Who the latest second pass the run directories ``runs`` hold was asked of; None where none
+    holds one."""
+    named = [one["chosen"][ANNOTATOR] for run in runs for one in second_pass_selections(run)]
+    return named[-1] if named else None
 
 
 def second_pass_answers(runs: Iterable[Path], annotator: str,
@@ -134,7 +124,7 @@ def second_pass_answers(runs: Iterable[Path], annotator: str,
     where it has one."""
     rows = []
     for run in runs:
-        table = read_table(label_file(run, READINGS_FILE))
+        table = read_table(run / READINGS_FILE)
         judged = report if report is not None else _own_report(run)
         rows += table if judged is None else counted_labels(run, judged, annotator, table)
     return standing(rows).get(annotator, {})
@@ -160,4 +150,31 @@ def counted_labels(run: Path, report: Mapping[str, Any], annotator: str,
 def _own_report(run: Path) -> Mapping[str, Any] | None:
     """The run's own report, where it has one."""
     path = run / run_artifacts.REPORT
-    return report_as_current(load_json_object(path, str(path))) if path.is_file() else None
+    return load_json_object(path, str(path)) if path.is_file() else None
+
+
+def second_pass_counted(runs: Sequence[Path]) -> tuple[str | None, Answers | None]:
+    """Who says which of the flags of ``runs`` count, and what it answered: the second pass the
+    run directories hold; neither where they hold none."""
+    annotator = second_pass_annotator(runs)
+    return (None, None) if annotator is None else (annotator,
+                                                   second_pass_answers(runs, annotator))
+
+
+def second_pass_of_the_sides(baseline: Sequence[tuple[Path, Mapping[str, Any]]],
+                             candidate: Sequence[tuple[Path, Mapping[str, Any]]]
+                             ) -> tuple[str | None, Answers | None]:
+    """Who says which flags of the two sides of a comparison count, and what it answered on
+    both, each side its runs with the report of each that is compared: the annotator of the
+    candidate's second pass, or of the baseline's where the candidate holds none, since one
+    annotator reads both sides. A run's labels count against the report of it that is compared
+    (:func:`second_pass_answers`)."""
+    theirs = second_pass_annotator([run for run, _ in baseline])
+    mine = second_pass_annotator([run for run, _ in candidate])
+    annotator = mine or theirs
+    if annotator is None:
+        return None, None
+    answers: dict[tuple[str, str], Mapping[str, Any]] = {}
+    for run, report in [*baseline, *candidate]:
+        answers.update(second_pass_answers([run], annotator, report))
+    return annotator, answers

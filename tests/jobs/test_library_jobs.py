@@ -28,7 +28,6 @@ from evenwhen.core.refusal import Refusal
 from evenwhen.episodes.deadline import Deadline
 from evenwhen.episodes.receiver import Receiver, SpanReceiver
 from evenwhen.episodes.traces import Span, read_json
-from evenwhen.evaluation.package_records import PackageRecords
 from evenwhen.jobs import in_process
 from evenwhen.jobs.calibrate import CalibrateRequest, calibrate
 from evenwhen.jobs.compare import CompareRequest, compare
@@ -89,12 +88,11 @@ def _play(package: Path, run: Path, observer: Collected,
     clients = ScriptedClients(desk.Customer(), desk.judge())
     result = play(PlayRequest(services=in_process.services(),
         settings=PlaySettings(package=str(package), agent_version=agent_version, per_scenario=4,
-                              max_parallelism=1, spans_wait_seconds=0, allow_no_spans=True,
+                              max_parallelism=1, spans_wait_seconds=0,
                               brief_check_model="none", second_pass_model="none"),
-        run_dir=run, records=PackageRecords.beside, recorded_runs=run.parent.parent,
-        variables=os.environ.get, grant=None,
+        run_dir=run, recorded_runs=run.parent.parent, variables=os.environ.get,
         clients=clients, observer=observer, spans=lambda wait: Receiver(0, wait).start(),
-        deadline=_deadline()))
+        deadline=_deadline(), max_cost=50.0))
     return result, clients
 
 
@@ -114,11 +112,10 @@ def test_a_run_is_played_judged_judged_again_and_compared_through_the_jobs(tmp_p
     judged = judge(JudgeRequest(services=in_process.services(),
         settings=JudgeSettings(package=str(package), brief_check_model="none",
                                second_pass_model="none", max_parallelism=1),
-        run_dir=first, into=None, records=PackageRecords.beside(package),
-        recorded_runs=first.parent.parent, grant=None,
+        run_dir=first, into=None, recorded_runs=first.parent.parent,
         clients=ScriptedClients(desk.Customer(), desk.judge()), observer=again,
-        deadline=_deadline()))
-    assert not judged.failed and not judged.pending, again.statuses()
+        deadline=_deadline(), max_cost=50.0))
+    assert not judged.failed, again.statuses()
     assert json.loads(again.outputs())["run_dir"] == str(first)
 
     replayed, _ = _play(package, second, Collected())
@@ -134,8 +131,7 @@ def test_only_the_price_is_asked_and_nothing_is_written(tmp_path):
     result = play(PlayRequest(services=in_process.services(),
         settings=PlaySettings(package=str(desk.package(tmp_path)), per_scenario=4,
                               brief_check_model="none", second_pass_model="none"),
-        run_dir=run, records=PackageRecords.beside, recorded_runs=run.parent.parent,
-        variables=os.environ.get, grant=None,
+        run_dir=run, recorded_runs=run.parent.parent, variables=os.environ.get,
         clients=clients, observer=Collected(), spans=lambda wait: Receiver(0, wait).start(),
         deadline=_deadline(), estimate_only=True))
     assert result.estimate["estimate"]["cost_usd"]["usd_reserved"] > 0
@@ -192,15 +188,15 @@ def _played_through(process: str, root: Path, agent: TestAgent,
     run = root / "runs" / "desk"
     result = play(PlayRequest(services=in_process.services(),
         settings=PlaySettings(package=str(package), agent_version="desk-v1", max_parallelism=1,
-                              spans_wait_seconds=0, allow_no_spans=True,
+                              spans_wait_seconds=0,
                               judge_model="scripted-judge", judge_reasoning_effort="none",
                               brief_check_model="none", second_pass_model="none"),
-        run_dir=run, records=PackageRecords.beside, recorded_runs=None,
-        variables={"HOOKS_TOKEN": HOOKS_TOKEN, "AGENT_TOKEN": AGENT_TOKEN}.get, grant=None,
+        run_dir=run, recorded_runs=None,
+        variables={"HOOKS_TOKEN": HOOKS_TOKEN, "AGENT_TOKEN": AGENT_TOKEN}.get,
         clients=ScriptedClients(Customer(list(CONVERSATIONS)),
                                 Again(no_breach("The desk kept it."),
                                       no_breach("The desk kept it."))),
-        observer=observer, spans=spans or listening, deadline=_deadline(),
+        observer=observer, spans=spans or listening, deadline=_deadline(), max_cost=50.0,
         loading=PackageLoading(process, launcher, policy)))
     assert not result.failed, observer.statuses()
     return json.loads((run / "report.json").read_text())
@@ -252,10 +248,10 @@ def test_a_job_that_reaches_no_agent_loads_a_package_whose_registration_names_a_
         with pytest.raises(Refused, match="agent.url names 127.0.0.1, which a run isn't allowed "
                                           "to reach"):
             load(package, loading=loading)
-        measured = calibrate(CalibrateRequest(
-            runs=[str(run)], package=str(package), tables=[],
-            records=PackageRecords.beside(package), observer=Collected(), loading=loading))
-        assert measured.rendered.startswith("# Calibration")
+        sheet = tmp_path / process / "sheet"
+        calibrate(CalibrateRequest(run=run, package=str(package), observer=Collected(),
+                                   loading=loading, sample=1, out=sheet))
+        assert (sheet / "sheet.csv").is_file()
         loaded = load(package, with_dry_run=False, loading=loading, plays=False)
         [closed, *_] = loaded.registration.closed_addresses()
         assert "127.0.0.1, which a run isn't allowed to reach" in closed

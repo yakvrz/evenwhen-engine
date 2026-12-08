@@ -1,23 +1,13 @@
 """Whose turn a quote of an episode's turns lies in (`core/quotes.py`):
 where the page writes its words, under the line naming who wrote, said or
-called, the agent's turns holding its calls and what they returned; or, of
-a recording, whose words are heard in its span. The order desk's golden
+called, the agent's turns holding its calls and what they returned. The order desk's golden
 pages are read as a model reads them."""
 from __future__ import annotations
 
 from pathlib import Path
 
-from evenwhen.core.quotes import (
-    AGENT,
-    COUNTERPART,
-    RECORDING,
-    heard_from,
-    of_a_turn,
-    said_by,
-    whose_turn,
-)
+from evenwhen.core.quotes import AGENT, COUNTERPART, of_a_turn, said_by
 from evenwhen.package.page_labels import AT_THE_END, CONVERSATION, INSTRUCTIONS, TRANSCRIPT
-from evenwhen.package.page_labels import RECORDING as THE_RECORDING
 
 PAGES = Path(__file__).resolve().parents[1] / "fixtures" / "pages"
 WRITTEN = (PAGES / "page.user.xml").read_text(encoding="utf-8")
@@ -25,9 +15,7 @@ SPOKEN = (PAGES / "spoken.user.xml").read_text(encoding="utf-8")
 
 
 def test_the_labels_of_the_turns_are_the_pages():
-    assert RECORDING == THE_RECORDING
-    assert all(of_a_turn(label) for label in (CONVERSATION, TRANSCRIPT, THE_RECORDING,
-                                              " The Conversation "))
+    assert all(of_a_turn(label) for label in (CONVERSATION, TRANSCRIPT, " The Conversation "))
     assert not any(of_a_turn(label) for label in (AT_THE_END, INSTRUCTIONS, "the policy"))
 
 
@@ -76,16 +64,3 @@ def test_what_the_page_says_of_the_instructions_changing_is_no_ones_turn():
     assert said_by("Cancel only processing orders.", CONVERSATION, user) is None
     assert said_by("The desk was now given the tools", CONVERSATION, user) is None
     assert said_by("Done.", CONVERSATION, user) == AGENT
-
-
-def test_a_quote_of_a_recording_is_whose_words_are_heard_in_its_span():
-    transcript = [
-        {"speaker": "counterpart", "text": "Cancel", "started": 0.5, "ended": 0.9},
-        {"speaker": "counterpart", "text": "it.", "started": 1.0, "ended": 1.4},
-        {"speaker": "agent", "text": "It", "started": 2.6, "ended": 2.8},
-        {"speaker": "agent", "text": "shipped.", "started": 2.9, "ended": 3.4}]
-    assert heard_from("It shipped.", (2.5, 3.5), transcript, 8.0) == AGENT
-    assert heard_from("Cancel it.", (0.4, 1.5), transcript, 8.0) == COUNTERPART
-    assert heard_from("It shipped.", (0.4, 1.0), transcript, 8.0) is None
-    assert whose_turn("It shipped.", RECORDING, (2.5, 3.5), "", transcript, 8.0) == AGENT
-    assert whose_turn("It shipped.", RECORDING, None, "", transcript, 8.0) is None

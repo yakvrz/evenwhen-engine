@@ -20,7 +20,6 @@ import order_desk_run as desk
 from evenwhen.cli.printed import PRINTED
 from evenwhen.evaluation.judge_in_process import InProcessJudge
 from evenwhen.evaluation.judging import JudgingSettings, judge_run
-from evenwhen.evaluation.package_records import PackageRecords
 from evenwhen.evaluation.run_records import RunRecords
 from evenwhen.package.loader import load
 from evenwhen.runs import artifacts as run_artifacts
@@ -154,7 +153,7 @@ def test_a_run_judged_again_under_a_new_version_is_rechecked_by_the_report_of_th
         judged, tmp_path):
     run = _copy(judged, tmp_path)
     other = _another_version(tmp_path / "other")
-    judge_run(observer=PRINTED, package=load(other), run_dir=run, settings=JudgingSettings(InProcessJudge(desk.judge(), at_once=1, records=RunRecords.beside(Path(run))), records=PackageRecords.beside(other)))
+    judge_run(observer=PRINTED, package=load(other), run_dir=run, settings=JudgingSettings(InProcessJudge(desk.judge(), at_once=1, records=RunRecords.beside(Path(run)))))
     [beside] = [path.name for path in run_artifacts.reports(run) if path.name != "report.json"]
     now = json.loads(_rechecked(run, other, "--json")["stdout"])
     assert (now["status"], now["report"]) == ("passed", beside)
@@ -206,23 +205,17 @@ def _said(argv: list[str]) -> dict:
     return {"code": code, "stdout": printed.getvalue(), "stderr": said.getvalue()}
 
 
-def test_show_and_export_read_a_run_through_its_latest_report_and_name_it(
+def test_show_reads_a_run_through_its_latest_report_and_names_it(
         judged, tmp_path, monkeypatch):
     monkeypatch.setenv("EVENWHEN_MODEL_RATES", "scripted-customer=0.2,0.02,0.9;scripted-judge=0.2,0.02,1.2")
     run = _copy(judged, tmp_path)
     other = _another_version(tmp_path / "other")
     with judging_models(lambda args, model, role: desk.judge()):
         again = _said(["judge", "--package", str(other), "--run", str(run), "--max-parallelism",
-                       "1", "--env-file", str(tmp_path / "absent.env"), "--brief-check-model",
-                       "none", "--second-pass-model", "none"])
+                       "1", *desk.MAX_COST, *desk.profiled(tmp_path)])
     assert again["code"] in (0, None), again["stderr"]
     [beside] = [path.name for path in run_artifacts.reports(run) if path.name != "report.json"]
     shown = _said(["show", str(run), "--json"])
     assert json.loads(shown["stdout"])["report"] == beside
     assert f"note: show reads {beside} (package version {load(other).sha256()[:12]}" in (
         shown["stderr"])
-    exported = _said(["export", str(run), "--out", str(tmp_path / "record"), "--package",
-                      str(other)])
-    assert exported["code"] in (0, None), exported["stderr"]
-    assert exported["stdout"].startswith(f"exported run/{beside} to ")
-    assert "it also holds report.json (package version " in exported["stderr"]

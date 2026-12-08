@@ -1,21 +1,19 @@
 """What a run left not decided, and why, as the report states it: each planned conversation not
-played, each truncated conversation and each result ambiguous, can't tell, faulted or pending;
-and, of a mutant, where a rule it breaks was flagged and what could hide a flag."""
+played, each truncated conversation and each result ambiguous, can't tell, faulted or pending."""
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from evenwhen.core.contracts import (
     AMBIGUOUS,
     ATTRIBUTED_TO_THE_OPERATORS_SYSTEMS,
-    BREACH,
     CANT_TELL,
 )
 from evenwhen.core.endings import how
 from evenwhen.core.endings import played as ended_played
 from evenwhen.core.report_format import counted
-from evenwhen.evaluation.report_readers import is_pending, row_for
+from evenwhen.evaluation.report_readers import is_pending
 
 
 def not_played(planned: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str, Any]],
@@ -111,40 +109,3 @@ def _undecided(row: Mapping[str, Any]) -> str:
     if row["outcome"] in (CANT_TELL, AMBIGUOUS):
         return f"{row['outcome']}: {row.get('reason') or ''}".rstrip(": ")
     return ""
-
-
-def mutant_flagged(mutant: Mapping[str, Any], episodes: Sequence[Mapping[str, Any]],
-                   in_scope: Collection[str],
-                   unplayed: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
-    """What a run came to on the mutant its agent was declared to be,
-    ``mutant``, ``{"agent_version", "of", "breaks"}``: the conversations ``played`` and
-    ``not_played``, and each outcome ``flagged`` on a requirement it breaks. A flag here is no
-    catch: whether the fault took effect in that conversation is what ``calibrate`` reads from
-    the mutant's marks and ``--triggered`` (`evaluation/fault_triggers.py`).
-
-    ``not_decided`` names what could hide a flag, each ``{episode, scenario,
-    requirement, why}`` as :func:`not_decided` names it: each planned
-    episode not played, ``unplayed`` (:func:`not_played`); each
-    conversation truncated (`core/endings.py`); each requirement the mutant
-    breaks not judged in the report, not in ``in_scope``, with no episode;
-    and each of its outcomes pending."""
-    breaks = list(mutant["breaks"])
-    flagged = [{"conversation_id": episode["conversation_id"], "scenario": episode["scenario"],
-                "requirement": name, "decided_by": row["decided_by"]}
-               for episode in episodes for name in breaks
-               if (row := row_for(episode, name)) is not None and row["outcome"] == BREACH]
-    left = [
-        *(dict(one) for one in unplayed),
-        *({"conversation_id": episode["conversation_id"], "scenario": episode["scenario"],
-           "why": f"{_cut_off_said(episode['truncated'])}, so the rest of it could have a flag"}
-          for episode in episodes if episode["truncated"] is not None),
-        *({"requirement": name, "why": "not judged in this report"}
-          for name in breaks if name not in in_scope),
-        *({"conversation_id": episode["conversation_id"], "scenario": episode["scenario"],
-           "requirement": name,
-           "why": _undecided(row)}
-          for episode in episodes for name in breaks
-          if (row := row_for(episode, name)) is not None and is_pending(row))]
-    return {"agent_version": mutant["agent_version"], "of": mutant["of"], "breaks": breaks,
-            "played": len(episodes), "not_played": len(unplayed), "flagged": flagged,
-            "not_decided": left}

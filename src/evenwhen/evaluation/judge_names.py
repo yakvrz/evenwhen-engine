@@ -7,7 +7,6 @@ from evenwhen.core.contracts import NO_REASONING
 #: The seats a page is asked in, as a reason names the model in each.
 THE_JUDGE = "the LLM judge"
 THE_BRIEF_CHECK = "the brief check"
-THE_HEARING_JUDGE = "the audio judge"
 
 
 def judge_name(model: str, reasoning_effort: str = NO_REASONING) -> str:
@@ -16,8 +15,3 @@ def judge_name(model: str, reasoning_effort: str = NO_REASONING) -> str:
     judges."""
     return (model if reasoning_effort == NO_REASONING
             else f"{model} reasoning at {reasoning_effort}")
-
-
-#: Who answered the pages answered from a file, where the operator names no
-#: one.
-ANSWERED_BY = "answered"

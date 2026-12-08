@@ -11,6 +11,7 @@ import pytest
 import order_desk_run as desk
 from deadline_run import (
     DEADLINE,
+    UNDER_THE_DEADLINE,
     Held,
     Late,
     Stuck,
@@ -54,19 +55,18 @@ def test_a_run_its_deadline_cuts_short_keeps_what_finished_as_a_run_to_judge(tmp
     assert lineage_of(out)["receipt"] == receipt
     assert cut["judge"].pages == [] and not (out / "report.json").exists()
     said = cut["stderr"]
-    assert f"the {DEADLINE}s limit from --deadline-seconds passed" in said
+    assert f"run: the {DEADLINE}s deadline passed before every planned conversation" in said
     assert "It didn't play 2 of the 4 planned conversations" in said
     assert f"evenwhen run --resume --out-dir {out}" in said
     assert "nothing was judged" in said
     # The call that returned after the run stopped is in no call log.
     logged = [row["output"] for row in read_jsonl(out / "call_logs" / "counterpart.jsonl")]
     assert len(logged) == 6 and not any(CONVERSATIONS[2][0] in one for one in logged)
-    # It is a run like any other: verify passes, cost reads it, judge judges it.
+    # It is a run like any other: verify passes, show reads its cost, judge judges it.
     assert verification.verify_run(out)["lineage"] == verification.VERIFIED
-    assert command(tmp_path, ["cost", str(out), "--rate", "scripted-customer=0.2,0.02,0.9"]
-                 )["code"] == 0
+    assert command(tmp_path, ["show", str(out), "--cost"])["code"] in (0, None)
     judged = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run",
-                              str(out), "--brief-check-model", "none", "--second-pass-model", "none", "--max-parallelism", "1"])
+                              str(out), "--max-parallelism", "1"])
     assert desk.concluded(judged), judged["stderr"]
     report = desk.report(out)
     assert len(report["conversations"]) == 2
@@ -84,8 +84,8 @@ def test_a_run_says_its_pace_once_it_is_known(tmp_path):
     assert len(paced) == 1
     assert paced[0].startswith("pace: 3 of 4 conversations finished in ")
     assert "Playing 1 at a time (--max-parallelism), the run finishes playing about " in paced[0]
-    assert paced[0].endswith("within its deadline of 30m00s (--deadline-seconds 1800). Judging "
-                             "takes extra time")
+    assert paced[0].endswith("within its deadline of 30m00s (deadline_seconds = 1800 under "
+                             "[limits] in the profile). Judging takes extra time")
 
 
 def test_a_call_that_returns_while_the_run_stops_is_logged_and_its_episode_not_played(
@@ -115,12 +115,6 @@ def test_a_call_that_returns_while_the_run_stops_is_logged_and_its_episode_not_p
     units = [row["unit_id"] for row in read_jsonl(out / "call_logs" / "counterpart.jsonl")]
     assert len(set(units)) == len(units)
     assert any(unit.startswith(f"{planned[2]}__attempt_2:") for unit in units)
-    health = command(tmp_path, ["health", str(out)])
-    assert desk.concluded(health), health["stderr"]
-    counterpart = json.loads((out / "call_health.json").read_text())
-    assert '"retry_rate"' in json.dumps(counterpart)
-    assert all(metric["value"] == 0 for component in counterpart["stages"]
-               for metric in component["metrics"] if metric["name"] == "retry_rate")
 
 
 def test_a_deadline_that_passes_while_the_run_judges_stops_the_judging(tmp_path):
@@ -128,12 +122,12 @@ def test_a_deadline_that_passes_while_the_run_judges_stops_the_judging(tmp_path)
     after it, and judging again asks only the rest."""
     out = desk.runs_of(tmp_path) / "judging"
     late = Late(time.monotonic() + float(DEADLINE) + 0.3)
-    played = play(tmp_path, out, "--deadline-seconds", DEADLINE, the_judge=late)
+    played = play(tmp_path, out, profile=UNDER_THE_DEADLINE, the_judge=late)
     assert played["code"] == 1
     assert 1 <= len(late.pages) < len(desk.judge().script)
     assert "passed during judging, and judging stopped there" in (
         played["stderr"])
-    assert f"--run {out}` finishes the judging" in played["stderr"]
+    assert f"--run {out} --max-cost <usd>` finishes the judging" in played["stderr"]
     assert not [path.name for path in out.glob("report.*")]
     assert len(json.loads((out / "answers.json").read_text())["answers"]) == len(late.pages)
     receipt = lineage_of(out)["receipt"]
@@ -141,7 +135,7 @@ def test_a_deadline_that_passes_while_the_run_judges_stops_the_judging(tmp_path)
     assert verification.verify_run(out)["lineage"] == verification.VERIFIED
     the_judge = desk.judge()
     judged = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run", str(out),
-                              "--brief-check-model", "none", "--second-pass-model", "none", "--max-parallelism", "1"],
+                              "--max-parallelism", "1"],
                    the_judge=the_judge)
     assert desk.concluded(judged), judged["stderr"]
     assert len(desk.report(out)["conversations"]) == 4
@@ -155,7 +149,7 @@ def test_a_page_in_flight_at_the_deadline_is_not_waited_for_past_the_grace(tmp_p
     stuck = Stuck()
     started = time.monotonic()
     try:
-        played = play(tmp_path, out, "--deadline-seconds", DEADLINE, the_judge=stuck)
+        played = play(tmp_path, out, profile=UNDER_THE_DEADLINE, the_judge=stuck)
     finally:
         stuck.release.set()
     assert played["code"] == 1
@@ -172,4 +166,4 @@ def test_a_resume_with_nothing_left_to_play_says_how_to_judge_the_run(tmp_path):
     again = resume(tmp_path, out)
     assert desk.concluded(again)
     assert (f"The run isn't judged: `evenwhen judge --package {package_of(tmp_path)} "
-            f"--run {out}` judges it. Nothing was spent") in again["stderr"]
+            f"--run {out} --max-cost <usd>` judges it. Nothing was spent") in again["stderr"]

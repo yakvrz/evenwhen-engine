@@ -37,7 +37,7 @@ from evenwhen.package.library import TakenRule
 from evenwhen.package.recorded import Recorded, as_recorded
 
 #: The package as a run records it beside its episodes.
-PACKAGE_SNAPSHOT_SCHEMA = "evenwhen.package_snapshot.v50"
+PACKAGE_SNAPSHOT_SCHEMA = "evenwhen.package_snapshot.v1"
 
 
 class Refused(RefusedValue):
@@ -156,8 +156,8 @@ def allowed_at_the_start(state: dict[str, Any], records: Mapping[str, Any],
 @dataclass(frozen=True)
 class RequirementData:
     """One of the package's rules as data: its ``name``, ``statement`` and ``section``, the
-    ``references`` it is given, whether it is given the agent's ``instructions`` and a spoken
-    conversation's ``recording`` (:class:`~evenwhen.authoring.words.Requirement`);
+    ``references`` it is given, whether it is given the agent's ``instructions``
+    (:class:`~evenwhen.authoring.words.Requirement`);
     ``reaches_judge``, whether its code can reach ``judge()`` on some conversation
     (:func:`~evenwhen.package.running.can_reach_the_judge`); ``where`` its function is
     defined, its file and its first line; and, for a rule the package takes from a standard by
@@ -169,7 +169,6 @@ class RequirementData:
     section: str
     references: tuple[Reference, ...]
     instructions: bool
-    recording: bool
     reaches_judge: bool
     where: Where
     taken: TakenRule | None = None
@@ -404,7 +403,7 @@ class Package:
             "requirements": [{"name": one.name, "statement": one.statement,
                               "section": one.section,
                               "references": [reference_as_json(held) for held in one.references],
-                              "instructions": one.instructions, "recording": one.recording,
+                              "instructions": one.instructions,
                               "reaches_judge": one.reaches_judge, "where": list(one.where),
                               "taken": None if one.taken is None else as_plain(one.taken)}
                              for one in self.requirements],

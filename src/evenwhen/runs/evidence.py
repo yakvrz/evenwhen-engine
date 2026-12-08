@@ -12,13 +12,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core.contracts import (
-    CALL_RECORD_SCHEMA,
-    NO_AUDIO_CALL_RECORD_SCHEMA,
-    UNFINGERPRINTED_CALL_RECORD_SCHEMA,
-    UNMARKED_CALL_RECORD_SCHEMA,
-    UNPREFIXED_CALL_RECORD_SCHEMA,
-)
 from evenwhen.core.json_contracts import strict_json_loads
 from evenwhen.core.refusal import RefusedValue
 from evenwhen.core.report_format import counted
@@ -66,15 +59,3 @@ def episode_snapshots(run: Path, rows: Sequence[Mapping[str, Any]]) -> dict[str,
         raise RefusedValue(f"{run / SNAPSHOTS}: has snapshots of conversations that aren't in the "
                            f"run: {sorted(taken)}")
     return held
-
-
-def status_of(row: dict[str, object]) -> object:
-    """How a logged attempt ended, read from a row of any schema in
-    :data:`~evenwhen.core.contracts.READABLE_CALL_RECORD_SCHEMAS`: its ``status``, which the two
-    records that name it ``outcome`` hold there."""
-    return (row.get("status") if row.get("schema") in (CALL_RECORD_SCHEMA,
-                                                       NO_AUDIO_CALL_RECORD_SCHEMA,
-                                                       UNPREFIXED_CALL_RECORD_SCHEMA,
-                                                       UNMARKED_CALL_RECORD_SCHEMA,
-                                                       UNFINGERPRINTED_CALL_RECORD_SCHEMA)
-            else row.get("outcome"))

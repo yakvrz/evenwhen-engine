@@ -8,9 +8,7 @@ from typing import Any, NamedTuple
 
 from evenwhen.core.contracts import (
     BREACH,
-    READABLE_REPORT_SCHEMAS,
     REPORT_SCHEMA,
-    report_as_current,
 )
 from evenwhen.core.json_contracts import load_json_object
 from evenwhen.core.refusal import RefusedValue
@@ -26,8 +24,8 @@ SYSTEM_FAILED = "system failed"
 def whole_report(path: Path) -> dict[str, Any]:
     """The report at ``path``, refused where it is not whole and of this
     schema, since what it came to is what a selection rests on."""
-    report = report_as_current(load_json_object(path, str(path)))
-    if report.get("schema") not in READABLE_REPORT_SCHEMAS:
+    report = load_json_object(path, str(path))
+    if report.get("schema") != REPORT_SCHEMA:
         raise RefusedValue(f"{path} has a different schema, {report.get('schema')!r}. Judge the "
                            f"run again with this version of Evenwhen, which reads {REPORT_SCHEMA}")
     refuse_partial(report, str(path))

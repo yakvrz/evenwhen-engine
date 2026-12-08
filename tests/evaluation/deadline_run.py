@@ -20,15 +20,15 @@ from unittest import mock
 import lab_command
 import order_desk_run as desk
 from evenwhen.cli import main as cli
-from evenwhen.core.completion import ProviderCompletion
 from evenwhen.episodes.model_simulated_user import ModelSimulatedUser
 from evenwhen.jobs import in_process
 from order_desk import Judge, trial_reply
 from order_desk_run import CONVERSATIONS, Customer
 from scripted_models import judging_models
 
-#: The deadline the runs are played under.
+#: The deadline the runs are played under, and the profile's sections that set it.
 DEADLINE = "2"
+UNDER_THE_DEADLINE = {"limits": {"deadline_seconds": float(DEADLINE)}}
 
 
 class Held(Customer):
@@ -57,27 +57,18 @@ class Held(Customer):
                 self.left.set()
 
 
-class Billed(Held):
-    """The held customer, at a model the rate tables price that answers
-    without reasoning, as the customer records none, its calls large enough
-    that what they bill shows on a grant."""
-
-    model = "deepseek/deepseek-v4.1-flash"
-
-    def complete_with_metadata(self, prompt: str, *, system: str,
-                               session: str | None = None, cached_prefix: int = 0):
-        drawn = super().complete_with_metadata(prompt, system=system, session=session)
-        return ProviderCompletion(output=drawn.output, model=self.model,
-                                  input_tokens=200_000, output_tokens=20_000)
-
-
 def command(tmp_path: Path, argv: list[str], *, customer=None, the_judge=None,
-            by_model=None) -> dict:
+            by_model=None, profile=None) -> dict:
     """One command, the counterpart and the judge scripted, each judging model ``by_model``
-    gives for its name where it is given, and a paid one reading no env file: its exit status
-    and what it printed."""
+    gives for its name where it is given; ``run`` and ``judge`` under the scripted profile with
+    ``profile``'s sections laid over it, where ``argv`` names none, and held to
+    :data:`order_desk_run.MAX_COST` where it names no limit and doesn't only estimate: its exit
+    status and what it printed."""
     if argv[0] in ("run", "judge"):
-        argv = [*argv, "--env-file", str(tmp_path / "absent.env")]
+        if "--profile" not in argv:
+            argv = [*argv, *desk.profiled(tmp_path, **(profile or {}))]
+        if "--estimate" not in argv and "--max-cost" not in argv:
+            argv = [*argv, *desk.MAX_COST]
     printed, said = io.StringIO(), io.StringIO()
     with mock.patch.object(in_process, "counterpart_source",
                            lambda clients, settings, model: ModelSimulatedUser(customer or Customer())), \
@@ -110,13 +101,13 @@ def package_of(tmp_path: Path) -> Path:
     return written if written.is_dir() else desk.package(tmp_path)
 
 
-def play(tmp_path: Path, out: Path, *extra: str, customer=None, the_judge=None) -> dict:
+def play(tmp_path: Path, out: Path, *extra: str, customer=None, the_judge=None,
+         profile=None) -> dict:
     """``run`` of the order desk's four episodes into ``out``, one at a time."""
     return command(tmp_path, ["run", "--package", str(package_of(tmp_path)), "--out-dir",
-                            str(out), "--agent-version", "desk-v1", "--per-scenario", "4",
-                            "--max-parallelism", "1", "--otlp-port", "0", "--spans-wait-seconds", "0",
-                            "--brief-check-model", "none", "--second-pass-model", "none", *extra],
-                 customer=customer, the_judge=the_judge)
+                              str(out), "--agent-version", "desk-v1", "--per-scenario", "4",
+                              "--max-parallelism", "1", *extra],
+                   customer=customer, the_judge=the_judge, profile=profile)
 
 
 @contextlib.contextmanager
@@ -147,17 +138,19 @@ def passing_when_held(customer: Held):
         yield
 
 
-def stopped_by_its_deadline(tmp_path: Path, out: Path, *extra: str, customer: Held | None = None) -> dict:
+def stopped_by_its_deadline(tmp_path: Path, out: Path, *extra: str, customer: Held | None = None,
+                            profile=None) -> dict:
     """A run of the four episodes its deadline stops in the third: the
     deadline passes as the customer is held there (:func:`passing_when_held`),
     the customer is released once the run has stopped, and its call returns
-    to a run that keeps nothing of it."""
+    to a run that keeps nothing of it. ``profile``'s sections are laid over the scripted
+    profile beside the deadline's."""
     customer = customer or Held(hold=CONVERSATIONS[2][0])
     the_judge = desk.judge()
     try:
         with passing_when_held(customer):
-            played = play(tmp_path, out, "--deadline-seconds", DEADLINE, *extra,
-                          customer=customer, the_judge=the_judge)
+            played = play(tmp_path, out, *extra, customer=customer, the_judge=the_judge,
+                          profile={**UNDER_THE_DEADLINE, **(profile or {})})
     finally:
         customer.release.set()
     assert customer.reached.is_set(), played["stderr"]
@@ -165,10 +158,11 @@ def stopped_by_its_deadline(tmp_path: Path, out: Path, *extra: str, customer: He
     return {**played, "customer": customer, "judge": the_judge}
 
 
-def resume(tmp_path: Path, out: Path, *extra: str, customer=None, the_judge=None) -> dict:
+def resume(tmp_path: Path, out: Path, *extra: str, customer=None, the_judge=None,
+           profile=None) -> dict:
     return command(tmp_path, ["run", "--resume", "--out-dir", str(out), "--max-parallelism", "1",
-                            "--otlp-port", "0", "--spans-wait-seconds", "0", *extra],
-                 customer=customer, the_judge=the_judge)
+                              *extra],
+                   customer=customer, the_judge=the_judge, profile=profile)
 
 
 def lineage_of(out: Path) -> dict:

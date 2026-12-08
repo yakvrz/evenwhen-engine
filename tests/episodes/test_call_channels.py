@@ -196,19 +196,6 @@ def test_a_turn_keeps_how_many_of_its_spans_arrived_and_the_services_they_came_f
     assert (unheard["spans"], unheard["services"]) == (0, [])
 
 
-def test_a_turn_keeps_the_marks_a_mutants_spans_carry_and_a_turn_without_one_has_none(
-        tmp_path):
-    port = _free_port()
-    agent = _Exporting(port, lambda trace: [
-        gen_ai_tool(trace_id=trace, tool="cancel_order", start=1),
-        tool_span(trace_id=trace, name="changed code", start=2,
-                  attributes={"evenwhen.fault_ran": ["cancels_only_once_confirmed"]})])
-    assert _turn(_play(tmp_path, agent, port=port))["fault_ran"] == [
-        ["cancels_only_once_confirmed"]]
-    unmarked = _Exporting(port, lambda trace: [gen_ai_tool(trace_id=trace, tool="cancel_order")])
-    assert "fault_ran" not in _turn(_play(tmp_path / "unmarked", unmarked, port=port))
-
-
 def _said_once_played(tmp_path, capsys, spans_for, resource=None):
     """What a run of two episodes says on stderr of the system it played,
     the agent exporting the spans ``spans_for`` makes under ``resource``."""

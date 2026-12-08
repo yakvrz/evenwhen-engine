@@ -6,8 +6,8 @@ baseline, and the pull request job fetches it, judges it under the package being
 plays the scenarios its file lists and lists the new flags against it, passing unless
 ``FAIL_ON_REGRESSION`` is set and a new code flag fails it, a new flag from the judge alone
 never; a flag a model decided is re-read and listed where the annotator confirms it, a
-second pass past the budget asks no model and stops nothing, a run its budget does not cover
-is not started, and a pull request with no nightly baseline yet is refused."""
+second pass that fails stops nothing, a run ``--max-cost`` does not cover is not started, and a
+pull request with no nightly baseline yet is refused."""
 from __future__ import annotations
 
 import json
@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import textwrap
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -189,7 +190,8 @@ def test_the_nightly_job_runs_on_main_on_a_schedule_and_by_hand_and_keeps_the_ba
     assert "if: github.event_name == 'pull_request'" in jobs["check"]
     played = dict(_steps("baseline"))["Play every scenario"]
     assert "--per-scenario 4" in played and "--scenarios" not in played
-    assert '--second-pass-model "$SECOND_PASS_MODEL"' in played
+    assert "--profile " in played and '--max-cost "$MAX_COST_USD"' in played
+    assert '"$SECOND_PASS_MODEL"' in jobs["baseline"]
     kept = _step("baseline", "Keep the run as the baseline")
     assert "uses: actions/upload-artifact@v4" in kept and "name: evenwhen-baseline" in kept
     assert "include-hidden-files: true" in kept
@@ -276,6 +278,11 @@ def _run_job(job: str, checkout: Path, env: dict[str, str]) -> list[dict]:
     return ran
 
 
+def _profile_of(argv: list[str]) -> dict:
+    """The profile a command's arguments name."""
+    return tomllib.loads(Path(argv[argv.index("--profile") + 1]).read_text(encoding="utf-8"))
+
+
 def _env(checkout: Path, runner: Path, run_dir: str, **set_to: str) -> dict[str, str]:
     """A job's environment as GitHub gives it in ``checkout``, with ``set_to`` over it."""
     env = {key: value for key, value in os.environ.items()
@@ -319,7 +326,7 @@ def _nightly(model: str, effort: str, version: str, reader: str) -> Path:
         main = _checkout(where / "main")
         env = _env(main, where / "main-runner", NIGHTLY_RUN_DIR, SECOND_PASS_MODEL=model,
                    SECOND_PASS_EFFORT=effort, EVENWHEN_TEST_ARTIFACTS=str(where / "artifacts"),
-                   BUDGET_LIMIT_USD="5", BUDGET="", EVENWHEN_SCRIPTED_FLAG_SHARE="",
+                   MAX_COST_USD="5", EVENWHEN_SCRIPTED_FLAG_SHARE="",
                    EVENWHEN_SCRIPTED_AGENT_VERSION=version, EVENWHEN_SCRIPTED_READER=reader)
         steps = _run_job("baseline", main, env)
         assert steps[-1]["code"] == 0, steps[-1]
@@ -328,8 +335,7 @@ def _nightly(model: str, effort: str, version: str, reader: str) -> Path:
     return _BUILT_ONCE(f"nightly-{model}-{effort}-{version}-{reader}".replace("/", "_"), play)
 
 
-def _build(tmp_path: Path, version: str, limit: str = "5", budget: str = "",
-           reader: str = "keeps", second_pass: bool = True,
+def _build(tmp_path: Path, version: str, limit: str = "10", reader: str = "keeps", second_pass: bool = True,
            of_the_baseline: str = "keeps-the-policy", baseline_reader: str | None = None,
            nightly: bool = True, reworded: bool = False, scenarios: str | None = None,
            effort: str | None = None, fail_on_regression: bool = False,
@@ -337,8 +343,7 @@ def _build(tmp_path: Path, version: str, limit: str = "5", budget: str = "",
     """The workflow on the scripted order desk: the nightly job on main's checkout, playing
     the release ``of_the_baseline`` with its second pass coming to ``baseline_reader``, or to
     ``reader`` where none is given, unless ``nightly`` is false; then the pull request job on a
-    checkout of its own, whose agent is ``version``, under the budget limit ``limit``, with
-    ``EVENWHEN_BUDGET`` set to ``budget``, empty as GitHub gives a variable not set. The pull
+    checkout of its own, whose agent is ``version``, held to ``limit`` dollars. The pull
     request rewords C where ``reworded`` is true, and lists the scenarios ``scenarios`` holds,
     in the file ``EVENWHEN_SCENARIOS`` names, where it is given. The second pass's model comes
     to ``reader``, ``SECOND_PASS_MODEL`` is none where ``second_pass`` is false, its
@@ -360,8 +365,6 @@ def _build(tmp_path: Path, version: str, limit: str = "5", budget: str = "",
         nightly_steps = json.loads((played / "steps.json").read_text(encoding="utf-8"))
         shutil.copytree(tmp_path / "main" / NIGHTLY_RUN_DIR, artifacts / "evenwhen-baseline")
     checkout = _checkout(tmp_path / "pr")
-    if (tmp_path / "grants").is_dir():
-        shutil.copytree(tmp_path / "grants", checkout / "grants")
     if reworded:
         _reword(checkout / "order_desk")
     if scenarios is not None:
@@ -369,7 +372,7 @@ def _build(tmp_path: Path, version: str, limit: str = "5", budget: str = "",
         (checkout / "ci" / "scenarios.txt").write_text(scenarios, encoding="utf-8")
     runner = tmp_path / "runner"
     env = _env(checkout, runner, RUN_DIR, **shared, BASELINE=BASELINE,
-               BUDGET_LIMIT_USD=limit, BUDGET=budget, EVENWHEN_SCRIPTED_FLAG_SHARE=flag_share,
+               MAX_COST_USD=limit, EVENWHEN_SCRIPTED_FLAG_SHARE=flag_share,
                SCENARIOS="ci/scenarios.txt" if scenarios is not None else "",
                FAIL_ON_REGRESSION="true" if fail_on_regression else "",
                EVENWHEN_TEST_NIGHTLY=NIGHTLY_RUN_ID if nightly else "",
@@ -426,9 +429,6 @@ def test_a_build_with_nothing_new_goes_on(tmp_path):
     assert "nothing to re-read" in built["steps"][-2]["stdout"]
     assert not (built["run"] / "labels.jsonl").exists()
     assert "second_pass" not in _comparison(built)
-    # With no budget named, the build writes one of the limit, and the run cites it.
-    cited = _cited(built)
-    assert (cited["path"], cited["approved_usd"]) == (str(built["runner"] / "budget.json"), 5)
 
 
 def test_a_new_code_flag_is_listed_and_the_job_passes(tmp_path):
@@ -535,55 +535,6 @@ def _the_run(built: dict) -> dict:
     return next(one for one in built["steps"] if one["step"] == THE_RUN)
 
 
-def _left_out(built: dict) -> None:
-    """The run's step asked no model of the second pass, said so as a warning and in the
-    summary, and exited 0, and the build went on to the list and passed."""
-    ran = _the_run(built)
-    assert ran["code"] == 0 and built["code"] == 0, built["steps"]
-    said = "the second pass by openai/gpt-6.1-terra at high is left out"
-    assert f"::warning::{said}" in ran["stdout"] and said in built["summary"]
-    assert "not re-read" in ran["stdout"]
-    assert "::error::" not in ran["stdout"]
-    assert not list(built["run"].glob("report.*+selection-*"))
-    assert built["steps"][-1]["step"] == THE_LIST
-
-
-def _committed_budget(tmp_path: Path, usd: str) -> str:
-    """A budget the repository holds, written with `evenwhen budget`, by its
-    path from the checkout."""
-    (tmp_path / "grants").mkdir()
-    assert desk.exited(["budget", "--out", str(tmp_path / "grants" / "ci.json"),
-                        "--approved-usd", usd, "--scope", "Does each build keep its policy?",
-                        "--approved-on", "2026-10-01"]) in (0, None)
-    return "grants/ci.json"
-
-
-def _reserves_the_first_pass(tmp_path: Path) -> float:
-    """What a run of the version that says too little reserves, with the estimate taking it that
-    no prompt comes to a flag."""
-    probe = tmp_path / "probe"
-    probe.mkdir()
-    built = _build(probe, "says-too-little", flag_share="0")
-    return json.loads((built["run"] / "lineage.json").read_text(encoding="utf-8"))[
-        "config"]["estimate"]["cost_usd"]["usd_reserved"]
-
-
-def test_a_second_pass_past_the_budget_asks_no_model_and_stops_nothing(tmp_path):
-    """The estimate assumed no flag, so the budget fits the run and has too little left for the
-    second pass once one comes: the flag it did not read counts, and the list says it was not
-    re-read."""
-    given = tmp_path / "given"
-    given.mkdir()
-    budget = _committed_budget(given, str(_reserves_the_first_pass(tmp_path) * 1.01))
-    built = _build(given, "says-too-little", budget=budget, flag_share="0")
-    _left_out(built)
-    assert "## New flags from the LLM judge: 1" in built["summary"]
-    held = _comparison(built)["second_pass"]
-    assert held["annotator"] == _reader()[2]
-    assert held["candidate"] == {"confirmed": 0, "rejected": 0, "not_re_read": 1}
-    assert _comparison(built)["new_flags"][0]["not_re_read"] is True
-
-
 def test_a_second_pass_that_fails_stops_nothing_and_says_so(tmp_path):
     built = _build(tmp_path, "says-too-little", reader="fails")
     ran = _the_run(built)
@@ -604,20 +555,6 @@ def test_a_run_and_a_baseline_with_no_second_pass_go_on(tmp_path):
     assert "second_pass" not in _comparison(built)
 
 
-@pytest.mark.parametrize("named", [False, True])
-def test_the_second_pass_is_billed_to_the_budget_the_run_was_billed_to(tmp_path, named):
-    budget = _committed_budget(tmp_path, "4") if named else ""
-    built = _build(tmp_path, "says-too-little", budget=budget)
-    assert built["code"] == 0, built["steps"][-1]
-    held = built["checkout"] / budget if named else built["runner"] / "budget.json"
-    bill = [json.loads(line) for line in Path(f"{held}.ledger.jsonl").read_text(
-        encoding="utf-8").splitlines()]
-    assert {Path(line["run_dir"]).name for line in bill if "run_dir" in line} <= {
-        Path(RUN_DIR).name, Path(BASELINE).name}
-    assert sum(1 for line in bill if line.get("reserves")
-               and Path(line.get("run_dir", "")).name == Path(RUN_DIR).name) == 2
-
-
 def test_a_model_that_does_not_reason_is_named_as_the_table_names_it(tmp_path):
     built = _build(tmp_path, "says-too-little", effort="none")
     assert built["code"] == 0, built["steps"][-1]
@@ -628,7 +565,7 @@ def test_a_model_that_does_not_reason_is_named_as_the_table_names_it(tmp_path):
 def test_the_jobs_timeout_outlasts_the_runs_deadline(job):
     """The run stops itself and says why at its deadline, which a job killed first cannot."""
     text = _jobs()[job]
-    deadline = int(re.search(r"--deadline-seconds (\d+)", text).group(1))
+    deadline = int(re.search(r"deadline_seconds = (\d+)", text).group(1))
     assert int(re.search(r"timeout-minutes: (\d+)", text).group(1)) * 60 > deadline
 
 
@@ -664,8 +601,7 @@ def test_the_check_fetches_the_latest_nightly_run_of_main_and_judges_it_under_it
     [judged] = _commands(built, "judge")
     assert judged[:5] == ["judge", "--package", "order_desk", "--run", BASELINE]
     model, effort, _ = _reader()
-    assert judged[judged.index("--second-pass-model") + 1] == model
-    assert judged[judged.index("--second-pass-reasoning-effort") + 1] == effort
+    assert _profile_of(judged)["second_pass"] == {"model": model, "reasoning_effort": effort}
     # Judged under the package it played, the baseline's own report stands, and the judging
     # asked nothing.
     assert sorted(path.name for path in built["baseline"].glob("report*.json")) == ["report.json"]
@@ -710,9 +646,9 @@ def test_a_pull_request_plays_the_scenarios_its_file_lists_or_every_one(tmp_path
     built = _build(tmp_path, "keeps-the-policy", scenarios=listed)
     assert built["code"] == 0, built["steps"][-1]
     for argv in _commands(built, "run"):
-        named = argv[argv.index("--scenarios") + 1:argv.index("--estimate")
-                     if "--estimate" in argv else argv.index("--deadline-seconds")] if (
-            "--scenarios" in argv) else None
+        after = argv[argv.index("--scenarios") + 1:] if "--scenarios" in argv else None
+        named = after and after[:next((at for at, one in enumerate(after)
+                                       if one.startswith("--")), len(after))]
         assert named == played, argv
     said = (f"Playing the scenarios ci/scenarios.txt lists: {SCENARIO}" if played
             else "Playing every scenario.")
@@ -731,57 +667,27 @@ def test_a_scenarios_file_named_that_is_missing_plays_every_scenario_and_warns(t
         "the repository, so every scenario is played.", "Playing every scenario."]
 
 
-def _cited(built: dict) -> dict:
-    """The budget the built run's lineage cites."""
-    return json.loads((built["run"] / "lineage.json").read_text(encoding="utf-8"))[
-        "grant"]["cited"]
-
-
-def test_a_build_cites_the_budget_the_repository_holds_and_writes_none(tmp_path):
-    """With EVENWHEN_BUDGET naming a budget the repository holds, the estimate
-    says what it has left, the run cites it and bills it, and the build
-    writes no budget of its own."""
-    budget = _committed_budget(tmp_path, "4")
-    built = _build(tmp_path, "keeps-the-policy", budget=budget)
-    assert built["code"] == 0, built["steps"][-1]
-    assert "Budget: $0.0000 billed of $4.0000 approved, $4.0000 left" in built["summary"]
-    cited = _cited(built)
-    assert (cited["path"], cited["approved_usd"]) == (budget, 4)
-    assert (built["checkout"] / "grants" / "ci.json.ledger.jsonl").is_file()
-    assert not (built["runner"] / "budget.json").exists()
-
-
-def test_a_budget_named_that_is_missing_starts_nothing(tmp_path):
-    built = _build(tmp_path, "keeps-the-policy", budget="grants/none.json")
-    assert [one["step"] for one in built["steps"]] == [*BEFORE_THE_ESTIMATE, "Estimate the run"]
-    assert built["code"] == 1
-    assert not built["run"].exists()
-
-
-@pytest.mark.parametrize("named", [False, True])
-def test_a_run_its_budget_does_not_cover_is_not_started(tmp_path, named):
+def test_a_run_its_max_cost_does_not_cover_is_not_started(tmp_path):
     """Judging the baseline asks nothing, every prompt answered and every flag re-read by the
-    nightly job, so it reserves nothing and fits, and the run does not."""
-    budget = _committed_budget(tmp_path, "0.000001") if named else ""
-    built = _build(tmp_path, "keeps-the-policy", limit="0.001", budget=budget)
+    nightly job, so it could cost nothing and fits, and the run does not."""
+    built = _build(tmp_path, "keeps-the-policy", limit="0.001")
     assert [one["step"] for one in built["steps"]] == [
         *BEFORE_THE_ESTIMATE, "Estimate the run", THE_BASELINE_JUDGED, THE_RUN]
     assert built["code"] == 1
-    assert "that doesn't fit, so it'll be refused before any model call" in built["summary"]
-    assert "needs a larger budget" in built["steps"][-1]["stdout"]
+    assert "above --max-cost 0.001, so nothing was started" in built["steps"][-1]["stdout"]
     assert "::error::Evenwhen stopped before it wrote a report" in built["steps"][-1]["stdout"]
     assert not built["run"].exists()
 
 
-def test_a_baseline_its_budget_does_not_cover_judging_starts_no_run(tmp_path):
+def test_a_baseline_its_max_cost_does_not_cover_judging_starts_no_run(tmp_path):
     """The pull request rewords a rule, so judging the baseline asks its new prompts and prices
-    a second pass over a share of them, which the budget can't cover: the judging is refused
-    before any model call, and the run never starts."""
+    a second pass over a share of them, which ``--max-cost`` can't cover: the judging is
+    refused before any model call, and the run never starts."""
     built = _build(tmp_path, "keeps-the-policy", limit="0.001", reworded=True)
     assert [one["step"] for one in built["steps"]] == [
         *BEFORE_THE_ESTIMATE, "Estimate the run", THE_BASELINE_JUDGED]
     assert built["code"] == 1
-    assert "this judging needs a larger budget" in built["steps"][-1]["stdout"]
+    assert "above --max-cost 0.001, so nothing was started" in built["steps"][-1]["stdout"]
     assert "::error::Evenwhen could not judge the baseline under this package (exit 1)" in (
         built["steps"][-1]["stdout"])
     assert not built["run"].exists()

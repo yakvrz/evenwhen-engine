@@ -36,8 +36,7 @@ def estimate_figures(estimate: Mapping[str, Any]) -> list[tuple[str, str, float,
 
     ``evenwhen_side`` is False under an ``*_informational`` subtree — the
     agent's turns run on the operator's infrastructure and are never our spend, so
-    folding them into one headline number would overstate what the operator is
-    approving.
+    folding them into one headline number would overstate what the run spends.
 
     A numeric leaf repeating an ancestor's key and value is reported once,
     unless it belongs to a block priced at its own model, which is a component
@@ -91,7 +90,7 @@ def _count(value: float) -> str:
 
 
 #: What the estimate's printed JSON calls a key a run's lineage keeps under another name.
-_PRINTED_KEYS = {"counterpart": "simulated_user", "hearing": "audio_judge",
+_PRINTED_KEYS = {"counterpart": "simulated_user",
                  "attempts_per_episode": "attempts_per_conversation",
                  "attempted_episodes_upper_bound": "attempted_conversations_upper_bound",
                  "ceiling": "upper_bound_basis"}
@@ -110,13 +109,12 @@ def estimate_as_printed(value: Any) -> Any:
 
 def _label_shown(label: str) -> str:
     """A figure's label as the estimate prints it, in the words the report uses."""
-    return (label.replace("counterpart", "simulated_user").replace("episode", "conversation")
-            .replace("hearing", "audio_judge"))
+    return (label.replace("counterpart", "simulated_user").replace("episode", "conversation"))
 
 
 def _reserve_on_a_call(estimate: Mapping[str, Any]) -> list[str]:
-    """On a spoken run, how long the likely figure and the one a budget must cover take a call
-    to last, and what else the second allows for, in a line; on any other, nothing."""
+    """On a spoken run, how long the likely figure and the high one take a call to last, and
+    what else the second allows for, in a line; on any other, nothing."""
     playing = estimate.get("playing") or {}
     if "transcribing" not in estimate or "seconds_a_call" not in playing:
         return []
@@ -127,22 +125,21 @@ def _reserve_on_a_call(estimate: Mapping[str, Any]) -> list[str]:
               else f"from this package's {measured} recorded calls" if measured
               else "a typical call")
     again = float(playing.get("played_again_share", 1.0))
-    return [f"  The likely figure takes each call to last {likely:g} seconds, {source}; what a "
-            f"budget must cover takes {reserved:g} seconds, allows for {again:.0%} of the "
+    return [f"  The likely figure takes each call to last {likely:g} seconds, {source}; the high "
+            f"figure takes {reserved:g} seconds, allows for {again:.0%} of the "
             "conversations being played again, as one that fails before the agent replies is, "
             "and for the judging's measured spread."]
 
 
 def render_estimate(estimate: Mapping[str, Any]) -> str:
-    """The operator-facing form of what a run costs in model calls, which ``--budget`` limits:
-    the likely bill and what a
-    grant must cover on the first line, the ceiling on the second, then each
+    """The operator-facing form of what a run costs in model calls: the likely bill and a high
+    figure on the first line, the upper bound ``--max-cost`` is held to on the second, then each
     stage's figures, a line each, then two lines on what the figures are
     and where what each stands on is. Never the whole structure, and never
     the prose a figure stands on, which the JSON on stdout holds.
 
     The first line is ``cost_usd.usd_projected``, the likely bill, and
-    ``cost_usd.usd_reserved``, the figure the grant gate reserves; the
+    ``cost_usd.usd_reserved``, which allows for the measured spread; the
     second, ``cost_usd.usd_at_the_token_cap``, named as the ceiling it is
     and with what it assumes: on a spoken run, which prices its transcriber,
     every attempt's call lasting ``--max-call-seconds`` besides every reply
@@ -157,20 +154,20 @@ def render_estimate(estimate: Mapping[str, Any]) -> str:
     else:
         calls = ("every attempt's call lasting --max-call-seconds, and "
                  if "transcribing" in estimate else "")
-        lines = [f"model cost: likely ${float(stated['usd_projected']):.4f}, and a budget must "
-                 f"cover ${float(stated['usd_reserved']):.4f}: Evenwhen's model calls on your "
-                 "provider keys, which --budget limits. The agent's own model calls aren't "
-                 "included", *_reserve_on_a_call(estimate),
-                 f"model cost upper bound: ${float(stated['usd_at_the_token_cap']):.4f}. This "
-                 f"isn't a forecast, and a budget doesn't have to cover it: it assumes {calls}"
+        lines = [f"model cost: likely ${float(stated['usd_projected']):.4f}, "
+                 f"${float(stated['usd_reserved']):.4f} at the high end of the measured spread: "
+                 "Evenwhen's model calls on your provider keys. The agent's own model calls "
+                 "aren't included", *_reserve_on_a_call(estimate),
+                 f"model cost upper bound: ${float(stated['usd_at_the_token_cap']):.4f}, which "
+                 f"--max-cost must cover. This isn't a forecast: it assumes {calls}"
                  "every possible model call, at its model's most expensive route, with its reply "
                  "at the token limit"]
     for kind, label, value, evenwhen_side in estimate_figures(estimate):
         shown = f"${value:>10.4f}" if kind == "usd" else f"{_count(value):>11}"
         note = "" if evenwhen_side else "   (the agent's side: your key pays)"
         lines.append(f"  {shown}  {_label_shown(label)}{note}")
-    lines.append("  In the JSON, the likely cost is estimate.cost_usd.usd_projected, what a "
-                 "budget must cover is estimate.cost_usd.usd_reserved and the upper bound is "
+    lines.append("  In the JSON, the likely cost is estimate.cost_usd.usd_projected, the high "
+                 "figure is estimate.cost_usd.usd_reserved and the upper bound is "
                  "estimate.cost_usd.usd_at_the_token_cap.")
     lines.append("  Each stage's basis and spread_basis, which explain each figure, are in the "
                  "full estimate: the JSON on stdout.")
@@ -179,7 +176,6 @@ def render_estimate(estimate: Mapping[str, Any]) -> str:
         every = float(second_pass["usd_every_prompt_flagged"])
         lines.append(f"second pass: likely ${float(second_pass['usd']):.4f} by "
                      f"{second_pass['model']}, ${every:.4f} if every prompt gets a flag. The "
-                     "figures above include the likely cost. Its flags aren't known yet, so it's "
-                     "priced again under the same budget once they are, and skipped with a "
-                     f"warning if it doesn't fit. It assumes {second_pass['assumes']}.")
+                     "figures above include the likely cost. It runs under the same --max-cost. "
+                     f"It assumes {second_pass['assumes']}.")
     return "\n".join(lines)

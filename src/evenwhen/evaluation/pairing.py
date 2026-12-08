@@ -26,8 +26,7 @@ here (`evaluation/versions.py`); nothing else is held equal.
 Two reports of one run judged apart are refused with the rest, and say so:
 what judging the same conversations apart moved is the judging's, and it is
 compared pair by pair (`evaluation/judgings_compared.py`, which ``compare
---paired`` gives such reports to) and measured against what was read
-(``calibrate --compare``), not here.
+--paired`` gives such reports to), not here.
 
 Start snapshots are shown, never held equal. Each episode is played on a
 fresh account the scenario's body sets up, from a seed that is the same for
@@ -55,7 +54,7 @@ from pathlib import Path
 from typing import Any
 
 from evenwhen.core import command_line
-from evenwhen.core.contracts import NO_REASONING, READABLE_REPORT_SCHEMAS, REPORT_SCHEMA
+from evenwhen.core.contracts import NO_REASONING, REPORT_SCHEMA
 from evenwhen.core.judge_protocol import PROTOCOL_VERSION
 from evenwhen.core.refusal import RefusedValue
 from evenwhen.environment.states import START
@@ -246,12 +245,12 @@ def _one_run(left: Mapping[str, Any], right: Mapping[str, Any], *,
     run = (left.get("run") or {}).get("run_id")
     if not run or run != (right.get("run") or {}).get("run_id"):
         return ""
-    how = ("use `evenwhen calibrate --package <package> --run <run> --compare <first> <second>`, "
-           "with" if command else "calibrate the run comparing")
+    how = ("use `evenwhen compare --paired <first> <second>`, with" if command
+           else "compare them as two judgings, with")
     return (f"Both reports are of run {run}, judged separately. A paired comparison needs two "
             "runs judged the same way, so that any change it finds comes from the agent. To "
-            f"measure a change in judging on the same conversations against labels, {how} two "
-            f"reports of {REPORT_SCHEMA}")
+            f"see what changed in the judging of the same conversations, {how} two reports of "
+            f"{REPORT_SCHEMA}")
 
 
 def require_this_schema(left: Mapping[str, Any], right: Mapping[str, Any]) -> None:
@@ -260,7 +259,7 @@ def require_this_schema(left: Mapping[str, Any], right: Mapping[str, Any]) -> No
     match the other side's."""
     other = [(side, report.get("schema")) for side, report in (("left", left),
                                                                 ("right", right))
-             if report.get("schema") not in READABLE_REPORT_SCHEMAS]
+             if report.get("schema") != REPORT_SCHEMA]
     if not other:
         return
     said = " and ".join(f"the {side} report is {schema!r}" for side, schema in other)
@@ -347,8 +346,9 @@ def _judge_flags(judge: tuple[str, str], command: bool = True) -> str:
     the judge by name."""
     if not command:
         return f"the judge {judge_name(*judge)}" if judge[0] else "a judge"
-    named = ["--judge-model", judge[0], "--judge-reasoning-effort", judge[1]] if judge[0] else []
-    return f"`{command_line.command(['evenwhen', 'judge', *named])}`"
+    named = ["--judge-model", judge[0]] if judge[0] else []
+    effort = f" with {judge[1]} reasoning effort" if judge[0] and judge[1] else ""
+    return f"`{command_line.command(['evenwhen', 'judge', *named])}`{effort}"
 
 
 def played(held: Mapping[str, Any]) -> set[tuple[str, str, int]]:

@@ -33,8 +33,7 @@ requirements' statements name: a text, read from the file at ``path``, relative
 to the package's directory, as the package loads (:func:`loading`), and ``name``
 its label on the prompts. A requirement gives the references its statement names,
 ``given=(...)``, ``INSTRUCTIONS`` where what the operator told the agent is
-evidence it needs, and ``RECORDING`` where it is judged by the audio judge on
-a spoken conversation's recording; its prompt gives each under its name, and nothing it
+evidence it needs; its prompt gives each under its name, and nothing it
 is not given. Every prompt gives the tools' descriptions, so no requirement is
 given them.
 
@@ -80,9 +79,8 @@ class Requirement:
     of the module of ``requirements/`` that declares it, empty for a package
     whose requirements are one file. The load sets the section. Its
     ``references`` are those its statement names, in the order the package
-    declares them, ``instructions`` whether what the operator told the agent is
-    given it, and ``recording`` whether a spoken conversation's recording is
-    (``given=``)."""
+    declares them, and ``instructions`` whether what the operator told the agent
+    is given it (``given=``)."""
 
     name: str
     statement: str
@@ -90,7 +88,6 @@ class Requirement:
     section: str = ""
     references: tuple[Reference, ...] = ()
     instructions: bool = False
-    recording: bool = False
 
 
 @dataclass(frozen=True)
@@ -118,24 +115,8 @@ class _Instructions:
 INSTRUCTIONS = _Instructions()
 
 
-class _Recording:
-    """A spoken conversation's recording, given to a rule judged by the audio
-    judge: ``@requirement(statement=..., given=(RECORDING,))``. The prompt
-    then includes the recording, with the agent's track and the simulated
-    user's, and a flag can quote a span of it by its times and the words heard
-    there. A rule not given it is judged on the transcript. A package with no
-    voice endpoint can't use it."""
-
-    def __repr__(self) -> str:
-        return "RECORDING"
-
-
-#: A spoken conversation's recording, given to a requirement judged by the
-#: audio judge: ``@requirement(statement=..., given=(RECORDING,))``.
-RECORDING = _Recording()
-
 #: What a requirement may be given beside its references.
-_GIVEN = (_Instructions, _Recording)
+_GIVEN = (_Instructions,)
 
 
 def requirement(*declared: Any, statement: Any = UNGIVEN,
@@ -147,8 +128,7 @@ def requirement(*declared: Any, statement: Any = UNGIVEN,
     ``AGENT_NAME``. Spacing in it is collapsed to single spaces. ``given`` is
     what the judge sees besides the conversation, the tools' descriptions and
     the records: each reference the statement names, ``INSTRUCTIONS`` if what
-    you told the agent is evidence the rule needs, and ``RECORDING`` if the
-    audio judge judges it on a spoken conversation's recording. A rule given
+    you told the agent is evidence the rule needs. A rule given
     nothing is judged on the conversation, with its calls and results, the
     tools' descriptions and the records alone."""
     if declared:
@@ -165,18 +145,16 @@ def requirement(*declared: Any, statement: Any = UNGIVEN,
     if not isinstance(given, (tuple, list)):
         raise TypeError(f"@requirement(given={given!r}): given must be a tuple of the references "
                         "the statement names, plus INSTRUCTIONS if what you told the agent is "
-                        "evidence it needs, and RECORDING if the audio judge judges it")
+                        "evidence it needs")
     for one in given:
         if not isinstance(one, (Reference, *_GIVEN)):
             raise TypeError(f"@requirement(given=...) has {one!r}: each thing given must be a "
-                            "reference, declared with reference(name, path), INSTRUCTIONS or "
-                            "RECORDING")
+                            "reference, declared with reference(name, path), or INSTRUCTIONS")
     repeated = [one for at, one in enumerate(given) if any(one is other for other in given[:at])]
     if repeated:
         raise ValueError(f"@requirement(given=...) gives {repeated[0]!r} twice")
     references = tuple(one for one in given if isinstance(one, Reference))
     instructions = any(one is INSTRUCTIONS for one in given)
-    recording = any(one is RECORDING for one in given)
 
     def declare(function: Callable[[], None]) -> Requirement:
         if not inspect.isfunction(function):
@@ -185,7 +163,7 @@ def requirement(*declared: Any, statement: Any = UNGIVEN,
             raise TypeError(f"the rule {function.__name__} takes parameters. A rule's function "
                             "takes none, and reads the conversation through the authoring API")
         return Requirement(function.__name__, said, function, references=references,
-                           instructions=instructions, recording=recording)
+                           instructions=instructions)
 
     return declare
 
@@ -196,7 +174,7 @@ def requirement(*declared: Any, statement: Any = UNGIVEN,
 requirement.__signature__ = inspect.Signature([  # type: ignore[attr-defined]
     inspect.Parameter("statement", inspect.Parameter.KEYWORD_ONLY, annotation="str"),
     inspect.Parameter("given", inspect.Parameter.KEYWORD_ONLY, default=(),
-                      annotation="tuple[Reference | INSTRUCTIONS | RECORDING, ...]")],
+                      annotation="tuple[Reference | INSTRUCTIONS, ...]")],
     return_annotation="Callable[[Callable[[], None]], Requirement]")
 
 
@@ -325,7 +303,7 @@ def metric(*declared: Any, unit: Any = UNGIVEN) -> Callable[[Callable[[], Any]],
 def standard(name: str, version: int, *, rules: Any = None, removed: Any = (),
              parameters: Any = None) -> Adoption:
     """Take ready-made rules from a standard Evenwhen publishes, such as
-    ``standard("Statements", 5, rules=("says_an_action_happened_only_once_confirmed",))``.
+    ``standard("Statements", 1, rules=("says_an_action_happened_only_once_confirmed",))``.
     Nothing from a standard applies unless the package takes it. Each rule taken
     is one of the package's rules, judged like the package's own, with the
     standard's sentence as its statement, in the standard's order. ``name`` and

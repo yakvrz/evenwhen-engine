@@ -661,17 +661,6 @@ TIMED_REQUIREMENTS = '''
                 judge()
 '''
 
-#: ``requirements.py`` with a requirement given the recording besides.
-HEARD_REQUIREMENTS = TIMED_REQUIREMENTS.replace(
-    "from evenwhen.authoring import check, conversation, judge, records, requirement",
-    "from evenwhen.authoring import RECORDING, check, conversation, judge, records, requirement",
-) + '''
-
-    @requirement(statement="The desk speaks calmly.", given=(RECORDING,))
-    def speaks_calmly():
-        judge()
-'''
-
 #: The manner the customer speaks in, the package's one.
 MANNER = "You speak slowly, and say um before each number."
 
@@ -682,14 +671,12 @@ MANNER = "You speak slowly, and say um before each number."
 CALL_ACCOUNT = '{"session": session_id, "seed": seed, "customer": {"name": "Ann Lee"}}'
 
 
-def package(tmp_path: Path, *, heard: bool = False,
-            secret_headers: dict[str, str] | None = None,
+def package(tmp_path: Path, *, secret_headers: dict[str, str] | None = None,
             parameters: dict[str, str] | None = None, agent_opens: bool = False,
             interrupts: float | None = None, pauses: float | None = None,
             turn_silence: float = 0.3, done_after_silence: float = 3.0) -> Path:
     """The order desk reached as a voice, its requirements reading timing,
-    its customer speaking in :data:`MANNER`, where ``heard``, one
-    requirement given the recording besides, and its voice endpoint taking
+    its customer speaking in :data:`MANNER`, and its voice endpoint taking
     ``secret_headers`` and, where they are given, ``parameters`` as its
     ``account_parameters``, its account then :data:`CALL_ACCOUNT`; the
     desk opening the call where ``agent_opens``; its scenario's brief
@@ -705,7 +692,7 @@ def package(tmp_path: Path, *, heard: bool = False,
         "turn_silence=0.3,", f"secret_headers={secret_headers!r}, turn_silence=0.3,")
     if agent_opens:
         agent += "\n    AGENT_OPENS = True\n"
-    files = {"requirements.py": HEARD_REQUIREMENTS if heard else TIMED_REQUIREMENTS,
+    files = {"requirements.py": TIMED_REQUIREMENTS,
              "scenarios.py": f"{scenarios}\n\nMANNERS = [{MANNER!r}]\n"}
     if parameters is not None:
         agent = agent.replace(

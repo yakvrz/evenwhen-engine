@@ -53,12 +53,6 @@ def adopted(adoptions: Sequence[Adoption], own: Sequence[Requirement],
                    else tuple(name for name in held if name not in one.rules))
         refused = [*named, *standard.refused(removed, one.parameters, list(tools))]
         reasons += [f"{said} {reason}" for reason in refused]
-        if speaks is None:
-            reasons += [f"{said} takes the rule {rule.name!r}, which the audio judge judges on the "
-                        "recording, but agent.py doesn't declare speaks = voice_endpoint(...), so "
-                        "no conversation in the package has a recording. Remove the rule"
-                        for rule in standard.rules
-                        if rule.recording and rule.name not in removed]
         if not refused:
             found += [(requirement, one) for requirement
                       in taken(standard, removed, one.parameters, names)]
@@ -87,7 +81,7 @@ def taken(standard: ListedStandard, removed: Sequence[str], parameters: Mapping[
     named = dict(zip((AGENT, PERSON), names, strict=True))
     return tuple(
         RequirementData(one.name, one.said(named, parameters), standard.label,
-                        one.references(parameters), one.instructions, one.recording,
+                        one.references(parameters), one.instructions,
                         one.reaches_judge, one.where,
                         TakenRule(one.name, standard.name, standard.version, value_as_json(
                             {name: parameters[name] for name in one.parameters})))

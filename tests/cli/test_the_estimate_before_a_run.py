@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 import order_desk_run as desk
+from conftest import write_profile
 from deadline_run import command, package_of, price_and_shorten
 from evenwhen.estimates import token_priors
 from evenwhen.estimates.chat import likely_replies
@@ -38,11 +39,15 @@ def _said(ran: dict) -> list[str]:
     return [line for line in ran["stderr"].splitlines() if not line.startswith(("note", "warning"))]
 
 
+def _unreasoned(tmp_path: Path) -> Path:
+    """The scripted profile, its judge reasoning at none."""
+    return write_profile(tmp_path / "unreasoned.toml", judge={"reasoning_effort": "none"})
+
+
 def test_the_estimate_prints_the_model_cost(tmp_path):
     ran = _ran("run", "--package", package_of(tmp_path), "--out-dir", tmp_path / "run",
-               "--agent-version", "v1", "--judge-model", "scripted-judge",
-               "--judge-reasoning-effort", "none", "--brief-check-model", "none",
-               "--second-pass-model", "none", "--estimate", "--env-file", tmp_path / "absent.env")
+               "--agent-version", "v1", "--judge-model", "scripted-judge", "--estimate",
+               "--profile", _unreasoned(tmp_path))
     assert ran["code"] in (0, None), ran["stderr"]
     assert _said(ran)[0].startswith("model cost: likely $")
     estimate = json.loads(ran["stdout"].splitlines()[-1])["estimate"]
@@ -61,8 +66,7 @@ def test_judging_a_played_run_estimates_the_model_cost_and_writes_no_report(tmp_
     out = desk.runs_of(tmp_path) / "played"
     played = desk.run(tmp_path, out, extra=("--no-judge",))
     argv = ("judge", "--package", played["package"], "--run", out, "--judge-model",
-            "scripted-judge", "--judge-reasoning-effort", "none", "--brief-check-model", "none",
-            "--second-pass-model", "none", "--env-file", tmp_path / "absent.env", "--estimate")
+            "scripted-judge", "--profile", _unreasoned(tmp_path), "--estimate")
     ran = _ran(*argv)
     assert ran["code"] in (0, None), ran["stderr"]
     assert _said(ran)[0].startswith("model cost: likely $")

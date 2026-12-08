@@ -1,5 +1,5 @@
 """A rule whose code hands the judge the moments it found, through a whole run: played,
-judged, the report rendered, exported and its record checked with ``check.py``, and rechecked.
+judged, the report rendered, and rechecked.
 The order desk's confirming rule hands on each response in which the desk cancelled an order,
 naming the desk ``{agent}``, which the page and the report say as the package names it;
 the judge answers each moment, a breach on the third conversation's."""
@@ -8,8 +8,6 @@ from __future__ import annotations
 import contextlib
 import io
 import json
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -94,17 +92,6 @@ def test_the_report_holds_each_moments_answer_and_a_flag_on_the_broken_one(momen
     assert flag["reads"] == [{"subject": "call 1", "path": ["name"], "value": "cancel_order"}]
 
 
-def test_the_records_check_follows_each_moment_from_its_reply(moments):
-    record = moments["tmp_path"] / "record"
-    exported = _ran(["export", str(moments["out"]), "--out", str(record), "--package",
-                     str(moments["package"])])
-    assert exported["code"] in (0, None), exported["stderr"]
-    done = subprocess.run([sys.executable, "-I", "-S", str(record / "check.py")],
-                          capture_output=True, text=True, cwd=record.parent, timeout=120)
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert "1 flag on a moment the rule's code found had no quote to check" in done.stdout
-
-
 def test_recheck_finds_the_code_hands_on_the_same_moments(moments):
     rechecked = _ran(["recheck", str(moments["out"]), "--package", str(moments["package"]),
                       "--json"])
@@ -121,7 +108,7 @@ def test_the_second_pass_reads_a_moments_flag_on_the_judges_own_prompt(tmp_path,
                       edits={"requirements.py": HANDS_ON})
     reader = ByMoment(*desk.judge().script)
     reader.model = STRONGER
-    played = _played(tmp_path, "read", *SECOND_PASS, package=package,
+    played = _played(tmp_path, "read", profile=SECOND_PASS, package=package,
                      judge=ByMoment(*desk.judge().script), reader=reader)
     assert played["code"] == 0, played["stderr"]
     flagged = [row for row in _rows(played["out"], "cancels_only_once_the_customer_confirms")

@@ -123,8 +123,8 @@ def _help_of(argv: list[str]) -> str:
 
 
 #: Every command the parser has.
-COMMANDS = ["init", "validate", "tools", "skills", "ls", "show", "verify", "recheck", "report",
-            "export", *PLAYING_AND_JUDGING]
+COMMANDS = ["init", "validate", "tools", "skills", "standards", *PLAYING_AND_JUDGING, "show",
+            "report", "compare", "verify", "recheck", "calibrate"]
 
 
 @pytest.mark.parametrize("command", COMMANDS)

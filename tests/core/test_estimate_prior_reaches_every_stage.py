@@ -15,7 +15,6 @@ from pathlib import Path
 
 import pytest
 
-from conftest import OTHER_LAYOUT, SAME_LAYOUT
 from evenwhen.cli.run_dir import recorded_runs_of
 from evenwhen.core import contracts, model_rates
 from evenwhen.core.call_log import CallLog, CallRequest, call_record
@@ -31,18 +30,12 @@ from evenwhen.estimates.token_priors import (
     CALLS_PER_EPISODE_BASIS,
     CHARGE_SHARE_FLOOR,
     HISTORICAL_AVG_TOKENS_PER_CALL,
-    blended,
     charge_ratio,
     counterpart_call,
     resolve_token_priors,
 )
 from evenwhen.evaluation.estimate_interface import PricedModel
-from evenwhen.evaluation.judge_reply import (
-    LAYOUTS,
-    PROTOCOL_LAYOUT,
-    layout_versions,
-    protocol_layouts,
-)
+from evenwhen.evaluation.judge_reply import protocol_layouts
 from evenwhen.evaluation.page import whole_of
 
 SMALL, LARGE = "acme/judge-small", "acme/judge-large"
@@ -295,44 +288,6 @@ def test_another_judge_models_runs_never_lower_the_prompt_or_its_cache(tmp_path)
     assert own.ratio < 1.0 and own.hit_share == pytest.approx(850 / 900)
 
 
-def test_the_cache_is_priced_as_an_earlier_layout_measured_it_until_this_one_does(
-        tmp_path, layouts):
-    """The prompt's layout decides what a provider can serve from its cache.
-    This package's calls at this model in an earlier layout measured almost
-    every prompt a cache hit; with no call in this layout, they price the
-    cache and the basis says whose layout it was. Once calls in this layout
-    report their hits, they alone price it."""
-    earlier = runs_root_with(tmp_path, calls(
-        contracts.JUDGE_STAGE, 40, prompt_tokens=900, hit=850, output_tokens=100,
-        version=OTHER_LAYOUT))
-    judge = _pricing(priors_at(earlier))
-    assert judge.hit_share == pytest.approx(850 / 900)
-    assert judge.ratio == 1.0
-    assert (f"94% of it a cache hit, as measured on this package's 40 calls at this model on a "
-            f"prefix sent before their pass under an earlier layout's {OTHER_LAYOUT}"
-            ) in judge.basis
-    assert (f"a figure measured under an earlier prompt layout is used where the same calls under "
-            f"{' or '.join(layout_versions())} measured none, and the prompt is priced as written "
-            "now") in judge.basis
-    assert SAME_LAYOUT in layout_versions() and OTHER_LAYOUT not in layout_versions()
-    logged_calls(earlier.parent / "finished", contracts.JUDGE_STAGE, 40, prompt_tokens=900,
-                 hit=450, output_tokens=100)
-    current = _pricing(priors_at(earlier))
-    assert current.hit_share == pytest.approx(0.5)
-    assert "earlier layout" not in current.basis
-
-
-# -- the layout ----------------------------------------------------------------------
-
-
-def test_the_version_asked_today_is_in_the_table_in_its_layout():
-    """A version left out of the table would leave its calls measuring
-    nothing, whatever layout they share."""
-    assert LAYOUTS[PROTOCOL_VERSION] == PROTOCOL_LAYOUT
-    assert layout_versions()[0] == PROTOCOL_VERSION
-    assert all(LAYOUTS[version] == PROTOCOL_LAYOUT for version in layout_versions())
-
-
 def _measuring_every_figure(tmp_path, version, *, package="t", hit=600, prompt_tokens=2_000,
                             share=0.25, reasoning=450):
     """Forty calls of the judge under ``version``, measuring every figure its
@@ -350,132 +305,27 @@ def _figures(judge):
     return (judge.ratio, judge.hit_share, judge.write_share, judge.reasoning, judge.charged)
 
 
-def test_a_version_of_the_same_layout_carries_every_measurement(tmp_path, layouts):
-    """Calls under an earlier version of this layout price every figure as
-    calls under this version would, and each figure names the version and
-    the calls it stands on."""
-    carried = _pricing(priors_at(_measuring_every_figure(tmp_path / "same", SAME_LAYOUT)),
-                       effort="low")
-    current = _pricing(priors_at(_measuring_every_figure(tmp_path / "current",
-                                                         PROTOCOL_VERSION)), effort="low")
-    assert _figures(carried) == pytest.approx(_figures(current))
-    assert carried.hit_share == pytest.approx(0.3) and carried.write_share == pytest.approx(0.1)
-    assert carried.charged < 1.0 and carried.ratio < 1.0
-    basis = carried.basis
-    for said in (f"40 calls measured on this package at this model under {SAME_LAYOUT} "
-                 "used 0.67 times the tokens of their prompts as written",
-                 f"30% of it a cache hit, as measured on this package's 40 calls at this model on "
-                 f"a prefix sent before their pass under {SAME_LAYOUT}",
-                 f"10% of it written to the cache, as measured on 40 of them that reported their "
-                 f"writes under {SAME_LAYOUT}",
-                 f"40 calls at low measured on this package at this model under {SAME_LAYOUT}",
-                 f"OpenRouter charged this package's 40 calls at this model under "
-                 f"{SAME_LAYOUT} 0.25"):
-        assert said in basis
-    assert PROTOCOL_VERSION not in basis
-
-
-def test_an_earlier_layout_carries_the_cache_and_the_reasoning_alone(tmp_path, layouts):
-    """Calls under a version of an earlier layout, where no call in this one
-    is recorded, price what the cache served of a prompt and what the model
-    reasoned, as calls in this layout would; the prompt is the page as it is
-    written now, and the charge the table's."""
-    earlier = _pricing(priors_at(_measuring_every_figure(tmp_path / "earlier", OTHER_LAYOUT)),
-                       effort="low")
-    current = _pricing(priors_at(_measuring_every_figure(tmp_path / "current",
-                                                         PROTOCOL_VERSION)), effort="low")
-    nothing = _pricing(priors_at(tmp_path / "nothing"), effort="low")
-    assert (earlier.hit_share, earlier.write_share, earlier.reasoning) == pytest.approx(
-        (current.hit_share, current.write_share, current.reasoning))
-    assert (earlier.ratio, earlier.charged) == (nothing.ratio, nothing.charged) == (1.0, 1.0)
-    for said in (f"30% of it a cache hit, as measured on this package's 40 calls at this model on "
-                 f"a prefix sent before their pass under an earlier layout's {OTHER_LAYOUT}",
-                 f"10% of it written to the cache, as measured on 40 of them that reported their "
-                 f"writes under an earlier layout's {OTHER_LAYOUT}",
-                 f"40 calls at low measured on this package at this model under an earlier "
-                 f"layout's {OTHER_LAYOUT},"):
-        assert said in earlier.basis
-    assert "the prompt priced as written;" in earlier.basis
-    assert "OpenRouter charged" not in earlier.basis
-
-
-def test_the_reasoning_at_an_effort_this_layout_has_not_measured_is_an_earlier_layouts(
-        tmp_path, layouts):
-    """This layout's calls reasoned at high, an earlier layout's at low and at
-    high. Priced at low, the reasoning is the earlier layout's at low; at
-    high, this layout's alone."""
-    out_dir = runs_root_with(tmp_path, calls(
-        contracts.JUDGE_STAGE, 40, prompt_tokens=1_000, output_tokens=50, effort="high",
-        reasoning=900), calls(
-        contracts.JUDGE_STAGE, 40, prompt_tokens=1_000, output_tokens=50, effort="low",
-        reasoning=350, version=OTHER_LAYOUT), calls(
-        contracts.JUDGE_STAGE, 40, prompt_tokens=1_000, output_tokens=50, effort="high",
-        reasoning=5_000, version=OTHER_LAYOUT))
-    low = _pricing(priors_at(out_dir), effort="low")
-    assert low.reasoning == pytest.approx(blended(350, 40, 50))
-    high = _pricing(priors_at(out_dir), effort="high")
-    assert high.reasoning == pytest.approx(blended(900, 40, 270))
-    assert "earlier layout" not in high.basis
-    flat = _pricing(priors_at(out_dir), effort="medium")
-    assert flat.reasoning == 135.0
-
-
-def test_another_packages_calls_in_an_earlier_layout_only_raise(tmp_path, layouts):
-    """Another package's calls at this model in an earlier layout, cached
-    and reasoning briefly, lower nothing; reasoning at length, they raise the
-    reasoning."""
+def test_another_packages_calls_only_raise(tmp_path):
+    """Another package's calls, shorter, cheaper and cached, lower nothing; longer, they raise
+    the prompt, and charged more, the charge."""
     nothing = _pricing(priors_at(tmp_path / "nothing"), effort="low")
     lower = _pricing(priors_at(_measuring_every_figure(
-        tmp_path / "lower", OTHER_LAYOUT, package="other", reasoning=20)), effort="low")
-    assert _figures(lower) == _figures(nothing)
-    higher = _pricing(priors_at(_measuring_every_figure(
-        tmp_path / "higher", OTHER_LAYOUT, package="other", reasoning=900)), effort="low")
-    assert higher.reasoning == 900.0 and higher.hit_share == 0.0
-    assert (f"raised to 900, what 40 calls of other packages at this model under an "
-            f"earlier layout's {OTHER_LAYOUT} used") in higher.basis
-
-
-def test_what_this_version_measured_takes_precedence_figure_by_figure(tmp_path, layouts):
-    """This version's calls measured the prompt and its cache; only the
-    layout's earlier version's calls reported a charge. The prompt and the
-    cache are this version's, and the charge is carried."""
-    out_dir = _measuring_every_figure(tmp_path, SAME_LAYOUT, hit=1_800)
-    logged_calls(out_dir.parent / "finished", contracts.JUDGE_STAGE, 5, prompt_tokens=1_000,
-                 hit=500, output_tokens=50)
-    judge = _pricing(priors_at(out_dir), effort="low")
-    assert judge.hit_share == pytest.approx(0.5)
-    assert judge.charged < 1.0
-    basis = judge.basis
-    assert (f"5 calls measured on this package at this model under {PROTOCOL_VERSION} "
-            "used 0.33 times the tokens of their prompts as written") in basis
-    assert (f"50% of it a cache hit, as measured on this package's 5 calls at this model on a "
-            f"prefix sent before their pass under {PROTOCOL_VERSION}") in basis
-    assert f"OpenRouter charged this package's 40 calls at this model under {SAME_LAYOUT}" in (
-        basis)
-
-
-def test_another_packages_calls_in_the_layout_only_raise(tmp_path, layouts):
-    """Another package's calls under an earlier version of this layout,
-    shorter, cheaper and cached, lower nothing; longer, they raise the
-    prompt, and charged more, the charge."""
-    nothing = _pricing(priors_at(tmp_path / "nothing"), effort="low")
-    lower = _pricing(priors_at(_measuring_every_figure(
-        tmp_path / "lower", SAME_LAYOUT, package="other", reasoning=20)), effort="low")
+        tmp_path / "lower", PROTOCOL_VERSION, package="other", reasoning=20)), effort="low")
     assert _figures(lower) == _figures(nothing)
     assert lower.prompt(1_000.0) == (0.0, 0.0, 1_000.0)
     longer = _pricing(priors_at(_measuring_every_figure(
-        tmp_path / "longer", SAME_LAYOUT, package="other", prompt_tokens=6_000)),
+        tmp_path / "longer", PROTOCOL_VERSION, package="other", prompt_tokens=6_000)),
         effort="low")
     assert longer.prompt(1_000.0) == pytest.approx((0.0, 0.0, 2_000.0), rel=1e-3)
-    assert (f"scaled by 2.00, what 40 calls of other packages or models under {SAME_LAYOUT} "
+    assert (f"scaled by 2.00, what 40 calls of other packages or models under {PROTOCOL_VERSION} "
             "used against their prompts as written") in longer.basis
     higher = _pricing(priors_at(_measuring_every_figure(
-        tmp_path / "higher", SAME_LAYOUT, package="other", share=1.5, reasoning=900)),
+        tmp_path / "higher", PROTOCOL_VERSION, package="other", share=1.5, reasoning=900)),
         effort="low")
     assert higher.charged == pytest.approx(1.5) and higher.reasoning == 900.0
-    for said in (f"the share charged on 40 calls of other packages at this model under {SAME_LAYOUT}",
+    for said in (f"the share charged on 40 calls of other packages at this model under {PROTOCOL_VERSION}",
                  f"raised to 900, what 40 calls of other packages at this model under "
-                 f"{SAME_LAYOUT} used"):
+                 f"{PROTOCOL_VERSION} used"):
         assert said in higher.basis
 
 
@@ -631,32 +481,3 @@ def test_a_zero_charge_where_the_table_bills_above_zero_is_no_charge(tmp_path):
     rate = model_rates.BUILTIN_MODEL_RATES[SMALL]
     assert model_rates.billed_usd(row, rate) == (model_rates.table_usd(row, rate), "rate_table")
     assert model_rates.billed_usd(row, (0.0, 0.0, 0.0)) == (0.0, "provider_charge")
-
-
-def test_the_model_that_hears_is_priced_in_its_own_stage_on_its_own_page(tmp_path):
-    """The audio judge is asked a page of its own: what this package's judge
-    calls measured never prices it, and once its own calls measure it, they
-    price it."""
-    judged = runs_root_with(tmp_path / "judged", calls(
-        contracts.JUDGE_STAGE, 500, prompt_tokens=6_000, output_tokens=100))
-    priors = resolve_token_priors(
-        recorded_runs_of(judged), package=package_at(Path(judged).parent),
-        models={contracts.JUDGE_STAGE: SMALL, contracts.HEARING_STAGE: LARGE},
-        layouts={contracts.JUDGE_STAGE: protocol_layouts(),
-                 contracts.HEARING_STAGE: protocol_layouts()})
-    hearing = _judge_pricing(priors, "none", route_dialect=dialect_at(OPENROUTER),
-                             stage=contracts.HEARING_STAGE)
-    assert hearing.ratio == 1.0
-    assert hearing.basis.startswith("the prompt priced as written;")
-    own = runs_root_with(tmp_path / "own", calls(
-        contracts.JUDGE_STAGE, 500, prompt_tokens=6_000, output_tokens=100),
-        calls(contracts.HEARING_STAGE, 500, prompt_tokens=1_500, output_tokens=100,
-              model=LARGE, version=PROTOCOL_VERSION))
-    priors = resolve_token_priors(
-        recorded_runs_of(own), package=package_at(Path(own).parent),
-        models={contracts.JUDGE_STAGE: SMALL, contracts.HEARING_STAGE: LARGE},
-        layouts={contracts.JUDGE_STAGE: protocol_layouts(),
-                 contracts.HEARING_STAGE: protocol_layouts()})
-    measured = _judge_pricing(priors, "none", route_dialect=dialect_at(OPENROUTER),
-                              stage=contracts.HEARING_STAGE)
-    assert measured.ratio == pytest.approx(blended(0.5, 500, 1.0))

@@ -7,7 +7,6 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
-from evenwhen.cli.args import ENVIRONMENT_VARIABLES, add_env_file_arg
 from evenwhen.cli.loading import package_loading
 from evenwhen.core.report_format import counted
 from evenwhen.jobs.validate import CALL, CHAT, ValidateRequest, validate
@@ -80,8 +79,7 @@ def add_parser(sub) -> None:
              "remove the account where the package removes accounts, stopping at the first step "
              "that fails. A package that reaches its agent "
              f"on chat and on a call gets a row for each, or only for the one named, {CHAT} or "
-             f"{CALL}. Evenwhen calls no model and needs no budget. Any model your agent calls "
-             "is on your account")
+             f"{CALL}. Evenwhen calls no model. Any model your agent calls is on your account")
     validate.add_argument(
         "--setups", action="store_true",
         help="Also add a setups row: set up one account for every scenario through environment.py "
@@ -93,7 +91,5 @@ def add_parser(sub) -> None:
         "--origin", default=None, metavar="ORIGIN",
         help="Reach the agent and every test hook in registration.json at this origin, a scheme, "
              "a host and a port such as http://127.0.0.1:8402, in place of the ones the file "
-             "gives, keeping each path. registration.json isn't part of the package version, "
-             "so the version stays the same. For --connect and --setups")
-    add_env_file_arg(validate, holding=ENVIRONMENT_VARIABLES)
+             "gives, keeping each path. For --connect and --setups")
     validate.set_defaults(func=run)

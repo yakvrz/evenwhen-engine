@@ -9,11 +9,10 @@ from pathlib import Path
 from typing import Any
 
 from evenwhen.core.command_line import command
-from evenwhen.core.contracts import NO_REASONING, report_as_current
 from evenwhen.core.observer import Observer
 from evenwhen.core.refusal import RefusedValue
+from evenwhen.core.report_format import counted
 from evenwhen.evaluation import (
-    calibration_text,
     judge_setup,
     judged_pairs,
     report_text,
@@ -21,7 +20,6 @@ from evenwhen.evaluation import (
     scored_runs,
     second_passes,
 )
-from evenwhen.jobs.models import NO_SECOND_PASS
 from evenwhen.runs import artifacts as run_artifacts
 from evenwhen.runs import discovery
 
@@ -49,10 +47,10 @@ def run_and_report(given: str | Path, observer: Observer,
         said = discovery.reports_said(path, read)
         if said is not None:
             observer.status(f"note: compare {said}", quotes=False)
-        return path, report_as_current(json.loads(read.read_text(encoding="utf-8")))
+        return path, json.loads(read.read_text(encoding="utf-8"))
     if not path.is_file():
         raise RefusedValue(f"{given} is neither a run directory nor a report of one")
-    report = report_as_current(json.loads(path.read_text(encoding="utf-8")))
+    report = json.loads(path.read_text(encoding="utf-8"))
     if under is not None:
         _require_judged_under(path, report, under)
     return path.parent, report
@@ -72,23 +70,12 @@ def judged_under(report: Mapping[str, Any], runs: Sequence[Path]) -> dict[str, A
             "second_pass": second_passes.second_pass_annotator(runs)}
 
 
-def _second_pass_flags(annotator: str | None) -> list[str]:
-    """The flags of ``judge`` that run the second pass ``annotator`` names, as the table names
-    it, or that leave it out where it names none."""
-    if annotator is None:
-        return ["--second-pass-model", NO_SECOND_PASS]
-    model, _, effort = annotator.partition(" at ")
-    return ["--second-pass-model", model, "--second-pass-reasoning-effort",
-            effort or NO_REASONING]
-
-
 def _judge_again_command(under: Mapping[str, Any], run: Path) -> str:
     """The command that judges ``run`` under what ``under`` names (:func:`judged_under`): the
-    package, the judge and the second pass."""
-    judge = (["--judge-model", under["judge"][0], "--judge-reasoning-effort", under["judge"][1]]
-             if under["judge"] is not None else [])
+    package and the judge."""
+    judge = ["--judge-model", under["judge"][0]] if under["judge"] is not None else []
     return command(["evenwhen", "judge", "--package", str(under["path"]), "--run", str(run),
-                    *judge, *_second_pass_flags(under["second_pass"])])
+                    *judge, "--max-cost", "<usd>"])
 
 
 #: What judging a baseline again under another package costs.
@@ -146,7 +133,7 @@ def _report_judged_under(run: Path, under: Mapping[str, Any],
                            "the one to read")
     report = held[0][2]
     [path] = [one for one in run_artifacts.reports(run)
-              if report_as_current(json.loads(one.read_text(encoding="utf-8"))) == report][:1]
+              if json.loads(one.read_text(encoding="utf-8")) == report][:1]
     return path, report
 
 
@@ -180,7 +167,8 @@ def pass_at(given: str, observer: Observer, under: Mapping[str, Any] | None = No
         raise _not_judged_under(given, [Path(one["run"]) for one in left["runs"]], under)
     for one in left["runs"]:
         observer.status(
-            f"note: {calibration_text.not_scored_said(one, 'compared')}",
+            f"note: {one['run']} {one['why']}, so it isn't compared "
+            f"({counted(one['conversations'], 'conversation')})",
             quotes=True, advice=f": {one['fix']}")
     if not every:
         raise RefusedValue(f"{given} has no whole report, there or beneath it")

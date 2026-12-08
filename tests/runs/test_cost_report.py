@@ -7,9 +7,9 @@ import pytest
 from evenwhen.core import call_log, contracts
 from evenwhen.core.model_rates import BUILTIN_MODEL_RATES, UnpricedModelError
 from evenwhen.runs import artifacts as run_artifacts
-from evenwhen.runs import call_health, cost_figures, lineage
+from evenwhen.runs import cost_figures, lineage
 from evenwhen.runs import cost_report as cost_report_mod
-from evenwhen.runs.cost_markdown import to_markdown, write_cost_artifacts
+from evenwhen.runs.cost_markdown import to_markdown
 from evenwhen.runs.cost_report import analyze_cost
 
 #: The models these tests price stand in the rate tables.
@@ -241,12 +241,11 @@ def test_cost_refuses_a_model_no_rate_prices_and_never_prices_it_at_another_rate
 
     with pytest.raises(UnpricedModelError) as refused:
         analyze_cost(run, model_rates={RATED: (0.44, 0.014, 1.32)})
-    assert refused.value.cli_text == ("no rate for some-unpriced-model: pass cost --rate "
-                                      "MODEL=in,hit,out for it, or declare it in the profile's "
-                                      "[rates]")
+    assert refused.value.cli_text == ("no rate for some-unpriced-model: declare its rate in "
+                                      "the profile's [rates]")
 
 
-def test_cost_artifacts_are_written(tmp_path):
+def test_the_cost_report_is_data_under_its_schema_and_markdown(tmp_path):
     run = tmp_path / "run"
     run.mkdir()
     _write_log(
@@ -254,12 +253,10 @@ def test_cost_artifacts_are_written(tmp_path):
         [{"stage": "agent", "unit_id": "a:e1:r0", "input_tokens": 10, "output_tokens": 2}],
     )
     report = analyze_cost(run, model_rates={RATED: (0.0, 0.0, 0.0)})
-    written = write_cost_artifacts(report, tmp_path / "out")
-    payload = json.loads((tmp_path / "out" / "costs.json").read_text())
-    assert payload["schema"] == "evenwhen.costs.v18"
+    payload = report.to_dict()
+    assert payload["schema"] == contracts.COST_REPORT_SCHEMA
     assert payload["total"]["stage"] == "TOTAL"
-    assert (tmp_path / "out" / "costs.md").read_text().startswith("# Cost Report")
-    assert written["cost_json"].endswith("costs.json")
+    assert to_markdown(report).startswith("# Cost Report")
 
 
 def test_optimization_block_flags_dominant_low_cache_stage_and_recoverable(tmp_path):
@@ -447,57 +444,6 @@ def test_a_call_that_got_no_response_is_counted_and_leaves_the_token_prior_alone
         "template_versions": ["judge.v2"],
         "reasoning_efforts": ["low"],
     }
-
-
-def test_cost_folds_a_replaced_passs_call_log_into_the_run_total(tmp_path):
-    """A run that was played twice reports its true spend. The replaced pass's
-    call logs are carried out whole to `<run>.replaced<n>/call_logs/` beside the
-    run, and the spend reader walks them: money that left the account is money
-    the next grant seeds from."""
-    from evenwhen.core.call_log import CallLog, CallRecord
-
-    root = tmp_path / "runs"
-    run = root / "2026-01-01_baseline"
-
-    def _pass(out_dir, unit_id, tokens):
-        log = CallLog(run_artifacts.call_log(out_dir, "judge"))
-        log.record(CallRecord(stage="judge", unit_id=unit_id, attempt=1, max_attempts=3,
-                              status="accepted", model=RATED, input_tokens=tokens,
-                              output_tokens=tokens))
-
-    _pass(run, "base:c1:e1", 1000)
-    _pass(root / "2026-01-01_baseline.replaced1", "replaced:c1:e1", 500)
-
-    report = analyze_cost(root, model_rates={RATED: (1.0, 1.0, 1.0)})
-    live, replaced = report.stages
-    assert live.stage == "judge" and live.input_tokens == 1000
-    assert replaced.stage == "judge" + cost_figures.REPLACED_PASS_SUFFIX
-    assert replaced.input_tokens == 500
-    # The replaced pass's money counts on Evenwhen's part.
-    assert report.evenwhen_side.input_tokens == 1500
-    assert report.replaced_passes.calls == 1
-
-
-def test_a_replaced_pass_is_priced_apart_and_never_folded_into_the_live_run(tmp_path):
-    """A pass that paid and was replaced is priced under its own name — never
-    folded into the live run's figures and never dropped."""
-    root = tmp_path / "runs"
-    run = root / "2026-01-01_baseline"
-    _write_log(run_artifacts.call_log(run, "test"),
-               [{"stage": "test", "unit_id": "first",
-                 "input_tokens": 100, "output_tokens": 100},
-                {"stage": "test", "unit_id": "second",
-                 "input_tokens": 200, "output_tokens": 200}])
-    _write_log(run_artifacts.call_log(root / "2026-01-01_baseline.replaced1", "test"),
-               [{"stage": "test", "unit_id": "replaced",
-                 "input_tokens": 900, "output_tokens": 900}])
-
-    report = analyze_cost(root, model_rates={RATED: (1.0, 1.0, 1.0)})
-
-    stage, replaced = report.stages
-    assert stage.stage == "test" and stage.calls == 2 and stage.input_tokens == 300
-    assert replaced.stage == "test" + cost_figures.REPLACED_PASS_SUFFIX
-    assert replaced.calls == 1 and replaced.input_tokens == 900
 
 
 # --- what the four figures mean, beside the four figures ---------------------------
@@ -835,28 +781,6 @@ def test_an_agent_model_no_rate_prices_leaves_the_runs_model_cost_unknown(tmp_pa
     assert "not priced: no rate for my/own-model" in to_markdown(report)
 
 
-def test_a_replaced_pass_is_priced_where_its_logs_were_carried_to(tmp_path):
-    # A pass paid and was then replaced: its logs were carried out whole, so the
-    # spend reader prices them under their own name and the health reader never
-    # sees them.
-    from evenwhen.core.call_log import CallLog, CallRecord
-
-    root = tmp_path / "runs"
-    (root / "2026-01-01_baseline").mkdir(parents=True)
-    log = CallLog(run_artifacts.call_log(root / "2026-01-01_baseline.replaced1",
-                                         "judge"))
-    log.record(CallRecord(stage="judge", unit_id="c1|e1",
-                          attempt=1, max_attempts=3, status="accepted",
-                          model="acme/judge-small", input_tokens=1_000_000, output_tokens=0))
-
-    report = analyze_cost(root, model_rates={"acme/judge-small": (0.20, 0.02, 0.90)})
-    by = {s.stage: s for s in report.stages}
-    assert list(by) == ["judge" + cost_figures.REPLACED_PASS_SUFFIX]
-    assert abs(report.evenwhen_side.usd - 0.20) < 1e-9
-    assert abs(report.replaced_passes.usd - 0.20) < 1e-9
-    assert "judge" not in call_health.discover_call_records(root)
-
-
 # -- the provider's charge ---------------------------------------------------------
 
 LUNA = "acme/judge-small"
@@ -885,32 +809,14 @@ def test_a_call_holding_its_providers_charge_is_billed_at_it_and_the_rest_from_t
         to_markdown(report))
 
 
-def test_an_unitemized_charge_is_counted_as_recorded_and_named(tmp_path):
-    """A record that states its charge without the parts cannot say whether
-    the charge holds the upstream's cost twice, so it is counted as recorded,
-    named apart as unitemized, and never read as evidence of the rate. A
-    schema the readers do not read is still refused."""
+def test_a_call_log_of_another_schema_is_refused(tmp_path):
     run = tmp_path / "run"
     log = run / "call_logs" / "judge.jsonl"
     log.parent.mkdir(parents=True)
-    rows = [
-        {"schema": contracts.UNITEMIZED_CALL_RECORD_SCHEMA, "stage": "judge", "unit_id": "j1",
-         "model": LUNA, "input_tokens": 1_000, "output_tokens": 100, "charge_usd": 0.0008},
-        {"schema": contracts.CALL_RECORD_SCHEMA, "stage": "judge", "unit_id": "j2",
-         "model": LUNA, "input_tokens": 1_000, "output_tokens": 100, "charge_usd": 0.0004}]
-    log.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
-    report = analyze_cost(run)
-    ours = report.evenwhen_side
-    assert ours.usd == pytest.approx(0.0012)
-    assert ours.billed_from()["provider_charge"] == {"calls": 2, "usd": 0.0012}
-    assert report.to_dict()["payer"]["evenwhen_side_unitemized_charge"] == {
-        "calls": 1, "usd": 0.0008}
-    assert report.charge_vs_rate_table[LUNA]["calls"] == 1
-    assert "$0.0008 over 1 call is unitemized" in to_markdown(report)
-
-    log.write_text(json.dumps({**rows[0], "schema": "evenwhen.call_record.v4"}) + "\n",
-                   encoding="utf-8")
-    with pytest.raises(ValueError, match="evenwhen.call_record.v4"):
+    log.write_text(json.dumps({"schema": "evenwhen.call_record.v0", "stage": "judge",
+                               "unit_id": "j1", "model": LUNA, "input_tokens": 1_000,
+                               "output_tokens": 100}) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="evenwhen.call_record.v0"):
         analyze_cost(run)
 
 
@@ -945,7 +851,7 @@ def test_the_charge_is_set_beside_the_table_per_model_so_a_wrong_rate_shows(tmp_
     assert "| acme/judge-small |" in to_markdown(report)
 
 
-def test_bw_cost_prints_the_refusal_of_a_model_no_rate_prices_and_nothing_else(
+def test_show_cost_prints_the_refusal_of_a_model_no_rate_prices_and_nothing_else(
         tmp_path, capsys, monkeypatch):
     from lab_command import main
 
@@ -954,9 +860,10 @@ def test_bw_cost_prints_the_refusal_of_a_model_no_rate_prices_and_nothing_else(
     _write_log(run / "call_logs" / "judge.jsonl", [
         {"stage": "judge", "unit_id": "j1", "model": "some-unpriced-model",
          "input_tokens": 1000, "output_tokens": 0}])
-    assert main(["cost", str(run)]) == 1
+    assert main(["show", str(run), "--cost"]) == 1
     said = capsys.readouterr().err
-    assert said.startswith("error: no rate for some-unpriced-model: pass cost --rate")
+    assert said.startswith("error: no rate for some-unpriced-model: declare its rate in the "
+                           "profile's [rates]")
     assert "UnpricedModelError" not in said and "EVENWHEN_DEBUG" not in said
 
 
@@ -971,33 +878,33 @@ def test_an_error_python_raises_is_printed_with_its_class_and_the_debug_hint(
     parser = main_module.build_parser
     monkeypatch.setattr(main_module, "build_parser",
                         lambda *given: _with_func(parser(*given), broken))
-    assert main_module.main(["cost", str(tmp_path)]) == 1
+    assert main_module.main(["show", str(tmp_path), "--cost"]) == 1
     said = capsys.readouterr().err
     assert said.startswith("error: ValueError: invalid literal for int()")
     assert "EVENWHEN_DEBUG=1" in said
 
 
 def _with_func(parser, func):
-    """``parser`` with its ``cost`` command dispatching to ``func``."""
+    """``parser`` with its ``show`` command dispatching to ``func``."""
     import argparse
     for action in parser._actions:
         if isinstance(action, argparse._SubParsersAction):
-            action.choices["cost"].set_defaults(func=func)
+            action.choices["show"].set_defaults(func=func)
     return parser
 
 
-def test_bw_cost_prints_the_ratio_per_model(tmp_path, capsys):
+def test_show_cost_prints_the_ratio_per_model(tmp_path, capsys):
     from lab_command import main
 
     run = tmp_path / "run"
     _write_log(run / "call_logs" / "judge.jsonl", [
         {"stage": "judge", "unit_id": "j1", "model": LUNA, "input_tokens": 1_000_000,
          "output_tokens": 0, "charge_usd": 0.2}])
-    main(["cost", str(run)])
+    main(["show", str(run), "--cost", "--json"])
     printed = json.loads(capsys.readouterr().out)
     assert printed["charge_vs_rate_table"][LUNA]["ratio"] == pytest.approx(
         0.2 / BUILTIN_MODEL_RATES[LUNA][0], abs=1e-3)
-    assert printed["billed_from"]["provider_charge"] == {"calls": 1, "usd": 0.2}
+    assert printed["total"]["billed_from"]["provider_charge"] == {"calls": 1, "usd": 0.2}
 
 
 def test_the_tokens_a_call_wrote_to_the_cache_are_billed_at_the_write_rate(tmp_path):
@@ -1024,36 +931,6 @@ def test_a_charged_calls_input_parts_are_parts_of_its_charge(tmp_path):
          "charge_usd": 0.25}])
     (stage,) = analyze_cost(run, model_rates={"m": (1.0, 0.1, 2.0)}).stages
     assert (stage.usd, stage.miss_usd, stage.hit_usd) == (0.25, 0.25, 0.0)
-
-
-def test_cost_of_a_forced_run_counts_the_passes_it_replaced(tmp_path):
-    """A forced run carries the replaced pass's call logs out beside the run.
-    `cost <run>` prices them as the run's replaced passes; the grant's
-    measure of the run is the live run's alone."""
-    from evenwhen.cli.printed import PRINTED
-    from evenwhen.core.call_log import CallLog, CallRecord
-    from evenwhen.core.data import prepare_out_dir
-    from evenwhen.jobs import grant_gate
-    from lab_command import main
-
-    def judged(run, unit):
-        CallLog(run_artifacts.call_log(run, "judge"), truncate=False).record(CallRecord(
-            stage="judge", unit_id=unit, attempt=1, max_attempts=1, status="accepted",
-            model=LUNA, input_tokens=1_000_000, output_tokens=0, charge_usd=0.1))
-
-    run = tmp_path / "pkg" / "run1"
-    lineage.record_run(out_dir=run)
-    judged(run, "a")
-    prepare_out_dir(run, force=True, observer=PRINTED)
-    lineage.record_run(out_dir=run)
-    judged(run, "b")
-
-    main(["cost", str(run)])
-    written = json.loads((run / run_artifacts.COSTS).read_text(encoding="utf-8"))
-    assert written["payer"]["evenwhen_side_calls"] == 2
-    assert written["payer"]["replaced_passes_calls"] == 1
-    assert written["payer"]["evenwhen_side_usd"] == pytest.approx(0.2)
-    assert grant_gate._measured(run.resolve()) == (pytest.approx(0.1), 0.0)
 
 
 def test_rates_from_the_operators_rate_card_are_named_as_overrides(tmp_path, monkeypatch):

@@ -60,9 +60,8 @@ def test_the_counterparts_input_is_the_brief_and_the_conversation_so_far():
                                 {"from": THE_AGENT, "message": "Hello."}]
 
 
-def test_a_stored_brief_reads_back_as_it_was_shown_whether_written_or_already_shown():
+def test_a_stored_brief_reads_back_as_it_was_shown():
     written = _brief(TEXT, {"your order": {"order_id": "W4400"}})
     assert shown_brief(written) == render_brief(written)
-    assert shown_brief(render_brief(written)) == render_brief(written)
     assert shown_brief(None) is None
     assert shown_brief({"given": {}}) is None

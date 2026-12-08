@@ -1,27 +1,12 @@
-"""The run a command works on: the run it names, resolved, the table of labels it reads, where
-the package's records are kept, and the folder of recorded runs above it."""
+"""The run a command works on: the run it names, resolved, and the folder of recorded runs
+above it."""
 from __future__ import annotations
 
-import argparse
 import sys
-from collections.abc import Callable
 from pathlib import Path
 
 from evenwhen.core.report_format import counted
-from evenwhen.evaluation.package_records import PackageRecords
-from evenwhen.jobs.label import label_table
 from evenwhen.runs import discovery, lineage_schema
-
-
-def the_table(args: argparse.Namespace) -> Path:
-    """The table of readings: the path given, or the one beside the package."""
-    return label_table(args.readings, args.package)
-
-
-def the_records_of(readings: str | None) -> Callable[[str], PackageRecords]:
-    """Where the package's records are kept, given the package's directory: beside the package,
-    the table of readings at ``readings`` where it names one."""
-    return lambda package: PackageRecords.beside(package, readings)
 
 
 def recorded_runs_of(run_dir: str | Path) -> Path | None:
@@ -56,7 +41,7 @@ def resolve_run_positional(run: str, root: str = ".") -> str:
     matches.sort()
     if not matches:
         raise SystemExit(f"error: {run} doesn't exist: it isn't a path, and no run under {root!r} "
-                         "has that ID (`evenwhen ls` lists runs and their IDs)."
+                         "has that ID (`evenwhen show` with no run lists runs and their IDs)."
                          + _passed_over(passed_over))
     if len(matches) > 1:
         # A run_id is a ULID and should be globally unique; >1 means a run dir was
@@ -79,6 +64,6 @@ def _passed_over(passed_over: list[str]) -> str:
         return ""
     if len(passed_over) > _NAMED_AT_MOST:
         return (f" {counted(len(passed_over), 'run')} there skipped because the lineage can't be "
-                "read. `evenwhen ls` names each.")
+                "read. `evenwhen show` with no run names each.")
     return (f" {counted(len(passed_over), 'run')} there skipped because the lineage can't be read: "
             f"{'; '.join(passed_over)}")

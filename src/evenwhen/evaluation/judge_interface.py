@@ -70,8 +70,8 @@ class MomentToJudge:
 @dataclass(frozen=True)
 class RuleToJudge:
     """A rule its code left open on a conversation: its name and statement, the names of the
-    documents it is given, whether it is given the agent's instructions and a spoken
-    conversation's recording, and the moments its code handed on, in order. A rule taken from a
+    documents it is given, whether it is given the agent's instructions, and the moments its code
+    handed on, in order. A rule taken from a
     standard by name, whose code the judge runs, is put with none, and
     ``taken`` says how the judge runs its code first (:data:`TAKEN_CODE_FIRST`,
     :data:`TAKEN_READ_ALONE`); it is empty for a rule of the package's own."""
@@ -80,7 +80,6 @@ class RuleToJudge:
     statement: str
     references: tuple[str, ...]
     instructions: bool
-    recording: bool
     moments: tuple[MomentToJudge, ...] = ()
     taken: str = ""
 
@@ -91,9 +90,7 @@ class ConversationToJudge:
     snapshots, in the order taken; for each tool call, in order, whether it succeeded, or the
     fault the tool's ``succeeded_when`` raised; the rules its code left open; whether its brief
     is checked, and the situation its scenario is built around, None where the package no
-    longer has the scenario. ``given_recording`` holds, for each rule judged on it, open or
-    settled by its code, whether the rule is given the recording: who a prompt of the pass can
-    go to is known before any rule's code runs."""
+    longer has the scenario."""
 
     conversation: str
     row: Mapping[str, Any]
@@ -102,7 +99,6 @@ class ConversationToJudge:
     rules: tuple[RuleToJudge, ...]
     brief: bool
     situation: str | None
-    given_recording: tuple[bool, ...]
 
 
 @dataclass(frozen=True)
@@ -115,31 +111,17 @@ class DeadlineLeft:
 
 
 @dataclass(frozen=True)
-class SpendLimit:
-    """The most a pass's model calls may bill, in dollars, and what is reserved for a call of
-    each stage in flight until it reports what it billed."""
-
-    limit_usd: float
-    reserves: Mapping[str, float]
-
-
-@dataclass(frozen=True)
 class JudgingRequest:
     """One judging pass's conversations, in the order they were played, under the package's
     ``facts``: ``run`` the run's identifier, which names Evenwhen's record of it;
-    ``asked_in`` when the pass began; the ``deadline`` it is asked under and the ``spend`` its
-    calls may bill, each None for none; and the labelling
-    sample it judges, by its identifier, None for a pass of the run's own judging or its second
-    pass. A rule judged again is set against its last judging in passes of the same kind: the
-    run's own, or the same sample's."""
+    ``asked_in`` when the pass began; and the ``deadline`` it is asked under, None for
+    none."""
 
     facts: PackageFacts
     conversations: tuple[ConversationToJudge, ...]
     run: str
     asked_in: str
     deadline: DeadlineLeft | None = None
-    spend: SpendLimit | None = None
-    sample: str | None = None
 
 
 @dataclass(frozen=True)
@@ -183,8 +165,8 @@ class MomentAnswered:
 
 @dataclass(frozen=True)
 class RuleJudged:
-    """What the judge came to on one open rule: the ``stage`` of the model asked, the judge or
-    the audio judge, and that model's name. Then one of: ``pending``, a prompt not answered yet;
+    """What the judge came to on one open rule: the ``stage`` of the model asked and that
+    model's name. Then one of: ``pending``, a prompt not answered yet;
     ``fault``, an error in the package's declarations met writing the prompt; or the outcome,
     with the reason where it is ambiguous, can't tell or didn't apply, the why the model gave,
     whether the prompt got no real answer (``no_answer``), the prompts it read, in the order
@@ -231,10 +213,7 @@ class ConversationJudged:
 
 @dataclass(frozen=True)
 class JudgingFinished:
-    """The pass is over: how many prompts it left unanswered, kept in Evenwhen's record of the
-    run for an answers file to answer."""
-
-    prompts_pending: int
+    """The pass is over."""
 
 
 @dataclass(frozen=True)
@@ -252,10 +231,6 @@ class Judging(Protocol):
     @property
     def models(self) -> tuple[JudgingModel, ...]:
         """Each model it asks, in the order of their stages: the judge first."""
-
-    @property
-    def from_answers_file(self) -> bool:
-        """Whether an answers file gives the judge's answers, so nothing is paid."""
 
     @property
     def version(self) -> str:

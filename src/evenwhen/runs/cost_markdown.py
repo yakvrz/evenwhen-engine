@@ -1,19 +1,13 @@
-"""``costs.md``: a run's cost figures in words, and the two files ``cost`` writes."""
+"""A run's cost figures in words, as ``show --cost`` prints them."""
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
-from evenwhen.core.contracts import UNITEMIZED_CALL_RECORD_SCHEMA
-from evenwhen.core.data import write_json_object
 from evenwhen.core.report_format import counted, markdown_table
-from evenwhen.runs.call_health import stage_label
+from evenwhen.runs.call_records import stage_label
 from evenwhen.runs.cost_figures import (
     BASIS_METERED,
-    COST_JSON_FILENAME,
-    COST_MARKDOWN_FILENAME,
     METERING_UNMETERED,
-    REPLACED_PASS_SUFFIX,
     CostReport,
     StageCost,
 )
@@ -77,11 +71,6 @@ def _summary_lines(report: CostReport) -> list[str]:
         f"- billed at the provider's charge: ${ours.charged_usd:.4f} over "
         f"{counted(ours.charged_calls, 'call')}; from the rate table: ${ours.tabled_usd:.4f} "
         f"over {counted(ours.tabled_calls, 'call')}",
-        *([f"- of the provider's charge, ${ours.unitemized_usd:.4f} over "
-           f"{counted(ours.unitemized_calls, 'call')} is unitemized: their records "
-           f"({UNITEMIZED_CALL_RECORD_SCHEMA}) don't say whether it counts the upstream "
-           "provider's cost twice, so it's counted as recorded, at most twice what they "
-           "billed"] if ours.unitemized_calls else []),
         # Every model's rate provenance, not only the exceptions below: a
         # run whose models are all curated would print an empty list and so
         # say nothing about where any of its rates came from.
@@ -143,8 +132,7 @@ def _stage_lines(report: CostReport) -> list[str]:
 
 
 def _note_lines(report: CostReport) -> list[str]:
-    """The notes under the table: errored calls, replaced passes, retry waste and a missing
-    cache split."""
+    """The notes under the table: errored calls, retry waste and a missing cache split."""
     t = report.total
     lines: list[str] = []
     if t.error_calls:
@@ -155,20 +143,6 @@ def _note_lines(report: CostReport) -> list[str]:
             "That's because no usage was reported, not because they were free: a call that "
             "reached the provider before the connection dropped was billed to the key it ran "
             "on, and these logs can't tell that apart from a call that never arrived._",
-        ]
-    replaced = report.replaced_passes
-    if replaced.calls:
-        lines += [
-            "",
-            f"_${replaced.usd:.4f} of the Evenwhen-side total went to "
-            f"{counted(replaced.calls, 'call')} in replaced passes: passes that were paid for "
-            "and then replaced, with their call logs moved whole to "
-            "`<run>.replaced<n>/call_logs/` next to the run. They were billed, so they're "
-            "counted here. They aren't part of the run's results, so their calls aren't in "
-            "any completeness count or cache savings estimate: "
-            + ", ".join(f"`{stage_label(s.stage)}` ${s.usd:.4f}"
-                        for s in report.stages if s.stage.endswith(REPLACED_PASS_SUFFIX))
-            + "._",
         ]
     if t.abandoned_input_tokens:
         lines += [
@@ -233,17 +207,7 @@ def _optimization_lines(report: CostReport) -> list[str]:
 
 
 def to_markdown(report: CostReport) -> str:
-    """``costs.md``: the report's figures in words."""
+    """The report's figures in words."""
     lines = (_summary_lines(report) + _charge_lines(report) + _stage_lines(report)
              + _note_lines(report) + _optimization_lines(report))
     return "\n".join(lines) + "\n"
-
-
-def write_cost_artifacts(report: CostReport, out_dir: str | Path) -> dict[str, str]:
-    out_path = Path(out_dir)
-    out_path.mkdir(parents=True, exist_ok=True)
-    json_path = out_path / COST_JSON_FILENAME
-    md_path = out_path / COST_MARKDOWN_FILENAME
-    write_json_object(json_path, report.to_dict())
-    md_path.write_text(to_markdown(report), encoding="utf-8")
-    return {"cost_json": str(json_path), "cost_md": str(md_path)}

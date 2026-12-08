@@ -84,17 +84,11 @@ def test_the_run_is_always_the_same_shape():
     assert not wrong, "\n".join(wrong)
 
 
-def test_out_is_a_file_and_out_dir_is_a_directory():
-    """Both flags exist on purpose and the distinction carries meaning, so it has to hold
-    everywhere: `--out` names a file the command writes, `--out-dir` a directory it fills.
-    A command with `--out` alone must therefore describe a file."""
+def test_out_dir_is_a_directory():
+    """`--out-dir` names a directory the command fills."""
     offenders = []
     for path, parser in _TREE.items():
         for action in _arguments(parser):
-            if "--out" in action.option_strings:
-                help_text = (action.help or "").lower()
-                if "director" in help_text and "file" not in help_text and "path" not in help_text:
-                    offenders.append(f"{' '.join(path)}: --out help describes a directory")
             if "--out-dir" in action.option_strings:
                 help_text = (action.help or "").lower()
                 if not any(word in help_text for word in ("director", "dir ", "where")):
@@ -126,7 +120,7 @@ def test_every_command_the_top_level_help_shows_parses():
              if line.strip().startswith("evenwhen ")]
     assert shown
     for line in shown:
-        spelled = re.sub(r"<([a-z]+)>", lambda m: {"url": "http://127.0.0.1:1/v1/chat"}.get(
+        spelled = re.sub(r"<([a-z]+)>", lambda m: {"url": "http://127.0.0.1:1/v1/chat", "usd": "1"}.get(
             m.group(1), m.group(1)), line)
         parser.parse_args(shlex.split(spelled)[1:])
 
@@ -136,14 +130,3 @@ def test_the_environment_the_top_level_help_names_says_what_each_variable_sets()
 
     epilog = cli_main.build_parser().epilog
     assert "EVENWHEN_DEBUG=1 prints full tracebacks" in epilog
-
-
-@pytest.mark.parametrize("path, holding", [
-    (("validate",), "the variables environment.py uses"),
-])
-def test_the_env_file_says_what_the_command_loads_it_for(path, holding):
-    """What the file holds, and that it is loaded in place of .env, never
-    beside it."""
-    (env_file,) = [a for a in _arguments(_TREE[path]) if "--env-file" in a.option_strings]
-    assert f"variables to load instead of .env: {holding}." in env_file.help
-    assert "a later file overrides an earlier one" in env_file.help

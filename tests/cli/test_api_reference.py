@@ -16,7 +16,6 @@ from evenwhen.cli.api_reference import (
     render_authoring_api,
 )
 from evenwhen.evaluation.library_in_process import InProcessLibrary
-from evenwhen.standards.catalog import CHANGES, STANDARDS
 from evenwhen.standards.reference_page import render_standards
 
 REPO = Path(__file__).resolve().parents[2]
@@ -40,25 +39,6 @@ def test_standards_md_is_current():
     assert committed == render_standards(InProcessLibrary().listing()), (
         "docs/reference/standards.md is stale — run `scripts/build-docs.sh`"
     )
-
-
-def test_every_later_version_of_a_standard_says_what_it_changed():
-    firsts = {one.name: min(held.version for held in STANDARDS if held.name == one.name)
-              for one in STANDARDS}
-    assert set(CHANGES) == {(one.name, one.version) for one in STANDARDS
-                            if one.version > firsts[one.name]}
-
-
-def test_the_standards_reference_names_each_current_version_and_marks_the_older():
-    listing = InProcessLibrary().listing()
-    page = render_standards(listing)
-    newest = listing.current()
-    for name, standard in newest.items():
-        assert f"| {name} | {standard.version} | " in page
-    for one in listing.standards:
-        marked = f"Superseded by version {newest[one.name].version}."
-        section = page.split(f"## {one.label}\n", 1)[1].split("\n## ", 1)[0]
-        assert (marked in section) == (one is not newest[one.name])
 
 
 def test_a_word_the_module_grows_and_the_reference_does_not_name_is_a_gap(monkeypatch):

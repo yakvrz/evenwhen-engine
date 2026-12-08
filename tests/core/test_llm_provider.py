@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-import base64
 import json
 import os
 import socket
 import unittest
 from unittest import mock
 
-from evenwhen.cli.provider_defaults import network_attempts
 from evenwhen.core.cache_breakpoints import breakpoint_mark
 from evenwhen.core.call_log import CallRequest, call_record
 from evenwhen.core.chat_dialects import chat_dialect, shape_payload
@@ -640,12 +638,13 @@ class ProviderEndpointIsAlwaysStatedTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, f"{field} must be non-empty"):
                     OpenAICompatibleProvider(keys=os.environ.get, **kwargs)
 
-    def test_the_cli_is_the_only_home_of_the_two_defaults(self) -> None:
-        from evenwhen.cli.provider_defaults import default_api_base_url, default_api_key_env
+    def test_the_jobs_are_the_only_home_of_the_two_defaults(self) -> None:
+        from evenwhen.jobs.models import DEFAULT_API_BASE_URL, DEFAULT_API_KEY_ENV
 
         with mock.patch.dict(os.environ, {}, clear=True):
             provider = OpenAICompatibleProvider(
-                keys=os.environ.get, model="m", api_key_env=default_api_key_env(), base_url=default_api_base_url(), route_dialect=dialect_at(default_api_base_url()))
+                keys=os.environ.get, model="m", api_key_env=DEFAULT_API_KEY_ENV,
+                base_url=DEFAULT_API_BASE_URL, route_dialect=dialect_at(DEFAULT_API_BASE_URL))
         self.assertNotIn("openai.com", provider.base_url)
         self.assertNotEqual(provider.api_key_env, "OPENAI_API_KEY")
 
@@ -718,24 +717,6 @@ class ChatDialectTest(unittest.TestCase):
 
 
 class NetworkAttemptsTest(unittest.TestCase):
-    def test_the_default_where_unset_empty_or_below_one(self) -> None:
-        for held in ({}, {"EVENWHEN_MAX_NETWORK_ATTEMPTS": ""},
-                     {"EVENWHEN_MAX_NETWORK_ATTEMPTS": "0"},
-                     {"EVENWHEN_MAX_NETWORK_ATTEMPTS": "-5"}):
-            with mock.patch.dict(os.environ, held, clear=True):
-                self.assertEqual(network_attempts(), DEFAULT_NETWORK_ATTEMPTS)
-
-    def test_read_as_each_call_is_sent(self) -> None:
-        with mock.patch.dict(os.environ, {"EVENWHEN_MAX_NETWORK_ATTEMPTS": "5"}, clear=True):
-            self.assertEqual(network_attempts(), 5)
-
-    def test_a_value_that_is_not_an_integer_stops_the_command_naming_it(self) -> None:
-        with mock.patch.dict(os.environ, {"EVENWHEN_MAX_NETWORK_ATTEMPTS": "1O"}, clear=True):
-            with self.assertRaises(SystemExit) as ctx:
-                network_attempts()
-            self.assertEqual(str(ctx.exception), "environment variable "
-                             "EVENWHEN_MAX_NETWORK_ATTEMPTS='1O' is not an integer")
-
     def test_a_provider_sends_a_call_as_many_times_as_its_client_says(self) -> None:
         provider = OpenAICompatibleProvider(model="gpt-4o-mini", api_key_env="KEY",
                                             base_url="https://api.example.com/v1", route_dialect=dialect_at("https://api.example.com/v1"),
@@ -888,37 +869,6 @@ class ResponseSchemaTest(unittest.TestCase):
                 _ChatTransport, "post", return_value=(404, b"{}", {})):
             with self.assertRaises(ProviderStatusError):
                 provider.complete_with_metadata(self.PROMPT, system="s")
-
-
-class AudioTest(unittest.TestCase):
-    """A page sent with a recording carries it as an ``input_audio`` part of
-    the message its text is in, after the text, the cache breakpoint kept
-    where the text has one."""
-
-    OPENROUTER, SCHEMA, SYSTEM, SHARED, PROMPT = (
-        ResponseSchemaTest.OPENROUTER, ResponseSchemaTest.SCHEMA, ResponseSchemaTest.SYSTEM,
-        ResponseSchemaTest.SHARED, ResponseSchemaTest.PROMPT)
-    AUDIO = b"RIFF a WAV file"
-    _payload_sent = ResponseSchemaTest._payload_sent
-
-    def test_the_audio_follows_the_text_as_an_input_audio_part(self) -> None:
-        provider = OpenAICompatibleProvider(keys=os.environ.get, model="m", api_key_env="K",
-                                            base_url="https://api.example.com/v1", route_dialect=dialect_at("https://api.example.com/v1"))
-        payload = self._payload_sent(provider, system=self.SYSTEM, schema=self.SCHEMA,
-                                     audio=self.AUDIO)
-        self.assertEqual(payload["messages"][1], {"role": "user", "content": [
-            {"type": "text", "text": self.PROMPT},
-            {"type": "input_audio", "input_audio": {
-                "data": base64.b64encode(self.AUDIO).decode("ascii"), "format": "wav"}}]})
-
-    def test_through_openrouter_the_breakpoint_stays_and_the_audio_comes_last(self) -> None:
-        provider = OpenAICompatibleProvider(keys=os.environ.get, model="openai/gpt-5.6-luna", api_key_env="K",
-                                            base_url=self.OPENROUTER, route_dialect=dialect_at(self.OPENROUTER))
-        payload = self._payload_sent(provider, system=self.SYSTEM, schema=self.SCHEMA,
-                                     cached_prefix=len(self.SHARED), audio=self.AUDIO)
-        parts = payload["messages"][1]["content"]
-        self.assertEqual([one["type"] for one in parts], ["text", "text", "input_audio"])
-        self.assertIn("prompt_cache_breakpoint", parts[0])
 
 
 class StaleIdleConnectionTest(unittest.TestCase):

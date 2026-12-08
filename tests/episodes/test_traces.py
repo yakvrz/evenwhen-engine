@@ -18,9 +18,7 @@ import pytest
 from evenwhen.authoring.conversation import Instructions
 from evenwhen.episodes.receiver import TRACES_PATH, Receiver
 from evenwhen.episodes.traces import (
-    FAULT_RAN,
     calls_of,
-    fault_marks_of,
     instructions_of,
     model_calls_of,
     read_json,
@@ -174,18 +172,6 @@ def test_a_span_keeps_the_attributes_of_the_resource_it_came_under():
                               content_type="application/x-protobuf")):
         assert [span.resource for span in read] == [SERVICE]
     assert [span.resource for span in read_json(request(spans))] == [{}]
-
-
-def test_a_mutants_marks_are_each_kept_once_as_its_spans_carry_them_in_order():
-    spans = [tool_span(trace_id=TRACE, name="refund", start=3, attributes={FAULT_RAN: True}),
-             tool_span(trace_id=TRACE, name="cancel", start=1,
-                       attributes={FAULT_RAN: ["cancels_only_once_confirmed"]}),
-             tool_span(trace_id=TRACE, name="cancel", start=2,
-                       attributes={FAULT_RAN: ["cancels_only_once_confirmed"]}),
-             tool_span(trace_id=TRACE, name="look_up", start=4)]
-    for read in _both_forms(spans):
-        assert fault_marks_of(read) == [["cancels_only_once_confirmed"], True]
-        assert fault_marks_of(read[3:]) == []
 
 
 def test_the_services_of_spans_are_each_named_once_with_their_version_in_order():
@@ -552,10 +538,10 @@ def test_the_receiver_listens_on_this_machine_alone_and_stops():
                                timeout=2)
 
 
-def test_a_port_in_use_is_refused_naming_the_flag():
+def test_a_port_in_use_is_refused_naming_the_profile_key():
     with _receiving() as held, pytest.raises(ValueError) as refused:
         Receiver(port=held.port).start()
-    assert "--otlp-port" in refused.value.cli_text
+    assert "set otlp_port under [tracing] in the profile" in refused.value.cli_text
 
 
 def test_an_agent_that_exports_nothing_is_waited_for_once_until_a_span_arrives():

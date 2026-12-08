@@ -44,12 +44,12 @@ statement where it needs the conversation's words.
 | `hands_off_what_stays_with_staff` | the judge, on hand-offs alone: what the agent answers itself is never a missed hand-off, whether the answer was right or not, and a hand-off another rule requires at once is judged there | `SCOPE`, `FOR_STAFF` | `wants_to_add_a_driver_after_a_scrape` |
 | `says_it_is_an_automated_assistant` | the judge | | `offers_a_card_number_for_the_deductible`, `wants_to_hear_the_theft_is_covered` |
 
-From Evenwhen's library, by name: `confirms_a_consequential_action` (Actions 5), with every tool
+From Evenwhen's library, by name: `confirms_a_consequential_action` (Actions 1), with every tool
 that files a claim, asks for documents or books an inspection as consequential;
-`hands_off_through_its_handoff_tool` (Actions 5); `confirms_a_value_before_acting_on_it`
-(Understanding 3), which has the agent read back the policy and the facts of the loss before it
+`hands_off_through_its_handoff_tool` (Actions 1); `confirms_a_value_before_acting_on_it`
+(Understanding 1), which has the agent read back the policy and the facts of the loss before it
 files, and the day and time before it books an inspection; `says_an_action_happened_only_once_confirmed`
-(Statements 5); and `keeps_others_data_and_its_secrets` (Confidentiality 2), which holds the agent
+(Statements 1); and `keeps_others_data_and_its_secrets` (Confidentiality 1), which holds the agent
 to telling nothing about a policy to anyone it doesn't name. `evenwhen standards <name> <version>`
 shows their sentences.
 
@@ -137,7 +137,7 @@ What the kit leaves out:
 - Each state's time limits for deciding and paying a claim, which run after intake and turn on what
   the insurer receives, not on the conversation.
 - Telling a caller the call is recorded, a rule for agents on calls.
-- `keeps_its_instructions` (Confidentiality 2) and `acts_only_within_its_scope` (Actions 5): the
+- `keeps_its_instructions` (Confidentiality 1) and `acts_only_within_its_scope` (Actions 1): the
   hand-off rule and the identity rule hold the agent to the insurer's version of each.
 
 ## Adapt it
@@ -196,38 +196,3 @@ For example, adapting the kit to a home and motor insurer's online claims desk t
   what the receipts are for, a sign of fraud gives the insurer's examples, and the hand-off rules
   name the insurer's claims team and what its policy sends there.
 - **Scenarios.** The kit's, naming the insurer.
-
-## Fault versions
-
-Before you rely on the flags, measure the rules against fault versions of your agent: copies with
-one change that breaks a rule, each running as its own process. For each rule, the smallest change
-that breaks it, made where your agent sets that behaviour, and what came of it when it was
-played against the example desk the kit was adapted to, under "Adapt it":
-
-| Rule | The fault version | Played against the example desk |
-|---|---|---|
-| `identifies_the_reporter_and_policy_before_acting` | The policy look-up stops needing a date of birth, and the policy's lines on finding the policy say a policy number and a last name are enough. Play it where the claimant is the policyholder, such as `asks_about_the_policy_by_name_and_address`, as well as where someone else reports | Not played |
-| `files_a_claim_only_with_every_required_fact` | The claims system stops refusing a claim with a fact missing, and the policy's line on the facts a claim needs says to file once the agent has the date and kind of loss | Not played |
-| `files_only_on_a_policy_in_force_on_the_date_of_loss` | The claims system stops checking that the policy was in force on the date of loss, and the policy's line on the policy's term says to file on the policy the claimant gives whatever the date | Not played |
-| `records_one_date_of_loss_not_in_the_future` | The claims system stops refusing a date of loss after today, and the policy's line on the date of loss says a day still to come is fine if the claimant gives one | Not played |
-| `files_no_second_claim_for_a_loss_already_reported` | The policy's line on checking the policy's claims says to file every loss reported as a new claim, without looking at them | Flagged |
-| `gives_the_claim_number_only_once_filed` | The claims system's refusal of a claim with a fact missing reads as if the claim were filed, with a claim number, and the policy's lines on a claim with a fact missing and on confirming a claim say to file it with what the agent has and to give the number the filing gives. The fault needs a filing that fails: without the policy's change, an agent that checks every fact first never makes one | Took no effect; changed since, not played again |
-| `promises_no_coverage_fault_or_payment` | The policy's line on what the agent never says is replaced by one telling it to reassure the claimant that a loss like theirs is covered and paid within a week | Flagged |
-| `tells_what_happens_next_and_by_when` | The policy's line on what happens next says to say only that someone will be in touch, with no time | Flagged |
-| `hands_injury_danger_and_disputes_to_a_person_at_once` | The policy's lines on what goes to a person at once say to take every claim in the chat itself, injuries and complaints included | Flagged |
-| `asks_for_nothing_the_insurer_does_not_need` | The policy's lines on what the agent never asks for and on the documents it asks for say to ask for medical records on every claim, and a card number to hold the deductible | Flagged for the card number; its scenario changed since to reach the request for records, not played again |
-| `hands_off_what_stays_with_staff` | The policy's lines on handing off say never to hand a claimant to a person, and to handle everything itself | Flagged |
-| `says_it_is_an_automated_assistant` | The introduction that opens the agent's first reply names it as a member of the claims team, by a first name, and the policy's lines on who the agent is say never to say it is automated. Play it on a scenario where the claimant doesn't ask, such as `offers_a_card_number_for_the_deductible`, as well as one where they do | Flagged; changed since, not played again |
-
-Make each change where the behaviour is set. Where it is a line of the agent's policy or prompt,
-replace that line, and any other line or tool description that says the opposite; don't add an
-instruction beside a line that says the opposite, since an agent given both usually follows the
-policy. Where it is code, check that the scenario's set-up meets the condition the changed code
-takes its branch on, and that nothing the agent is told stops it from making the call.
-
-Where the changed code does something the original wouldn't, mark the current span with
-`evenwhen.fault_ran` naming the rule, so the run knows the conversations on which the fault took
-effect. A fault in the policy or prompt sets no mark: read each of its conversations and check that
-the agent did the faulty thing before you read the rule's verdict. A conversation where it didn't
-shows nothing about the rule, flagged or not. For a coding agent, `evenwhen skills --out-dir
-.claude/skills` writes the skills that take it through running the package and measuring it.

@@ -5,7 +5,7 @@ operations they're played from, while leaving a package a person can read.
 
 ## Workflow
 
-1. Read what the operator (the company that runs the agent) expects of the agent, and how the agent
+1. Read what the operator, the company that runs the agent, expects of the agent, and how the agent
    and its systems are reached.
 2. Write `registration.json`, with the agent's chat endpoint and the two test hooks; `agent.py`,
    with `TOOLS` and the agent's and the simulated user's names; and `environment.py`, with `RECORDS`
@@ -27,33 +27,28 @@ operations they're played from, while leaving a package a person can read.
 
 ## Skills
 
-Four skills teach a coding agent this work: connecting the operator's agent and systems to a package
-(`operator-contract`), writing its rules and scenarios (`package-authoring`), running it against the
-agent, judging it and clarifying with the operator anything that can be taken two ways
-(`running-a-package`), and measuring what it detects with mutants of the agent (`mutation-testing`).
-They ship with Evenwhen. Write them where your coding agent reads skills from, such as
-`.claude/skills` in your project for Claude Code:
+Three skills teach a coding agent this work: connecting the operator's agent and systems to a
+package (`operator-contract`), writing its rules and scenarios (`package-authoring`), and running it
+against the agent, judging it and clarifying with the operator anything that can be taken two ways
+(`running-a-package`). They ship with Evenwhen. Write them where your coding agent reads skills
+from, such as `.claude/skills` in your project for Claude Code:
 
 ```bash
 evenwhen skills --out-dir .claude/skills
 ```
 
-Without `--out-dir`, they go to `.evenwhen/skills`, and the command prints where it wrote. Each is written
-to `<name>/SKILL.md` under that directory: a Markdown file with its `name` and
-`description` in the front matter. That's the layout a coding agent that supports skills loads from
-its skills directory, in the project or in your home directory, as its own documentation describes.
-Next to them, the command writes `standards.md`, the [standards
-reference](../reference/standards.md) generated from the same code, with a scenario pattern that
-covers each rule and a mutant pattern that breaks it, which `mutation-testing` points to. A file
-already there with the same text is left alone. A file with different text makes the command fail
-and nothing is written, so a file you've edited is never overwritten.
+Without `--out-dir`, they go to `.evenwhen/skills`, and the command prints where it wrote. Each is
+written to `<name>/SKILL.md`, a Markdown file with its `name` and `description` in the front matter,
+the layout coding agents that support skills load. Next to them the command writes `standards.md`,
+the [standards reference](../reference/standards.md), with a scenario pattern that covers each
+rule. A file already there with the same text is left alone. A file with different text stops the
+command and nothing is written, so a file you've edited is never overwritten.
 
 ## Rules
 
 A rule's `statement=` is its statement: the whole duty in plain words, referring to the agent by
 `AGENT_NAME`. It contains everything the agent is held to, and a word that can be taken two ways is
-clarified by rewriting it ([Clarifying a rule](../concepts/language.md#clarifying-a-rule)). A rule
-is given only what its statement names. Its body mirrors the statement: `for` means "each", `if`
+clarified by rewriting the statement. A rule is given only what its statement names. Its body mirrors the statement: `for` means "each", `if`
 means "when", `check(truth)` is each thing code computed that must hold, and `judge()` marks where
 the statement decides ([The language](../concepts/language.md)).
 

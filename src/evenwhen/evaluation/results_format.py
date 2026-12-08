@@ -11,10 +11,8 @@ from evenwhen.core.contracts import (
     BREACH,
     CANT_TELL,
     DID_NOT_COME_UP,
-    EXPERIMENTAL_MEANS,
     NO_BREACH,
 )
-from evenwhen.core.report_format import counted
 from evenwhen.evaluation.document import Code, Heading
 
 #: How an answer reads where the report shows what one came to before and after a change.
@@ -58,16 +56,6 @@ def per_scenario(counts: Mapping[str, int], *, noun: bool = True) -> str:
     if len(held) == 1:
         return f"{_few(held.pop())} {said}per scenario"
     return f"{min(held)} to {max(held)} {said}per scenario"
-
-
-#: What the report says the mark on the audio judge's answers means.
-EXPERIMENTAL_SAID = f"The audio judge's answers are experimental: {EXPERIMENTAL_MEANS}"
-
-
-def experimental_flags_said(flags: int) -> str:
-    """The sentence that counts the audio judge's ``flags`` apart from the flags counted."""
-    return (f"{counted(flags, 'flag')} from the audio judge {'is' if flags == 1 else 'are'} "
-            f"counted apart and not in these figures. {EXPERIMENTAL_SAID}")
 
 
 def code_words(names: Sequence[str]) -> list[Any]:

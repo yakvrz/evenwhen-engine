@@ -3,19 +3,16 @@
 The runner logs the calls the agent's and the counterpart's turns make itself. The judge
 is called directly by the evaluation of the checks, so nothing
 between them and the provider would write a call log, and a call no log holds
-is a call the cost report cannot price and the grant cannot decide. This
+is a call the cost report cannot price. This
 wrapper is that log: one line per call, in the same row every other call log
 writes, under the id the cost report prices it as.
 
 A run's judging asks no page once the run's deadline has passed
 (:func:`refuse_past`), nor once a requirement's run has stopped the judging
 (:func:`refuse_once_set`): its providers are held to both (:class:`Guarded`).
-It asks none, either, that its spend and the calls in flight would carry past
-what it may spend (:class:`SpendStop`).
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import threading
@@ -25,14 +22,13 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core import model_rates
 from evenwhen.core.call_log import CallRequest, call_record, call_record_error
 from evenwhen.core.contracts import NO_REASONING, STATUS_ACCEPTED, STATUS_REJECTED
 from evenwhen.core.json_contracts import canonical_json, sha256_text
 from evenwhen.core.provider_errors import NotSent, UnreadableResponseError, network_attempts_of
 from evenwhen.core.refusal import cli_text_of
 from evenwhen.episodes.deadline import Cancelled, Deadline
-from evenwhen.evaluation.judging_stopped import DeadlinePassed, SpendReached
+from evenwhen.evaluation.judging_stopped import DeadlinePassed
 from evenwhen.evaluation.page import is_asked_again, whole_of
 from evenwhen.evaluation.trial import is_trial_page
 
@@ -87,7 +83,7 @@ class LoggedProvider:
 
     def complete_with_metadata(self, prompt: str, *, system: str, schema: Mapping[str, Any],
                                cached_prefix: int = 0, requirement: str | None = None,
-                               prefix_sha256: str | None = None, heard: Any = None,
+                               prefix_sha256: str | None = None,
                                earlier_breakpoints: Sequence[int] = ()):
         """One call, logged: ``system`` its system message, ``prompt`` the
         user's, ``schema`` the JSON Schema its reply is held to,
@@ -103,23 +99,17 @@ class LoggedProvider:
         reported, where the provider returned a response with nothing to
         read, and as an error, with its network attempts, where it returned
         none. Calls may be made at once from several threads: each is
-        numbered and recorded under a lock. A page sent with a recording,
-        ``heard``, sends its audio beside it, and its row records the audio's
-        seconds and its sha256. A call refused before it was sent is not logged."""
+        numbered and recorded under a lock. A call refused before it was sent is not logged."""
         page = whole_of({"system": system, "user": prompt, "schema": schema})
         asked = CallRequest(page, schema_sha256=sha256_text(canonical_json(schema)),
                             trial=is_trial_page(page), requirement=requirement,
-                            prefix_sha256=prefix_sha256,
-                            audio_seconds=heard.seconds if heard is not None else None,
-                            audio_sha256=(hashlib.sha256(heard.audio).hexdigest()
-                                          if heard is not None else None))
+                            prefix_sha256=prefix_sha256)
         try:
             completion = self._provider.complete_with_metadata(
                 prompt, system=system, schema=schema, session=self._session,
                 cached_prefix=cached_prefix,
                 **({"earlier_breakpoints": tuple(earlier_breakpoints)}
-                   if earlier_breakpoints else {}),
-                **({"audio": heard.audio} if heard is not None else {}))
+                   if earlier_breakpoints else {}))
         except NotSent:
             raise
         except UnreadableResponseError as unread:
@@ -235,85 +225,3 @@ class Guarded:
     def complete_with_metadata(self, *args: Any, **kwargs: Any) -> Any:
         self._before()
         return self._provider.complete_with_metadata(*args, **kwargs)
-
-
-class SpendStop:
-    """The hard stop on what a judging pass spends: no call starts where what
-    the pass has billed, and a reserve for each call in flight and for this
-    one, would pass ``limit_usd``. A provider reports what a call cost only
-    once it answers, so the reserve stands for a call until then: the larger of
-    what ``reserves`` holds for a call of its stage and what the pass's calls of
-    that stage have billed on average, so a stage whose calls cost more than its
-    estimate holds what they cost. What a pass bills past the limit is only what
-    the calls in flight ledger past their reserves. The answers already given are
-    kept, so the pass is resumed by judging again."""
-
-    def __init__(self, limit_usd: float, reserves: Mapping[str, float]) -> None:
-        self.limit_usd = limit_usd
-        self._reserves = reserves
-        self._held = threading.Lock()
-        self._billed = 0.0
-        #: What each stage's calls have billed, and how many there were.
-        self._by_stage: dict[str, tuple[float, int]] = {}
-        self._in_flight = 0.0
-
-    def guarded(self, stage: str, provider: Any) -> _Spending:
-        """``provider``, the model of ``stage``, held to this stop."""
-        return _Spending(self, stage, self._reserves.get(stage, 0.0), provider)
-
-    def start(self, stage: str, reserve: float) -> float:
-        """What is held for a call of ``stage`` about to start, at least ``reserve``."""
-        with self._held:
-            billed, calls = self._by_stage.get(stage, (0.0, 0))
-            held = max(reserve, billed / calls if calls else 0.0)
-            if self._billed + self._in_flight + held > self.limit_usd:
-                raise SpendReached()
-            self._in_flight += held
-            return held
-
-    def finish(self, stage: str, held: float, calls: list[Mapping[str, Any]]) -> None:
-        """The call of ``stage`` holding ``held`` is over, and these are the calls its
-        provider logged since the last it counted."""
-        with self._held:
-            self._in_flight -= held
-            for call in calls:
-                billed = _billed(call, held)
-                self._billed += billed
-                spent, counted = self._by_stage.get(stage, (0.0, 0))
-                self._by_stage[stage] = (spent + billed, counted + 1)
-
-
-def _billed(call: Mapping[str, Any], otherwise: float) -> float:
-    """What a logged call billed, or ``otherwise`` where no rate prices it."""
-    try:
-        rates = model_rates.rate_for_model(str(call.get("model") or ""))[1]
-    except model_rates.UnpricedModelError:
-        rates = None
-    billed = model_rates.call_usd(call, rates)
-    return otherwise if billed is None else billed
-
-
-class _Spending:
-    """A judging model's provider held to a :class:`SpendStop`. Every other
-    attribute is the provider's own."""
-
-    def __init__(self, stop: SpendStop, stage: str, reserve: float, provider: Any) -> None:
-        self._stop = stop
-        self._stage = stage
-        self._reserve = reserve
-        self._provider = provider
-        self._counted = 0
-        self._counting = threading.Lock()
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._provider, name)
-
-    def complete_with_metadata(self, *args: Any, **kwargs: Any) -> Any:
-        held = self._stop.start(self._stage, self._reserve)
-        try:
-            return self._provider.complete_with_metadata(*args, **kwargs)
-        finally:
-            with self._counting:
-                logged = getattr(self._provider, "calls", ())
-                calls, self._counted = list(logged[self._counted:]), len(logged)
-            self._stop.finish(self._stage, held, calls)

@@ -16,7 +16,7 @@ it.
 
 **How it was judged:** the commit that judged it, the judge's prompt version,
 the package version it was judged under, and the model and reasoning effort of
-each stage: the judge, the brief check, the audio judge and the run's second
+each stage: the judge, the brief check and the run's second
 pass. Where no commit is recorded, as of an installed Evenwhen, its version
 names the code. Where a model is reached and the key it is reached with are
 left out.
@@ -42,7 +42,6 @@ from typing import Any, NamedTuple
 
 from evenwhen.core.command_line import command
 from evenwhen.core.contracts import NO_REASONING
-from evenwhen.core.data import read_jsonl
 from evenwhen.core.judge_protocol import PROTOCOL_VERSION
 from evenwhen.core.refusal import RefusedValue
 from evenwhen.core.report_format import listed
@@ -55,7 +54,6 @@ from evenwhen.runs import code_revision, lineage, lineage_schema
 
 #: What a played run's version is told apart by, as a message names each part.
 PLAYED_BY = "the commit that played it"
-EPISODE_SCHEMA = "the episode schema"
 SIMULATED_USER = "the simulated user's"
 TRANSCRIBER = "the transcriber's model"
 #: What a judging's version is told apart by.
@@ -64,10 +62,9 @@ PROMPT_VERSION = "the judge's prompt version"
 PACKAGE = "the package version it was judged under"
 JUDGE = "the judge"
 BRIEF_CHECK = "the brief check"
-AUDIO_JUDGE = "the audio judge"
 SECOND_PASS = "the second pass"
 #: The models a judging asks, each with the effort it reasons at.
-STAGES = (JUDGE, BRIEF_CHECK, AUDIO_JUDGE, SECOND_PASS)
+STAGES = (JUDGE, BRIEF_CHECK, SECOND_PASS)
 
 #: The two sides of a version.
 PLAYED, JUDGED = "played", "judged"
@@ -165,19 +162,9 @@ def _engine_commit(sha: str) -> str:
     return code if found.returncode == 0 and code else sha
 
 
-def _episode_schema(run: Path) -> str | None:
-    """The schema of the first conversation the run recorded, None where it recorded none."""
-    path = run / run_artifacts.EPISODES
-    if not path.is_file():
-        return None
-    for row in read_jsonl(path):
-        return row.get("schema")
-    return None
-
-
 def _lineage(run: Path) -> dict[str, Any] | None:
-    """The run's lineage, of any schema a reader reads."""
-    return lineage_schema.load_lineage(run, schemas=lineage_schema.READABLE_LINEAGE_SCHEMAS)
+    """The run's lineage."""
+    return lineage_schema.load_lineage(run)
 
 
 def played(run: str | Path, held: Mapping[str, Any] | None = None,
@@ -193,7 +180,7 @@ def played(run: str | Path, held: Mapping[str, Any] | None = None,
             f"play {name} again")], {}, None)
     package = (held.get("package") or {}).get("path")
     version = Version(name, run, {}, {}, [], {}, str(package) if package else None)
-    identity = lineage.played_identity(held, _episode_schema(run))
+    identity = lineage.played_identity(held)
     if identity is None:
         recorded = ("by a version that didn't record what played its source, so it can't show "
                     "what played it")
@@ -208,7 +195,6 @@ def played(run: str | Path, held: Mapping[str, Any] | None = None,
         version.unknown.append(Unknown(
             PLAYED, f"was played {why}, {_CANT_TELL}",
             f"commit the changes and play {name} again" if code[0] else f"play {name} again"))
-    version.played[EPISODE_SCHEMA] = _part(identity.get("episode_schema"))
     simulated = identity.get("simulated_user") or {}
     version.played[f"{SIMULATED_USER} model"] = _part(simulated.get("model"))
     for key, value in sorted((simulated.get("provider") or {}).items()):
@@ -253,9 +239,7 @@ def _judging(judging: Mapping[str, Any], held: Mapping[str, Any]
     return {JUDGED_BY: code, PROMPT_VERSION: _part(judging.get("prompt_version")),
             PACKAGE: (sha, str(sha)[:12]) if sha else (None, NOT_RECORDED),
             JUDGE: _stage_part(_stage(judging.get("judge_model"),
-                                      judging.get("judge_reasoning_effort"))),
-            AUDIO_JUDGE: _stage_part(_stage(judging.get("audio_judge_model"),
-                                            judging.get("audio_judge_reasoning_effort")))}, why
+                                      judging.get("judge_reasoning_effort")))}, why
 
 
 def _second_pass(run: Path, report: Mapping[str, Any], held: Mapping[str, Any],
@@ -324,8 +308,7 @@ def judged(run: str | Path, report: Mapping[str, Any], *, name: str | None = Non
     brief = _named_stage((report.get("brief_check") or {}).get("model"))
     version.judged.update(parts)
     version.judged[BRIEF_CHECK] = _stage_part(brief)
-    version.stages.update({JUDGE: parts[JUDGE][0], BRIEF_CHECK: brief,
-                           AUDIO_JUDGE: parts[AUDIO_JUDGE][0], SECOND_PASS: None})
+    version.stages.update({JUDGE: parts[JUDGE][0], BRIEF_CHECK: brief, SECOND_PASS: None})
     if second_pass:
         named, problems = _second_pass(run, report, held, parts[JUDGED_BY])
         version.judged[SECOND_PASS] = (
@@ -356,24 +339,15 @@ def _this_code() -> tuple[tuple[Any, str], str | None]:
 
 def _judge_command(version: Version, package: str | None,
                    stages: Mapping[str, tuple[str, str] | None]) -> str:
-    """The command that judges ``version``'s run again under this version, with the models of
-    ``stages``: the judge and the audio judge only where the run was judged with another, since
-    a judging takes them from the run, and the audio judge only for a spoken run, since a written
-    one has nothing to hear."""
+    """The command that judges ``version``'s run again under this version, naming the judge of
+    ``stages`` only where the run was judged with another, since a judging takes it from the
+    run."""
     argv = ["evenwhen", "judge", "--package", package or version.package or "<package>",
             "--run", str(version.run)]
-    spoken = version.played.get(TRANSCRIBER, (None, NONE))[0] is not None
-    for stage, flag in ((JUDGE, "judge"), (BRIEF_CHECK, "brief-check"),
-                        (AUDIO_JUDGE, "audio-judge"), (SECOND_PASS, "second-pass")):
-        model = stages.get(stage)
-        if stage in (JUDGE, AUDIO_JUDGE) and (model == version.stages.get(stage)
-                                              or (stage == AUDIO_JUDGE and not spoken)):
-            continue
-        if model is not None:
-            argv += [f"--{flag}-model", model[0], f"--{flag}-reasoning-effort", model[1]]
-        elif stage in (BRIEF_CHECK, SECOND_PASS):
-            argv += [f"--{flag}-model", NONE]
-    return command(argv)
+    model = stages.get(JUDGE)
+    if model is not None and model != version.stages.get(JUDGE):
+        argv += ["--judge-model", model[0]]
+    return command([*argv, "--max-cost", "<usd>"])
 
 
 def _differences(versions: Sequence[Version], side: str,
@@ -513,8 +487,8 @@ def _fixes(versions: Sequence[Version], package: str | None) -> list[tuple[str, 
 
 
 def why_not_built_on(run: str | Path, report: Mapping[str, Any], *, package_sha256: str,
-                     judge: tuple[str, str], brief_check: tuple[str, str] | None,
-                     audio_judge: tuple[str, str] | None) -> str | None:
+                     judge: tuple[str, str], brief_check: tuple[str, str] | None
+                     ) -> str | None:
     """Why a judging now, by the code running, under the package ``package_sha256`` names and
     with these models, can't build on the rows of ``report``, a report of the run at ``run``, as
     a sentence ends ``because``; None where it can: it was judged under this same version."""
@@ -528,7 +502,7 @@ def why_not_built_on(run: str | Path, report: Mapping[str, Any], *, package_sha2
             return f"it {one.why}"
     now = {JUDGED_BY: code, PROMPT_VERSION: _part(PROTOCOL_VERSION),
            PACKAGE: (package_sha256, package_sha256[:12]), JUDGE: _stage_part(judge),
-           BRIEF_CHECK: _stage_part(brief_check), AUDIO_JUDGE: _stage_part(audio_judge)}
+           BRIEF_CHECK: _stage_part(brief_check)}
     differ = [f"{label}, {version.judged.get(label, (None, NONE))[1]} against {value[1]} now"
               for label, value in now.items()
               if version.judged.get(label, (None, NONE))[0] != value[0]]

@@ -1,6 +1,6 @@
 """A rule a package takes from a standard by name: the package loads it as data with none of its
 code, and a judging pass runs the standard's code for it with the values the package sets. The
-order desk's scripted run, taking Actions 4's ``confirms_a_consequential_action`` by name, decides
+order desk's scripted run, taking Actions' ``confirms_a_consequential_action`` by name, decides
 each conversation as the same rule copied into the package does, and a package's load in a child
 process asks the library of the process that started it."""
 from __future__ import annotations
@@ -23,7 +23,7 @@ from order_desk import Judge, no_breach
 from test_library_jobs import ScriptedClients
 
 RULE = "confirms_a_consequential_action"
-TAKES = ('standard("Actions", 4, rules=("confirms_a_consequential_action",), '
+TAKES = ('standard("Actions", 1, rules=("confirms_a_consequential_action",), '
          'parameters={"consequential_tools": ("cancel_order",)})')
 #: Words of the rule's statement, which its prompts end with.
 SETS_OUT = "sets the action out in terms the customer can check"
@@ -59,7 +59,7 @@ def _taking(root: Path) -> Path:
 def _copying(root: Path) -> Path:
     """The scripted order desk under ``root``, the rule copied into it as one of its own."""
     package = _package(root)
-    copy_rules(package, "Actions", 4, [RULE], ["consequential_tools=cancel_order"])
+    copy_rules(package, "Actions", 1, [RULE], ["consequential_tools=cancel_order"])
     return package
 
 
@@ -79,9 +79,9 @@ def _rows(report: dict) -> list[dict]:
 def test_a_package_loads_a_rule_taken_by_name_with_none_of_its_code(tmp_path):
     package = load(_taking(tmp_path))
     [taken] = [one for one in package.requirements if one.name == RULE]
-    assert (taken.taken.standard, taken.taken.version) == ("Actions", 4)
+    assert (taken.taken.standard, taken.taken.version) == ("Actions", 1)
     assert taken.taken.values == {"consequential_tools": {"evenwhen:tuple": ["cancel_order"]}}
-    assert taken.section == "Actions, version 4"
+    assert taken.section == "Actions, version 1"
     assert RULE not in {one.name for one in package.host.code.requirements}
 
 
@@ -97,7 +97,7 @@ def test_a_rule_taken_by_name_decides_as_the_same_rule_copied_into_the_package(t
         return next(one["section"] for one in report["requirements"]
                     if one["requirement"] == RULE)
 
-    assert (section(taken), section(copied)) == ("Actions, version 4", "")
+    assert (section(taken), section(copied)) == ("Actions, version 1", "")
 
 
 def test_a_load_in_a_child_process_asks_the_library_of_the_process_that_started_it(tmp_path):
@@ -114,12 +114,12 @@ class _Faulting(InProcessLibrary):
 
     def dry_run(self, asked):
         return tuple(TakenDryRun(one.name, Fault(one.name, "KeyError: 'orders'",
-                                                 "actions_4.py:44"), 1, False)
+                                                 "actions.py:44"), 1, False)
                      for one in asked.rules)
 
 
 def test_a_fault_the_library_dry_run_meets_refuses_the_load_naming_the_rule(tmp_path):
     with used(_Faulting()), pytest.raises(Refused) as refused:
         load(_taking(tmp_path))
-    assert (f"the rule {RULE} fails on synthetic conversation 2, at actions_4.py:44: "
+    assert (f"the rule {RULE} fails on synthetic conversation 2, at actions.py:44: "
             "KeyError: 'orders'") in refused.value.reasons

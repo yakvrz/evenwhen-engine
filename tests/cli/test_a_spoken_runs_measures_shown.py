@@ -39,7 +39,7 @@ def _run(tmp_path):
                          "utterances": utterances(tracks, turn_silence=0.5),
                          "transcript": {"words": words},
                          "heard": [{"text": " Done.", "started": 2.0, "ended": 3.0}]}}
-    written = {"episode": "two", "scenario": "asks", "manner": "You speak slowly.",
+    written = {"schema": EPISODE_SCHEMA, "episode": "two", "scenario": "asks", "manner": "You speak slowly.",
                "status": "completed", "stop_reason": "done", "turns": []}
     (run / "episodes.jsonl").write_text(
         "".join(json.dumps(row) + "\n" for row in (spoken, written)), encoding="utf-8")
@@ -110,15 +110,14 @@ def test_show_refuses_the_measures_of_a_run_recorded_under_another_episode_schem
     run = _run(tmp_path)
     rows = [json.loads(line) for line in
             (run / "episodes.jsonl").read_text(encoding="utf-8").splitlines()]
-    rows[0]["schema"] = "evenwhen.episode.v1"
-    del rows[0]["speech"]["agent_filled"]
+    rows[0]["schema"] = "evenwhen.episode.v0"
     (run / "episodes.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows),
                                         encoding="utf-8")
     code, printed, said = _shown(str(run), "--metrics")
     assert code == 1 and printed == ""
     assert said.startswith("error: ") and "RefusedValue" not in said
-    assert "recorded under evenwhen.episode.v1" in said and EPISODE_SCHEMA in said
-    assert "The run is out of date, so play it again" in said
+    assert "recorded under evenwhen.episode.v0" in said and EPISODE_SCHEMA in said
+    assert "Play the run again" in said
 
 
 def test_show_refuses_the_measures_of_a_run_whose_package_snapshot_is_of_another_schema(
@@ -127,10 +126,10 @@ def test_show_refuses_the_measures_of_a_run_whose_package_snapshot_is_of_another
     schema is stale: show reads none of its metrics, and says so."""
     run = _run(tmp_path)
     played = json.loads((run / "package_snapshot.json").read_text(encoding="utf-8"))
-    played["schema"] = "evenwhen.package_snapshot.v1"
+    played["schema"] = "evenwhen.package_snapshot.v0"
     (run / "package_snapshot.json").write_text(json.dumps(played), encoding="utf-8")
     code, printed, said = _shown(str(run), "--metrics")
     assert code == 1 and printed == ""
     assert said.startswith("error: ") and "RefusedValue" not in said
-    assert "evenwhen.package_snapshot.v1" in said and PACKAGE_SNAPSHOT_SCHEMA in said
+    assert "evenwhen.package_snapshot.v0" in said and PACKAGE_SNAPSHOT_SCHEMA in said
     assert "The run is out of date, so play it again" in said

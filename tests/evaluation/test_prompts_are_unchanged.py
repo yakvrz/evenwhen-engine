@@ -22,7 +22,6 @@ from evenwhen.evaluation import (
     page_conversation,
     page_ending,
     page_moments,
-    page_recording,
     page_records,
     page_requirement,
     page_text,
@@ -35,14 +34,14 @@ BRIEF_CHECK_SYSTEM = "70622bda6985862da62b76e272a57b9fe27a483a60f378689c391cfae0
 
 #: The modules that write the judge's pages and the brief check's.
 PAGE_MODULES = (page, page_asked_again, page_brief, page_conversation, page_ending, page_moments,
-                page_recording, page_records, page_requirement, page_text, page_tools)
+                page_records, page_requirement, page_text, page_tools)
 
 #: The sha256 of every upper-case string constant a prompt's modules hold, by name, as canonical
 #: JSON.
 CONSTANTS = [
-    (PAGE_MODULES, "06f9f06bb7425633d4279305ad648cb3415769b0ecd96a27710c11ab58174753"),
-    ((judge_protocol, judge_reply), "7ef7ff56d88ee670cd498f1ec53b9f81493046bd9de94749830d62ea851a8b7c"),
-    ((model_prompt,), "f1e1f04441bc288472514934ae580830d31966a5b2f5f09accc96ccea731f119"),
+    (PAGE_MODULES, "26c93416fcd1183d076fd985dfa0093fc220bf6140a3fb8a4a44bb88f460eff6"),
+    ((judge_protocol, judge_reply), "83865bd31dc13d310cbe7261c8e40e8395ad6f19e2e9b14614897b66e2719e1a"),
+    ((model_prompt,), "b89ba765e4603bfd3be1bf05c0934b1f520ed61b724320a8f9418653dd2e6db9"),
 ]
 
 

@@ -13,7 +13,6 @@ from evenwhen.episodes import DONE
 from evenwhen.episodes.traces import (
     Span,
     calls_of,
-    fault_marks_of,
     instructions_of,
     model_calls_of,
     services_of,
@@ -50,8 +49,7 @@ def spanned(turns: Sequence[dict[str, Any]], timed: Sequence[tuple[float, Span]]
              trace: str) -> None:
     """Put on each of the agent's turns the episode's ``traceparent``, and
     how many of its spans arrived, the services they came from, the model
-    calls they record and, where any carries one, the marks a mutant set where
-    its changed code ran: each span on the agent's utterance it started in, as
+    calls they record: each span on the agent's utterance it started in, as
     a call is placed (:func:`~evenwhen.package.spoken.made_in`), and those
     after the last on the agent's last turn."""
     agents = [turn for turn in turns if turn["sender"] == AGENT_SENDER]
@@ -66,9 +64,6 @@ def spanned(turns: Sequence[dict[str, Any]], timed: Sequence[tuple[float, Span]]
         mine = held[id(turn)]
         turn.update(traceparent=trace, spans=len(mine), services=services_of(mine),
                     model_calls=model_calls_of(mine))
-        marks = fault_marks_of(mine)
-        if marks:
-            turn["fault_ran"] = marks
 
 
 def turns_of(spoken: Sequence[Mapping[str, Any]], read: Sequence[Mapping[str, Any]],

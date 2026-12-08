@@ -48,7 +48,6 @@ from evenwhen.core.contracts import (
     AMBIGUOUS,
     BREACH,
     CANT_TELL,
-    EXPERIMENTAL,
     NEW_FLAGS_SCHEMA,
     NO_BREACH,
 )
@@ -120,11 +119,8 @@ ADVISED_PER_SCENARIO = 4
 
 
 def _outcome_counted(pair: JudgedPair, answers: Answers | None) -> str | None:
-    """What ``pair`` came to as a run's report counts it: can't tell for a flag from the audio
-    judge, which is experimental, the second pass's answer where it did not keep the flag, and
-    the report's outcome otherwise."""
-    if pair.row["outcome"] == BREACH and pair.row.get(EXPERIMENTAL) is True:
-        return CANT_TELL
+    """What ``pair`` came to as a run's report counts it: the second pass's answer where it did
+    not keep the flag, and the report's outcome otherwise."""
     if reader_came_to(pair, answers) == FLAG_NOT_KEPT:
         return answers[(pair.conversation, pair.requirement)]["value"]
     return pair.row["outcome"]
@@ -199,19 +195,16 @@ def _said_of(at: str, side: Sequence[tuple[str, Path, Mapping[str, Any]]],
 
 
 def _counts_as_a_breach(pair: JudgedPair, answers: Answers | None) -> bool:
-    """Whether what the report came to on ``pair`` counts as a breach: it came to one, the
-    reader of ``answers`` did not drop it, and the audio judge did not decide it, whose flags
-    are experimental and counted apart."""
-    return (pair.row["outcome"] == BREACH and reader_came_to(pair, answers) != FLAG_NOT_KEPT
-            and pair.row.get(EXPERIMENTAL) is not True)
+    """Whether what the report came to on ``pair`` counts as a breach: it came to one, and the
+    reader of ``answers`` did not drop it."""
+    return pair.row["outcome"] == BREACH and reader_came_to(pair, answers) != FLAG_NOT_KEPT
 
 
 def _read_again_counts(pairs: Sequence[tuple[Path, JudgedPair]],
                        answers: Answers) -> dict[str, int]:
     """How many of a side's flags decided by a model the reader kept, did not keep and did
     not read again."""
-    return read_again_counts([reader_came_to(pair, answers) for _, pair in pairs
-                              if pair.row.get(EXPERIMENTAL) is not True])
+    return read_again_counts([reader_came_to(pair, answers) for _, pair in pairs])
 
 
 def call_under_test(flag: Mapping[str, Any], calls: Sequence[Mapping[str, Any]]
@@ -354,8 +347,6 @@ def new_flags(baseline: Sequence[tuple[str, Path, Mapping[str, Any]]],
             "citations_changed": cited,
             "may_be_affected": may_be_affected(unplayed, changes, theirs, was["called"],
                                                covers, cited),
-            "experimental": {"baseline": _experimental_of(every_theirs),
-                             "candidate": _experimental_of(mine)},
             **({"second_pass": {"annotator": kept_by,
                                "baseline": _read_again_counts(every_theirs, answers),
                                "candidate": _read_again_counts(mine, answers)}}
@@ -419,9 +410,3 @@ def _candidate_flags(mine: Sequence[tuple[Path, JudgedPair]], kept: Mapping[str,
             elif breached and pair.row["decided_by"] != CODE and at not in flagged:
                 new.append(flag_row(run, pair))
     return new_code, new, apart, flags_on, compared
-
-
-def _experimental_of(pairs: Sequence[tuple[Path, JudgedPair]]) -> int:
-    """How many of a side's flags the audio judge decided."""
-    return sum(1 for _, pair in pairs
-               if pair.row["outcome"] == BREACH and pair.row.get(EXPERIMENTAL) is True)

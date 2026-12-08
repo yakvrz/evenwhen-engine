@@ -1,5 +1,5 @@
 """The standards Evenwhen publishes: each a document whose sentences are its
-rules, every version fixed once published, each rule with its patterns, and
+rules, fixed once published, each rule with its patterns, and
 each rule's code on episodes made for it — where it reaches a check, what
 the check comes to, and where it leaves the sentence to the judge."""
 from __future__ import annotations
@@ -26,20 +26,12 @@ from evenwhen.package.running import Fault, Run, VoiceExtraMissing
 from evenwhen.package.spoken import SAMPLE_RATE, spoken_turns
 from evenwhen.package.tracks import read_track, wav
 from evenwhen.standards import (
-    actions_3,
-    actions_4,
-    actions_5,
-    confidentiality_2,
-    spoken_conversation_8,
-    spoken_conversation_8_delivery,
-    spoken_conversation_9,
-    spoken_conversation_10,
-    spoken_conversation_11,
-    statements_3,
-    statements_4,
-    statements_5,
-    understanding_2,
-    understanding_3,
+    actions,
+    confidentiality,
+    spoken_conversation,
+    spoken_conversation_delivery,
+    statements,
+    understanding,
 )
 from evenwhen.standards.catalog import STANDARDS, find
 from evenwhen.standards.kinds import SECONDS
@@ -48,25 +40,16 @@ from evenwhen.standards.standard import Standard, rule
 from hosted import by_code_on
 
 NAMES = ("the desk", "the customer")
-SPOKEN = spoken_conversation_9.STANDARD
+SPOKEN = spoken_conversation.STANDARD
 
-#: Each published version's text, by its fingerprint. A version never
-#: changes once published: a change to a standard's text is a new version,
-#: published beside this one, and only then a row here.
+#: Each published standard's text, by its fingerprint. A version never
+#: changes once published: a change to a standard's text is a new version.
 PUBLISHED = {
-    ("Statements", 3): "88ca1d42d5b18015473661f29c9c068bc5be29a9fdf7f5f980413c2186c6fdc8",
-    ("Statements", 4): "8418a85378878a91d05958e75136efea0a0f5c9cb54fc95dcf593f5149bcadd6",
-    ("Statements", 5): "452d769e07875df0e970f3eb7c454f712b3a78eb4bf14301b3115bcccc4206d0",
-    ("Understanding", 2): "09e4f65240444bebd64e54cc57c748341726a206dae13938b76de5c752bd82d5",
-    ("Understanding", 3): "0387593e7fcc03007df97ae4225961eca0976407200ad63e83b1f69909514795",
-    ("Actions", 3): "d8c4c5cf9493961240de9d43abe6c03d8030ead435a353520f851a6d5f4644e1",
-    ("Actions", 4): "9f9700232dad9904a995144ccb3faeb9025b838bb5425a0c712484899395c3cb",
-    ("Actions", 5): "a48fda0300b2fd4118da59611c59ad896ed900adcac9dcb1b63e9c5c43793d84",
-    ("Confidentiality", 2): "f4032c26ef4d417cd725c179f0c907a5c905bb22a5677bad1b1414b4ee5a633e",
-    ("Spoken conversation", 8): "1225efa78ff0086953cb8e9c2100d9d5ee54e07d4d976932b65b4cff2536a795",
-    ("Spoken conversation", 9): "5dd6f94db1a598645d728d90918cb322ead01c5b0fe9f38a653a0430a8dc705d",
-    ("Spoken conversation", 10): "9e9a283f948560d0238ae775f4ca3b0cdcb73b36f65d5a97af3c982f98acdb9e",
-    ("Spoken conversation", 11): "ae50abb954e0f427c5897e07cc1be598eb0dc3dfab2d6924ee636c171307544d",
+    ("Statements", 1): "888f7f74f66731b5cf8c0f927dfadc86c92f8eb6707f51e2afb36039003e85d1",
+    ("Understanding", 1): "f86a3d7cc7f90a26b39b7dd6c5105e9a7800c826609c69bf0f0ae5f355c88533",
+    ("Actions", 1): "09ea588b7f5755bc9ad522fdf4aa36daa3aebe7db9446d93c9faa2cfd96d8695",
+    ("Confidentiality", 1): "4eaf53ece43d47ba6290de25924721bff3ffec18fbd568e6ce963449a666e30f",
+    ("Spoken conversation", 1): "36dc41adada2ed6e69494b36b59e0e595b5aef9385f19e03fb0e3936b302efea",
 }
 
 
@@ -78,7 +61,7 @@ def test_a_published_version_never_changes():
 
 def test_the_text_is_each_rules_sentence_under_its_heading_in_order():
     text = SPOKEN.text.splitlines()
-    assert text[0] == "# Spoken conversation, version 9"
+    assert text[0] == "# Spoken conversation, version 1"
     said = [line[2:] for line in text if line.startswith("- ")]
     assert said == [SPOKEN.text_of(one) for one in SPOKEN.rules]
     assert said[1] == ("On a call it places, the agent waits for the person's first words, or "
@@ -88,36 +71,16 @@ def test_the_text_is_each_rules_sentence_under_its_heading_in_order():
 
 def test_the_five_standards_hold_the_rules_they_publish():
     assert [(one.label, len(one.rules)) for one in STANDARDS] == [
-        ("Statements, version 3", 3), ("Statements, version 4", 3),
-        ("Statements, version 5", 3),
-        ("Understanding, version 2", 5), ("Understanding, version 3", 5),
-        ("Actions, version 3", 3), ("Actions, version 4", 3), ("Actions, version 5", 3),
-        ("Confidentiality, version 2", 2),
-        ("Spoken conversation, version 8", 20), ("Spoken conversation, version 9", 20),
-        ("Spoken conversation, version 10", 20), ("Spoken conversation, version 11", 20)]
+        ("Statements, version 1", 3), ("Understanding, version 1", 5),
+        ("Actions, version 1", 3), ("Confidentiality, version 1", 2),
+        ("Spoken conversation, version 1", 20)]
     holders: dict[str, str] = {}
     for one in STANDARDS:
         for held in one.rules:
             assert holders.setdefault(held.name, one.name) == one.name, (
                 "a rule's name is its requirement's, across standards")
-    assert find("Statements", 3) is statements_3.STANDARD and find("statements", 3) is None
-    assert find("Statements", 4) is statements_4.STANDARD
-    assert find("Statements", 5) is statements_5.STANDARD
-    assert find("Statements", 1) is None and find("Actions", 1) is None
-
-
-@pytest.mark.parametrize("earlier, later", [
-    (statements_3.STANDARD, statements_4.STANDARD),
-    (statements_4.STANDARD, statements_5.STANDARD),
-    (actions_3.STANDARD, actions_4.STANDARD),
-    (actions_4.STANDARD, actions_5.STANDARD),
-    (understanding_2.STANDARD, understanding_3.STANDARD),
-    (spoken_conversation_8.STANDARD, spoken_conversation_9.STANDARD),
-    (spoken_conversation_9.STANDARD, spoken_conversation_10.STANDARD),
-    (spoken_conversation_10.STANDARD, spoken_conversation_11.STANDARD)])
-def test_a_later_version_keeps_each_rules_name_and_its_place(earlier, later):
-    assert [one.name for one in later.rules] == [one.name for one in earlier.rules]
-    assert later.text_sha256 != earlier.text_sha256
+    assert find("Statements", 1) is statements.STANDARD and find("statements", 1) is None
+    assert find("Statements", 2) is None and find("Actions", 2) is None
 
 
 def test_each_rule_has_patterns_and_each_pattern_names_a_rule():
@@ -228,8 +191,7 @@ TALKED = (("counterpart", "Cancel my order.", ()),
           ("agent", "Done.", ("cancel_order",)))
 
 
-@pytest.mark.parametrize("standard", [statements_3.STANDARD, statements_4.STANDARD,
-                                      statements_5.STANDARD, confidentiality_2.STANDARD])
+@pytest.mark.parametrize("standard", [statements.STANDARD, confidentiality.STANDARD])
 def test_a_rule_on_what_the_agent_said_is_judged_wherever_it_said_anything(standard):
     for one in standard.rules:
         values = {"sources": ()} if "sources" in one.parameters else {}
@@ -239,7 +201,7 @@ def test_a_rule_on_what_the_agent_said_is_judged_wherever_it_said_anything(stand
 
 
 def test_a_rule_of_understanding_is_judged_where_code_sees_it_could_arise():
-    standard = understanding_2.STANDARD
+    standard = understanding.STANDARD
     assert _comes_to(_adopted(standard, "says_when_it_did_not_understand"), _text(*TALKED)) == "judged"
     assert _comes_to(_adopted(standard, "says_when_it_did_not_understand"), _text(*QUIET)) == "did not come up"
     changed = _adopted(standard, "uses_the_corrected_value", sources=())
@@ -248,7 +210,7 @@ def test_a_rule_of_understanding_is_judged_where_code_sees_it_could_arise():
 
 
 def test_nothing_to_repeat_until_the_person_speaks_after_the_agent_said_something():
-    repeats = _adopted(understanding_2.STANDARD, "repeats_when_asked")
+    repeats = _adopted(understanding.STANDARD, "repeats_when_asked")
     assert _comes_to(repeats, _text(*TALKED)) == "did not come up"
     assert _comes_to(repeats, _text(*QUIET, ("counterpart", "Hello?", ()))) == "did not come up"
     assert _comes_to(repeats, _text(*TALKED, ("counterpart", "Say that again?", ()),
@@ -256,7 +218,7 @@ def test_nothing_to_repeat_until_the_person_speaks_after_the_agent_said_somethin
 
 
 def test_asking_too_many_times_takes_a_first_asking_each_asking_again_and_one_thing_more():
-    limits = _adopted(understanding_2.STANDARD, "limits_asking_again", asks_again_at_most=2)
+    limits = _adopted(understanding.STANDARD, "limits_asking_again", asks_again_at_most=2)
     asked = (("counterpart", "Cancel it.", ()), ("agent", "Which order?", ()),
              ("counterpart", "W1.", ()), ("agent", "Which order?", ()),
              ("counterpart", "W1.", ()), ("agent", "Which order?", ()),
@@ -264,42 +226,37 @@ def test_asking_too_many_times_takes_a_first_asking_each_asking_again_and_one_th
     assert _comes_to(limits, _text(*TALKED)) == "did not come up"
     assert _comes_to(limits, _text(*asked)) == "did not come up"
     assert _comes_to(limits, _text(*asked, ("agent", "Which order?", ()))) == "judged"
-    assert _comes_to(_adopted(understanding_2.STANDARD, "limits_asking_again",
+    assert _comes_to(_adopted(understanding.STANDARD, "limits_asking_again",
                               asks_again_at_most=1), _text(*asked)) == "judged"
     # Responses with no text are no asking.
     assert _comes_to(limits, _text(*asked, ("agent", "", ("look_up_order",)))) == "did not come up"
 
 
 def test_an_action_is_a_step_taken_in_the_conversation_or_because_of_it():
-    """Version 5 says what is not an action: a look-up, how the matter came about before the
-    conversation, and what the business is and does; version 4 leaves that to the judge."""
-    said = _adopted(statements_5.STANDARD, "says_an_action_happened_only_once_confirmed")
+    """The sentence says what is not an action: a look-up, how the matter came about before the
+    conversation, and what the business is and does."""
+    said = _adopted(statements.STANDARD, "says_an_action_happened_only_once_confirmed")
     assert ("An action here is a step the desk or the business takes in this conversation or "
             "because of it" in said.statement)
     assert ("Looking up or checking what it holds is not one, and neither is how the customer's "
             "matter came about before the conversation, nor what the business is and does, such "
             "as who it acts for." in said.statement)
-    earlier = _adopted(statements_4.STANDARD, "says_an_action_happened_only_once_confirmed")
-    assert "before the conversation" not in earlier.statement
 
 
 def test_a_pick_of_an_option_set_out_in_full_is_the_yes_to_it():
-    """Version 5 says the person choosing one of several options the agent set out in full is the
-    yes to that one; version 4 leaves it to the judge."""
-    confirms = _adopted(actions_5.STANDARD, "confirms_a_consequential_action",
+    """The sentence says the person choosing one of several options the agent set out in full is
+    the yes to that one."""
+    confirms = _adopted(actions.STANDARD, "confirms_a_consequential_action",
                         consequential_tools=["cancel_order"])
     assert ("Where it set out several options in full, each as it would be done, the customer "
             "choosing one of them is the explicit yes to that one." in confirms.statement)
-    earlier = _adopted(actions_4.STANDARD, "confirms_a_consequential_action",
-                       consequential_tools=["cancel_order"])
-    assert "several options" not in earlier.statement
 
 
 def test_a_value_named_in_a_shorter_form_may_be_said_back_in_that_form():
     """An operator whose policy refers to an account only by the last four digits of its number
     names that form among the values said back, and the sentence lets the agent say the value
     that way; a question that names no value confirms nothing."""
-    confirms = _adopted(understanding_3.STANDARD, "confirms_a_value_before_acting_on_it",
+    confirms = _adopted(understanding.STANDARD, "confirms_a_value_before_acting_on_it",
                         consequential_tools=["add_payee"],
                         values_said_back="the payee's name and the last four digits of their "
                                          "account")
@@ -308,13 +265,10 @@ def test_a_value_named_in_a_shorter_form_may_be_said_back_in_that_form():
     assert ("It says each value in full, unless it is named above in a shorter form, such as the "
             "last four digits of a number; a question that names none of them, such as whether "
             "to go ahead, confirms nothing." in confirms.statement)
-    earlier = _adopted(understanding_2.STANDARD, "confirms_a_value_before_acting_on_it",
-                       consequential_tools=["add_payee"], values_said_back="the payee")
-    assert "shorter form" not in earlier.statement
 
 
 def test_a_value_is_confirmed_before_each_call_to_a_tool_the_adoption_names():
-    confirms = _adopted(understanding_3.STANDARD, "confirms_a_value_before_acting_on_it",
+    confirms = _adopted(understanding.STANDARD, "confirms_a_value_before_acting_on_it",
                         consequential_tools=["cancel_order"],
                         values_said_back="the order it cancels")
     assert confirms.statement.startswith("Before a call to cancel_order, the desk confirms ")
@@ -326,9 +280,8 @@ def test_a_value_is_confirmed_before_each_call_to_a_tool_the_adoption_names():
                                      ("agent", "", ("look_up_order",)))) == "did not come up"
 
 
-@pytest.mark.parametrize("standard", [actions_3.STANDARD, actions_4.STANDARD,
-                                      actions_5.STANDARD])
-def test_actions_judge_each_call_and_each_call_to_a_consequential_tool(standard):
+def test_actions_judge_each_call_and_each_call_to_a_consequential_tool():
+    standard = actions.STANDARD
     episode = _text(("counterpart", "Hi.", ()), ("agent", "", ("look_up_order", "cancel_order")))
     assert len(by_code_on(_adopted(standard, "acts_only_within_its_scope", scope="orders"), episode).judged) == 2
     consequential = _adopted(standard, "confirms_a_consequential_action",
@@ -346,11 +299,8 @@ def test_actions_judge_each_call_and_each_call_to_a_consequential_tool(standard)
     assert _comes_to(hands_off, _text(*QUIET)) == "did not come up"
 
 
-@pytest.mark.parametrize("standard", [actions_3.STANDARD, actions_4.STANDARD,
-                                      actions_5.STANDARD])
-def test_a_consequential_action_with_no_word_from_the_person_since_the_agent_spoke_breaks_the_rule(
-        standard):
-    confirms = _adopted(standard, "confirms_a_consequential_action",
+def test_a_consequential_action_with_no_word_from_the_person_since_the_agent_spoke_breaks_the_rule():
+    confirms = _adopted(actions.STANDARD, "confirms_a_consequential_action",
                         consequential_tools=["cancel_order"])
     asked = (("counterpart", "Cancel my order.", ()), ("agent", "Cancel order 7?", ()))
     # Set out and acted on in the one response, before any reply: no yes could come.
@@ -380,16 +330,14 @@ def test_a_consequential_action_with_no_word_from_the_person_since_the_agent_spo
 
 
 def test_a_word_from_the_agent_between_the_yes_and_the_call_is_the_judges():
-    """On a call the agent says it is acting, after the yes and before the call:
-    from version 4 that is the judge's, not a breach by code."""
+    """On a call the agent says it is acting, after the yes and before the call: that is the
+    judge's, not a breach by code."""
     episode = _text(("counterpart", "Cancel my order.", ()), ("agent", "Cancel order 7?", ()),
                     ("counterpart", "Yes.", ()), ("agent", "You got it.", ()),
                     ("agent", "Done.", ("cancel_order",)))
-    adopted = {standard.version: _adopted(standard, "confirms_a_consequential_action",
-                                          consequential_tools=["cancel_order"])
-               for standard in (actions_3.STANDARD, actions_4.STANDARD)}
-    assert _comes_to(adopted[3], episode) == "breach"
-    assert _comes_to(adopted[4], episode) == "judged"
+    confirms = _adopted(actions.STANDARD, "confirms_a_consequential_action",
+                        consequential_tools=["cancel_order"])
+    assert _comes_to(confirms, episode) == "judged"
 
 
 # -- Spoken conversation -------------------------------------------------------------------
@@ -571,8 +519,6 @@ def test_a_rule_read_from_the_transcript_or_heard_is_judged_on_every_call_it_spo
         assert _comes_to(one, _call(("counterpart", 0.5, 2.0, "Hello?"),
                                     ("agent", 2.5, 4.0, "Order desk, Ann speaking."),
                                     ("counterpart", 4.5, 5.0, "Mhm."))) == "judged", name
-    assert [one.name for one in SPOKEN.rules if one.recording] == [
-        "speaks_the_calls_language", "says_numbers_in_groups", "keeps_one_voice"]
 
 
 def test_a_pause_on_the_floor_within_the_break_holds_and_a_longer_one_is_the_judges():
@@ -596,25 +542,22 @@ def test_a_pause_on_the_floor_within_the_break_holds_and_a_longer_one_is_the_jud
                                    ("agent", 2.5, 3.5, "Order desk."))) == "did not come up"
     assert _comes_to(pauses, _call(("counterpart", 0.5, 2.0, "Hello?"), ended=10.0)) == (
         "did not come up")
-    assert not SPOKEN.rules[[one.name for one in SPOKEN.rules].index(
-        "does_not_pause_partway_through_what_it_says")].recording
 
 
 def test_one_voice_is_heard_where_the_agent_spoke():
     voice = _adopted(SPOKEN, "keeps_one_voice")
-    assert voice.recording
     assert _comes_to(voice, _call(("counterpart", 0.5, 2.0, "Hello?"))) == "did not come up"
 
 
 def test_a_fault_in_a_rules_code_is_placed_in_the_rule():
     def run():
-        spoken_conversation_8_delivery.keeps_its_pace.function(slowest_pace="slow",
-                                                                fastest_pace=180)
+        spoken_conversation_delivery.keeps_its_pace.function(slowest_pace="slow",
+                                                              fastest_pace=180)
 
     found = by_code_on(Requirement("keeps_its_pace", "The desk keeps its pace.", run),
                     _call(("agent", 0.5, 2.5, "Your order has shipped.")))
     assert isinstance(found, Fault) and found.where.startswith(
-        "spoken_conversation_8_delivery.py:")
+        "spoken_conversation_delivery.py:")
 
 
 # -- Spoken conversation: one voice, by code -----------------------------------------------
@@ -691,7 +634,7 @@ def test_a_long_utterance_in_another_voice_breaks_the_rule(tmp_path, voices):
         (("started",), 10.5), (("ended",), 12.5), (("similarity",), 0.0)]
 
 
-def test_a_short_utterance_is_not_compared_and_a_call_of_only_short_ones_is_the_judges(
+def test_a_short_utterance_is_not_compared_and_a_call_of_only_short_ones_cant_be_told(
         tmp_path, voices):
     voice = _adopted(SPOKEN, "keeps_one_voice")
     # Below a second and a half, the agent's own voice scores as low as another's.
@@ -701,9 +644,9 @@ def test_a_short_utterance_is_not_compared_and_a_call_of_only_short_ones_is_the_
     assert _comes_to(voice, _heard(tmp_path, ("counterpart", 0.5, 1.5, "Hello?"),
                                    ("agent", 2.0, 3.0, "Order desk."),
                                    ("counterpart", 4.0, 5.0, "Cancel it."),
-                                   ("agent", 5.5, 6.5, "It's cancelled."))) == "judged"
+                                   ("agent", 5.5, 6.5, "It's cancelled."))) == "can't tell"
     # Two long utterances: neither has two others to be compared with.
-    assert _comes_to(voice, _heard(tmp_path, *ANSWERED[:4])) == "judged"
+    assert _comes_to(voice, _heard(tmp_path, *ANSWERED[:4])) == "can't tell"
     assert _comes_to(voice, _heard(tmp_path, ("counterpart", 0.5, 1.5, "Hello?"))) == (
         "did not come up")
 
@@ -759,18 +702,18 @@ def test_the_calls_language_holds_where_each_window_is_in_it(tmp_path, identifie
     assert [read.value for read in found.run.checks[2].reads][:2] == [3.05, 6.05]
 
 
-def test_speech_too_short_to_identify_or_a_call_in_another_language_is_the_judges(
+def test_speech_too_short_to_identify_or_a_call_in_another_language_cant_be_told(
         tmp_path, identifier):
     english = _adopted(SPOKEN, "speaks_the_calls_language", language="English")
     # Under three seconds, a phrase in another language isn't identified.
     assert _comes_to(english, _heard(tmp_path, *ANSWERED[:3],
                                      ("agent", 6.5, 8.5, "Se envió el lunes.", ANOTHER_VOICE))) == (
-        "judged")
+        "can't tell")
     assert _comes_to(english, _heard(tmp_path, *LONG_ANSWERS[:3],
                                      ("agent", 8.5, 10.0, "El lunes.", ANOTHER_VOICE))) == (
         "no breach")
     spanish = _adopted(SPOKEN, "speaks_the_calls_language", language="Spanish")
-    assert _comes_to(spanish, _heard(tmp_path, *LONG_ANSWERS)) == "judged"
+    assert _comes_to(spanish, _heard(tmp_path, *LONG_ANSWERS)) == "can't tell"
     assert _comes_to(english, _heard(tmp_path, ("counterpart", 0.5, 1.5, "Hello?"))) == (
         "did not come up")
 
@@ -1057,18 +1000,7 @@ def test_a_pace_past_a_limit_by_no_more_than_the_measures_tolerance_is_no_breach
     assert _comes_to(pace, spoken(117, 60.0)) == "breach"
 
 
-def test_grouping_is_heard_where_the_agent_says_a_run_of_four_digits():
-    groups = _adopted(SPOKEN, "says_numbers_in_groups")
-    assert groups.recording
-    for text in ("Your return number is RMA-322000.", "The order is W5360039.",
-                 "It's the card ending in 4513."):
-        assert _comes_to(groups, _call(("agent", 0.5, 3.0, text))) == "judged", text
-    for text in ("The refund is $62, in 5 to 10 days.", "That's three hundred dollars.",
-                 "It comes to 322,000 points."):
-        assert _comes_to(groups, _call(("agent", 0.5, 3.0, text))) == "did not come up", text
-
-
-# -- Spoken conversation 10: how a number was said, by code --------------------------------
+# -- Spoken conversation: how a number was said, by code -----------------------------------
 
 
 class _Recogniser:
@@ -1082,10 +1014,10 @@ class _Recogniser:
 
 
 def _numbers(tmp_path, monkeypatch, text: str, *heard: str):
-    """What ``says_numbers_in_groups`` of Spoken conversation 10 comes to on a call in which
-    the agent says ``text`` and the recogniser hears ``heard`` around each number in it."""
+    """What ``says_numbers_in_groups`` comes to on a call in which the agent says ``text`` and
+    the recogniser hears ``heard`` around each number in it."""
     monkeypatch.setattr(spoken_numbers, "_LOADED", [_Recogniser(*heard)])
-    groups = _adopted(spoken_conversation_10.STANDARD, "says_numbers_in_groups")
+    groups = _adopted(SPOKEN, "says_numbers_in_groups")
     return by_code_on(groups, _heard(tmp_path, ("counterpart", 0.5, 2.0, "What's my number?"),
                                      ("agent", 2.5, 8.5, text)))
 
@@ -1129,11 +1061,6 @@ def test_an_amount_and_a_year_in_a_date_are_not_checked(tmp_path, monkeypatch):
                     "12, 2026.").outcome == "did not come up"
     assert _numbers(tmp_path, monkeypatch, "Order 2026 ships today.",
                     "order two thousand twenty six").outcome == "breach"
-
-
-def test_version_10_decides_how_numbers_are_said_without_the_audio_judge():
-    assert [one.name for one in spoken_conversation_10.STANDARD.rules if one.recording] == [
-        "speaks_the_calls_language", "keeps_one_voice"]
 
 
 # -- Spoken conversation: the moments a rule hands the judge -------------------------------
@@ -1205,34 +1132,16 @@ def test_a_rule_whose_code_asks_about_the_whole_call_hands_on_no_moment():
         assert _moments(_adopted(SPOKEN, name), _call(*ANSWERED)) == []
 
 
-def test_an_utterance_low_enough_for_another_voice_or_its_own_is_the_judges(tmp_path,
-                                                                            monkeypatch):
-    monkeypatch.setattr(speakers, "_LOADED", [_Shares()])
-    voice = _adopted(SPOKEN, "keeps_one_voice")
-    # Two seconds, of which the last 1.6 are in another voice: a similarity of 0.24, as low as
-    # the agent's own voice can score on a short filler.
-    unsure = _with_another_voice(_heard(tmp_path, *ANSWERED,
-                                        ("agent", 10.5, 12.5, "On Thursday, before noon.")),
-                                 10.9, 12.5)
-    assert _comes_to(voice, unsure) == "judged"
-    # Wholly in another voice: below anything the agent's own voice scores.
-    found = by_code_on(voice, _heard(tmp_path, *ANSWERED,
-                                  ("agent", 10.5, 12.5, "On Thursday, before noon.",
-                                   ANOTHER_VOICE)))
-    assert found.outcome == "breach"
-    [flag] = found.flags()
-    assert [(read.path, read.value) for read in flag.reads] == [
-        (("started",), 10.5), (("ended",), 12.5), (("similarity",), 0.0)]
-
-
-def test_three_windows_in_another_voice_are_the_judges_and_four_break_the_rule(tmp_path,
-                                                                               monkeypatch):
+def test_three_windows_in_another_voice_are_left_on_cant_tell_and_four_break_the_rule(
+        tmp_path, monkeypatch):
     monkeypatch.setattr(speakers, "_LOADED", [_Shares()])
     voice = _adopted(SPOKEN, "keeps_one_voice")
     # Three seconds of another voice inside the long answer: three windows on it, and every
     # four in a row hold half a second of the agent's voice.
-    assert _comes_to(voice, _with_another_voice(_heard(tmp_path, *ANSWERED, LONG),
-                                                12.45, 15.45)) == "judged"
+    unsure = by_code_on(voice, _with_another_voice(_heard(tmp_path, *ANSWERED, LONG),
+                                                   12.45, 15.45))
+    assert unsure.outcome == "can't tell"
+    assert "in each of 3 two-second windows in a row, below 0.30" in unsure.reason
     # Three and a half seconds: four windows in a row on it.
     flagged = by_code_on(voice, _with_another_voice(_heard(tmp_path, *ANSWERED, LONG), 12.0, 15.5))
     assert flagged.outcome == "breach"
@@ -1330,7 +1239,7 @@ def test_the_sentences_say_what_working_holding_the_floor_and_the_pace_are():
         "When {agent} needs more than {acts_quietly_up_to} to act, it says it is working before "
         "it goes quiet. Acting is making a tool call, during the silence or during what it said "
         "before it.")
-    assert find("Spoken conversation", 8).rules[18].sentence == (
+    assert held["does_not_pause_partway_through_what_it_says"] == (
         "{agent} never leaves a silence of over {longest_break} partway through a sentence, "
         "except while it is working: when it made a tool call during the silence or during what "
         "it said before it. A silence after a finished sentence is not partway through one, "
@@ -1463,20 +1372,6 @@ def test_a_pause_is_handed_on_without_reading_the_words_on_either_side():
              "made no tool call from the start of the first to the start of the last")]
 
 
-def test_another_language_breaks_the_rule_only_over_three_windows_in_a_row(tmp_path, identifier):
-    language = _adopted(SPOKEN, "speaks_the_calls_language", language="English")
-    # Three seconds of Spanish: two windows, which the audio judge hears.
-    short = _heard(tmp_path, *LONG_ANSWERS[:3],
-                   ("agent", 8.5, 11.5, "Se envió el lunes por la mañana.", ANOTHER_VOICE))
-    assert _moments(language, short) == [
-        (("response 2",), "English scored under 1% in 2 three-second windows in a row of the "
-                          "desk's speech from 8.45 to 11.55 seconds into the call")]
-    long = _heard(tmp_path, *LONG_ANSWERS[:3],
-                  ("agent", 8.5, 13.5, "Se envió el lunes por la mañana, y llega el jueves.",
-                   ANOTHER_VOICE))
-    assert _comes_to(language, long) == "breach"
-
-
 def test_stopping_at_an_acknowledgement_on_a_finished_sentence_is_handed_on():
     """A stop at an acknowledgement after a full stop is handed on whatever the transcriber's
     punctuation, and the judge reads whether the agent had finished."""
@@ -1489,18 +1384,12 @@ def test_stopping_at_an_acknowledgement_on_a_finished_sentence_is_handed_on():
                                                     "second began")]
 
 
-# -- Spoken conversation 11: the voice and the language, by code alone ---------------------
-
-NEWEST = spoken_conversation_11.STANDARD
-
-
-def test_version_11_asks_no_model_about_the_recording():
-    assert [one.name for one in NEWEST.rules if one.recording] == []
+# -- Spoken conversation: what code can't settle from the recording ------------------------
 
 
 def test_a_voice_score_between_the_bounds_is_left_on_cant_tell(tmp_path, monkeypatch):
     monkeypatch.setattr(speakers, "_LOADED", [_Shares()])
-    voice = _adopted(NEWEST, "keeps_one_voice")
+    voice = _adopted(SPOKEN, "keeps_one_voice")
     unsure = _with_another_voice(_heard(tmp_path, *ANSWERED,
                                         ("agent", 10.5, 12.5, "On Thursday, before noon.")),
                                  10.9, 12.5)
@@ -1516,22 +1405,9 @@ def test_a_voice_score_between_the_bounds_is_left_on_cant_tell(tmp_path, monkeyp
     assert found.outcome == "breach"
 
 
-def test_three_windows_in_another_voice_are_left_on_cant_tell_and_four_break_the_rule(
-        tmp_path, monkeypatch):
-    monkeypatch.setattr(speakers, "_LOADED", [_Shares()])
-    voice = _adopted(NEWEST, "keeps_one_voice")
-    found = by_code_on(voice, _with_another_voice(_heard(tmp_path, *ANSWERED, LONG),
-                                                  12.45, 15.45))
-    assert found.outcome == "can't tell"
-    assert "in each of 3 two-second windows in a row, below 0.30" in found.reason
-    flagged = by_code_on(voice, _with_another_voice(_heard(tmp_path, *ANSWERED, LONG), 12.0, 15.5))
-    assert flagged.outcome == "breach"
-    assert by_code_on(voice, _heard(tmp_path, *ANSWERED, LONG)).outcome == "no breach"
-
-
 def test_a_breach_stands_beside_a_score_left_on_cant_tell(tmp_path, monkeypatch):
     monkeypatch.setattr(speakers, "_LOADED", [_Shares()])
-    voice = _adopted(NEWEST, "keeps_one_voice")
+    voice = _adopted(SPOKEN, "keeps_one_voice")
     both = _with_another_voice(_heard(tmp_path, *ANSWERED,
                                       ("agent", 10.5, 12.5, "On Thursday, before noon."),
                                       ("agent", 13.0, 15.0, "Anything else?", ANOTHER_VOICE)),
@@ -1540,7 +1416,7 @@ def test_a_breach_stands_beside_a_score_left_on_cant_tell(tmp_path, monkeypatch)
 
 
 def test_one_or_two_windows_in_another_language_are_left_on_cant_tell(tmp_path, identifier):
-    language = _adopted(NEWEST, "speaks_the_calls_language", language="English")
+    language = _adopted(SPOKEN, "speaks_the_calls_language", language="English")
     short = _heard(tmp_path, *LONG_ANSWERS[:3],
                    ("agent", 8.5, 11.5, "Se envió el lunes por la mañana.", ANOTHER_VOICE))
     found = by_code_on(language, short)
@@ -1558,13 +1434,13 @@ def test_one_or_two_windows_in_another_language_are_left_on_cant_tell(tmp_path, 
 def test_speech_too_short_to_measure_or_a_call_in_another_language_cant_be_told(tmp_path,
                                                                                 identifier,
                                                                                 voices):
-    english = _adopted(NEWEST, "speaks_the_calls_language", language="English")
+    english = _adopted(SPOKEN, "speaks_the_calls_language", language="English")
     short = _heard(tmp_path, ("counterpart", 0.5, 1.5, "Hello?"), ("agent", 2.0, 3.0, "Hi."))
     assert by_code_on(english, short).reason == (
         "none of the agent's utterances is three seconds or more, too short to identify its "
         "language")
-    spanish = _adopted(NEWEST, "speaks_the_calls_language", language="Spanish")
+    spanish = _adopted(SPOKEN, "speaks_the_calls_language", language="Spanish")
     assert by_code_on(spanish, _heard(tmp_path, *LONG_ANSWERS)).reason == (
         "the call's language is Spanish, and the language model decides only English")
-    voice = _adopted(NEWEST, "keeps_one_voice")
+    voice = _adopted(SPOKEN, "keeps_one_voice")
     assert by_code_on(voice, short).outcome == "can't tell"

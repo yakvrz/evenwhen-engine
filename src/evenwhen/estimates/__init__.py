@@ -28,8 +28,8 @@ its reserve and its figure at the token cap with the most the trial can ask
 (:func:`~evenwhen.estimates.pages.with_the_trial`). The trial's calls are
 marked in the call log, and no figure measured from recorded runs counts them.
 
-Each figure is the likely cost, ``usd_projected``. What the grant gate
-reserves, ``usd_reserved``, is each stage's projection raised by the spread of
+Each figure is the likely cost, ``usd_projected``. The high figure,
+``usd_reserved``, is each stage's projection raised by the spread of
 billed over projected its recorded passes measured
 (``spread.spread_multiplier``), and each pass that completes records its
 estimate so that later estimates measure it

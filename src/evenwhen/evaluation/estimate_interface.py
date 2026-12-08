@@ -5,7 +5,7 @@ holds will cost, before any model is called. The request is plain data: the pack
 holds it (:meth:`~evenwhen.package.loaded.Package.as_json`), the models of each stage, and what
 each rule's code met on the conversations to estimate: the dry run's synthetic conversations for
 a run, the conversations the run holds for a judging. What comes back is the figures the job
-shows and reserves under a budget.
+shows and checks ``--max-cost`` against.
 
 The estimate writes the judge's prompts to count and size them, and reads the record of the
 package's earlier runs: their model calls, the replies saved for their prompts and the
@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, NamedTuple, Protocol
 
-from evenwhen.core.contracts import BRIEF_CHECK_STAGE, HEARING_STAGE, JUDGE_STAGE
+from evenwhen.core.contracts import BRIEF_CHECK_STAGE, JUDGE_STAGE
 from evenwhen.evaluation.judge_interface import ConversationToJudge, RuleToJudge
 from evenwhen.package.running import Fault
 
@@ -36,19 +36,17 @@ class PricedModel(NamedTuple):
 @dataclass(frozen=True)
 class PricedJudges:
     """The judging models of a run as the estimate prices them: the judge, whose ``model`` is
-    None where the run names no judge, and the brief check, the audio judge and the second
-    pass, each None where the run has none."""
+    None where the run names no judge, and the brief check and the second pass, each None where
+    the run has none."""
 
     judge: PricedModel
     brief_check: PricedModel | None = None
-    hearing: PricedModel | None = None
     second_pass: PricedModel | None = None
 
 
 #: Each stage whose calls a pass sends under one routing session, by the
 #: block of the estimate that prices it.
-PRICED_IN_ONE_SESSION = (("judging", JUDGE_STAGE), ("brief_checking", BRIEF_CHECK_STAGE),
-                          ("hearing", HEARING_STAGE))
+PRICED_IN_ONE_SESSION = (("judging", JUDGE_STAGE), ("brief_checking", BRIEF_CHECK_STAGE))
 
 
 @dataclass(frozen=True)

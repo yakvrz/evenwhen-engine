@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from evenwhen.core import model_rates
-from evenwhen.core.contracts import BRIEF_CHECK_STAGE, HEARING_STAGE, JUDGE_STAGE
+from evenwhen.core.contracts import BRIEF_CHECK_STAGE, JUDGE_STAGE
 from evenwhen.core.endings import as_cut_off, cut_off, time_of
 from evenwhen.episodes.deadline import Deadline
 from evenwhen.evaluation import report as report_module
@@ -27,7 +27,6 @@ from evenwhen.evaluation.judge_interface import (
     JudgingFinished,
     JudgingRequest,
     RuleJudged,
-    SpendLimit,
 )
 from evenwhen.evaluation.judge_names import judge_name
 from evenwhen.evaluation.judging_request import (
@@ -75,14 +74,6 @@ class PlayedEpisodes:
     recorded: dict[str, Recorded] = field(default_factory=dict)
 
 
-class Held(NamedTuple):
-    """What a pass is held to: the deadline, with what its caller asks to stop it sooner, and
-    what its model calls may bill, each None for none."""
-
-    deadline: Deadline | None = None
-    spend: SpendLimit | None = None
-
-
 class Put(NamedTuple):
     """One pair a pass put to a model: its episode's id, its requirement, the stage it
     was asked in, and what the model came to on its page, what code adds beside it no
@@ -98,24 +89,23 @@ class Judged(NamedTuple):
     """What a pass came to on a run's episodes: each episode, in the order of their ids; when
     each page a result rests on was asked, by its fingerprint (:func:`asked_when`); the input
     tokens of the first call that answered each such page, by its fingerprint, where a call
-    did; and how many pages the judge left unanswered."""
+    did."""
 
     episodes: list[dict[str, Any]]
     asked: dict[str, str | None]
     tokens: dict[str, int]
-    prompts_pending: int
 
 
 def judged(package: Package, played: PlayedEpisodes, requirements: Sequence[RequirementData],
-           judging: Judging, *, asked_in: str, held: Held | None = None,
+           judging: Judging, *, asked_in: str, deadline: Deadline | None = None,
            drawn: Collection[tuple[str, str]] | None = None,
-           answered: list[Put] | None = None, sample: str | None = None) -> Judged:
+           answered: list[Put] | None = None) -> Judged:
     """Every ``played`` episode, in the order of their ids, each on its execution axis, with how
     the test truncated its conversation, where it did (:func:`~evenwhen.core.endings.cut_off`),
     and each requirement's result on it: the outcome code decides, or the judge's; on a
     truncated conversation, judged on what came before the stop, where that result stands, and
-    otherwise not decided (:func:`~evenwhen.core.endings.as_cut_off`). A requirement whose page
-    the judge has no answer to yet is pending. Where ``judging`` has a brief check, each episode
+    otherwise not decided (:func:`~evenwhen.core.endings.as_cut_off`). Where ``judging`` has a
+    brief check, each episode
     carries ``brief``, whether its counterpart followed its brief
     (:func:`~evenwhen.evaluation.outcome.brief_followed`).
 
@@ -131,42 +121,25 @@ def judged(package: Package, played: PlayedEpisodes, requirements: Sequence[Requ
 
     Every requirement's code runs on every episode before the judge is asked anything, and the
     judge is asked once for the pass (:meth:`~evenwhen.evaluation.judge_interface.Judging.judged`),
-    ``asked_in`` when the pass began, held to what ``held`` holds it to: what its calls may bill
-    goes with the request, and so do the seconds left before its
-    deadline; where the deadline passes or its caller cancels the run while the judge is asked,
-    the judge is told to stop (:func:`~evenwhen.evaluation.stop_watcher.watched`). A pass of a
-    labelling sample names it, ``sample``, by its identifier. What stops the judge is raised."""
+    ``asked_in`` when the pass began, with the seconds left before ``deadline``; where the
+    deadline passes or its caller cancels the run while the judge is asked, the judge is told to
+    stop (:func:`~evenwhen.evaluation.stop_watcher.watched`). What stops the judge is raised."""
     names = {one.stage: judge_name(one.model, one.reasoning_effort) for one in judging.models}
     asking = _Asking(package, played, requirements, drawn, brief=BRIEF_CHECK_STAGE in names,
                      decided_by=names[JUDGE_STAGE])
-    held = held or Held()
-    deadline = held.deadline
     request = JudgingRequest(
         package_facts(package), tuple(asking.conversations), played.run_id, asked_in,
         DeadlineLeft(max(0.0, deadline.at - time.monotonic()), deadline.grace)
-        if deadline is not None else None, held.spend, sample)
-    pending = 0
+        if deadline is not None else None)
     try:
         with watched(judging, played.run_id, asked_in, deadline):
             for given in judging.judged(request):
-                if isinstance(given, JudgingFinished):
-                    pending = given.prompts_pending
-                else:
+                if not isinstance(given, JudgingFinished):
                     asking.take(given)
     finally:
         if answered is not None:
             answered.extend(asking.put[index] for index in sorted(asking.put))
-    return Judged(asking.episodes_judged(), asking.asked, asking.tokens, pending)
-
-
-def request_of(package: Package, played: PlayedEpisodes, requirements: Sequence[RequirementData],
-               *, asked_in: str, brief: bool,
-               drawn: Collection[tuple[str, str]] | None = None) -> JudgingRequest:
-    """What a pass asks of the judge on the ``played`` episodes, each requirement's code run on
-    each first (:func:`judged`), ``brief`` whether it checks briefs."""
-    asking = _Asking(package, played, requirements, drawn, brief=brief, decided_by="")
-    return JudgingRequest(package_facts(package), tuple(asking.conversations), played.run_id,
-                          asked_in)
+    return Judged(asking.episodes_judged(), asking.asked, asking.tokens)
 
 
 class _Asking:
@@ -225,9 +198,7 @@ class _Asking:
             checked = at in briefs
             self.conversations.append(conversation_to_judge(
                 row, played.snapshots[name], recorded, rules, brief=checked,
-                situation=situation_of(package, str(row["scenario"])) if checked else None,
-                given_recording=[self.work[index][1].recording
-                                 for index in of_episode.get(at, ())]))
+                situation=situation_of(package, str(row["scenario"])) if checked else None))
 
     def take(self, given: ConversationJudged) -> None:
         """Record what the judge gave back on one episode: first what the code of each rule taken
@@ -265,8 +236,7 @@ class _Asking:
             found = outcome_from(result, self.runs[index])
             self.put[index] = Put(episode, requirement, result.stage, found)
             self.placed[index] = report_module.requirement_result(
-                with_the_code(found), decided_by=result.decided_by,
-                experimental=result.stage == HEARING_STAGE)
+                with_the_code(found), decided_by=result.decided_by)
             if result.read and result.read[0].tokens is not None:
                 self.placed[index]["prompt_tokens"] = result.read[0].tokens
             for page in result.read:

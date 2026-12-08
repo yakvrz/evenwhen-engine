@@ -8,17 +8,14 @@ from typing import Any
 
 from evenwhen.core.contracts import (
     BRIEF_CHECK_STAGE,
-    HEARING_STAGE,
     JUDGE_STAGE,
     NO_REASONING,
 )
-from evenwhen.core.endings import TOOLS_ADDED
 from evenwhen.core.refusal import RefusedValue
 from evenwhen.evaluation.judge_names import judge_name
 
 #: Each judging stage as a report names it.
-_STAGES = {JUDGE_STAGE: "The judge", BRIEF_CHECK_STAGE: "The brief check",
-           HEARING_STAGE: "The audio judge"}
+_STAGES = {JUDGE_STAGE: "The judge", BRIEF_CHECK_STAGE: "The brief check"}
 
 
 def reasoning_not_reported(cost: Mapping[str, Any]) -> list[str]:
@@ -82,60 +79,27 @@ def setup(judge_model: str, judge_reasoning_effort: str, judge_protocol: str, *,
             "prompt_version": judge_protocol, "sample": selection}
 
 
-def setup_parts(entry: Mapping[str, Any]) -> dict[str, Any]:
-    """The judge configuration an ``entry`` holds among its fields: those of :data:`SETUP`, and
-    :data:`~evenwhen.core.endings.TOOLS_ADDED` where it is true."""
-    parts = {field: entry[field] for field in SETUP}
-    return {**parts, TOOLS_ADDED: True} if entry.get(TOOLS_ADDED) else parts
-
-
 def setup_of(report: Mapping[str, Any]) -> dict[str, Any]:
     """The judge configuration a report was judged under: the one judge its cost names,
-    its protocol, the pairs it says it chose, and, of a report of an
-    earlier schema, :data:`~evenwhen.core.endings.TOOLS_ADDED`."""
+    its protocol and the pairs it says it chose."""
     models = judge_models(report)
     if len(models) != 1:
         raise RefusedValue("the report names " + ("no judge" if not models
                                                 else f"several judges, {models}"))
-    return setup_parts({**setup(models[0], judge_effort(report, models[0]),
-                                str(report.get("prompt_version")),
-                                selection=report.get("sample")),
-                        TOOLS_ADDED: report.get(TOOLS_ADDED)})
+    return setup(models[0], judge_effort(report, models[0]), str(report.get("prompt_version")),
+                 selection=report.get("sample"))
 
 
 def setup_key(entry: Mapping[str, Any]) -> tuple[Any, ...]:
     """What tells one judge configuration's entry from another's: its fields of
-    :data:`SETUP`, in order, and :data:`~evenwhen.core.endings.TOOLS_ADDED`."""
-    return (*(entry.get(field) for field in SETUP), bool(entry.get(TOOLS_ADDED)))
+    :data:`SETUP`, in order."""
+    return tuple(entry.get(field) for field in SETUP)
 
 
 def reader_name(held: Mapping[str, Any]) -> str:
     """Who a judge configuration's answers are by, as the table of readings names them: the
-    judge. The answers of a setup holding :data:`~evenwhen.core.endings.TOOLS_ADDED` stand in the
-    table under its name with ` with tool descriptions` after it, so a stored report's
-    reader is still found there. The pairs it was asked are no part of who read."""
+    judge. The pairs it was asked are no part of who read."""
     def named(model: str, effort: str) -> str:
         return model if effort == NO_REASONING else f"{model} at {effort}"
 
-    judge = named(str(held["judge_model"]), str(held["judge_reasoning_effort"]))
-    given = " with tool descriptions" if held.get(TOOLS_ADDED) else ""
-    return f"{judge}{given}"
-
-
-def readers_of(report: Mapping[str, Any]) -> set[str]:
-    """Who answered a report's pages, as the table of readings names them: its judging
-    setup, and, where an audio judge was in the judge's seat on a spoken episode,
-    that setup with the audio judge in place of the judge."""
-    held = setup_of(report)
-    return {reader_name(held), *(reader_name(heard) for judging in report.get("judgings") or ()
-                                 if (heard := heard_setup(held, judging)) is not None)}
-
-
-def heard_setup(held: Mapping[str, Any], hearing: Mapping[str, Any]) -> dict[str, Any] | None:
-    """The judge configuration ``held`` with the audio judge in ``hearing``, a judging's
-    parts of :data:`~evenwhen.core.endings.HEARING`, in the judge's seat; None where it names
-    no model that hears."""
-    if not hearing.get("audio_judge_model"):
-        return None
-    return {**held, "judge_model": hearing["audio_judge_model"],
-            "judge_reasoning_effort": hearing["audio_judge_reasoning_effort"]}
+    return named(str(held["judge_model"]), str(held["judge_reasoning_effort"]))

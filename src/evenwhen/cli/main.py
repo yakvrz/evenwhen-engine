@@ -1,13 +1,12 @@
-"""The ``evenwhen`` command: writing a package, checking a run's evidence,
-and playing a package's scenarios against the agent and judging them.
+"""The ``evenwhen`` command: writing a package, playing its scenarios against the agent and
+judging them, reading the results, checking a run's evidence and measuring the judge.
 
-A command that plays or judges reads its profile and its env files before
-its parser is built, since the provider defaults are read while it is, and
-refuses an ``EVENWHEN_API_BASE_URL`` the shell left set before anything runs
-(:func:`_play_or_judge`); every other command loads its env files and runs.
+Every command loads ``.env`` from the current directory, never over a variable already set.
+``run`` and ``judge`` read their profile first, and load its env file in place of ``.env`` where
+it names one.
 
-A command's module is loaded only when that command runs, or when the whole
-command tree is asked for, by ``--help``, a mistyped command or none.
+A command's module is loaded only when that command runs, or when the whole command tree is
+asked for, by ``--help``, a mistyped command or none.
 """
 from __future__ import annotations
 
@@ -29,8 +28,8 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from evenwhen.cli.args import STOP_GRACE_SECONDS, env_files_from_argv
-from evenwhen.cli.dotenv import defined_in_dotenv, load_dotenvs
+from evenwhen.cli.args import STOP_GRACE_SECONDS
+from evenwhen.cli.dotenv import load_dotenvs
 from evenwhen.core.refusal import Refusal, RefusedValue
 
 if TYPE_CHECKING:
@@ -38,8 +37,7 @@ if TYPE_CHECKING:
 
 #: The commands that play and judge, in the order the command tree lists
 #: them: an invocation of one runs through :func:`_play_or_judge`.
-PLAYING_AND_JUDGING = ("budget", "run", "judge", "label", "calibrate", "approve",
-                       "compare", "cost", "health")
+PLAYING_AND_JUDGING = ("run", "judge")
 
 #: The commands that write and check a package, which price nothing: the operator's model rates
 #: aren't read for them.
@@ -66,11 +64,9 @@ class _SuggestingParser(argparse.ArgumentParser):
     """An ArgumentParser that answers a mistyped command with the nearest real one,
     and takes an option only spelled whole.
 
-    argparse's own message for an unknown subcommand lists every choice inline —
-    unreadable at 20 top-level entries, and it still leaves the operator to spot their
-    own typo. An abbreviated option is refused, never read as the option it begins:
-    `--env-file` is read before the parser is built, by its whole spelling, so an
-    abbreviation of it would be accepted here and do nothing.
+    argparse's own message for an unknown subcommand lists every choice inline, and it
+    still leaves the operator to spot their own typo. An abbreviated option is refused,
+    never read as the option it begins.
     Subparsers inherit the parser class from their parent, so defining this once on
     the root gives the same behaviour inside every namespace."""
 
@@ -107,15 +103,14 @@ class _SuggestingParser(argparse.ArgumentParser):
 # ---------------------------------------------------------------------------
 
 #: Each command by the module that holds it, in the order the command tree lists them: writing
-#: a package, checking a run, and playing and judging.
+#: a package, playing and judging, reading results, checking evidence and trusting the judge.
 COMMANDS = {name: f"evenwhen.cli.{module}" for name, module in (
     ("init", "init"), ("validate", "validate"), ("tools", "tools"), ("skills", "skills"),
     ("standards", "standards"),
-    ("ls", "ls"), ("show", "show"), ("verify", "verify"), ("recheck", "recheck"),
-    ("report", "report"), ("export", "export"),
-    ("budget", "budget"), ("run", "run_command"), ("judge", "judge"), ("label", "label"),
-    ("calibrate", "calibrate"), ("approve", "approve"), ("compare", "compare"),
-    ("cost", "cost"), ("health", "health"))}
+    ("run", "run_command"), ("judge", "judge"),
+    ("show", "show"), ("report", "report"), ("compare", "compare"),
+    ("verify", "verify"), ("recheck", "recheck"),
+    ("calibrate", "calibrate"))}
 
 _DESCRIPTION = """\
 Test an AI agent against its requirements: write them as a package of rules, play
@@ -126,13 +121,18 @@ evidence anyone can check.
       scaffold a package
   evenwhen validate --package <pkg>
       check a package before anything runs
-  evenwhen recheck <run> --package <pkg>
-      check a run's results against its evidence, with no model
+  evenwhen run --package <pkg> --out-dir <run> --agent-version <name> --estimate
+      say what a run would cost, with no key and no spend
+  evenwhen run --package <pkg> --out-dir <run> --agent-version <name> --max-cost <usd>
+      play the scenarios against the agent and judge them
+  evenwhen report <run> --out <dir>
+      write the results as one HTML page
 
 Writing a package:    init  validate  tools  skills  standards
-Checking a run:       ls  show  verify  recheck  report  export
-Playing and judging:  budget  run  judge  label  calibrate  approve  compare  cost
-                      health
+Playing and judging:  run  judge
+Reading results:      show  report  compare
+Checking evidence:    verify  recheck
+Trusting the judge:   calibrate
 """
 
 _EPILOG = "Environment: EVENWHEN_DEBUG=1 prints full tracebacks."
@@ -179,15 +179,6 @@ def _named_first(argv: list[str]) -> tuple[str, ...] | None:
     return (argv[0],) if argv and argv[0] in COMMANDS else None
 
 
-#: The ``--*-api-base-url`` flags that ``default_api_base_url()`` feeds which the
-#: provider-env-trap guard covers as the command line is read. (namespace attribute, flag
-#: spelling). The counterpart's is covered by ``run`` once it knows it plays text: a spoken
-#: run's counterpart is reached at its own default route, never at the ambient one.
-_AMBIENT_API_BASE_URL_FLAGS: tuple[tuple[str, str], ...] = (
-    ("judge_api_base_url", "--judge-api-base-url"),
-)
-
-
 def _resolve_run_positional(args: argparse.Namespace) -> None:
     """Resolve the positional ``run`` (a run_id or a path) into ``args.run_dir``.
 
@@ -215,7 +206,7 @@ def main(argv: list[str] | None = None, *, services: Services | None = None,
     if named in PLAYING_AND_JUDGING:
         return _play_or_judge(argv, services, process_owned=_process_owned)
     with restoring_the_environment():
-        load_dotenvs(env_files_from_argv(argv))
+        load_dotenvs([".env"])
         args = build_parser(_named_first(argv)).parse_args(argv)
         args.services = services
         return dispatch(args)
@@ -223,58 +214,42 @@ def main(argv: list[str] | None = None, *, services: Services | None = None,
 
 def _play_or_judge(argv: list[str], services: Services | None, *,
                    process_owned: bool = False) -> int:
-    """Run one invocation of a command that plays or judges, with ``services``. Only the
-    executable entry point owns process termination (``process_owned``):
-    embedding callers retain responsibility for bounding their own
-    process."""
-    from evenwhen.cli import env_profile
-    from evenwhen.cli.provider_defaults import (
-        refuse_if_ambient_api_base_url,
-        refuse_what_is_not_read,
-    )
-
-    argv = list(argv)
-    # Read before the invocation's own `--profile`/`--env-file` is loaded: once
-    # that has written into `os.environ`, a stale shell export cannot be told
-    # from what this command's own profile set, and the guard would refuse a
-    # deliberate `--profile`.
-    ambient_value = os.environ.get("EVENWHEN_API_BASE_URL")
-    # Everything the preload writes into `os.environ` (load_dotenv writes
-    # through; a profile overwrites) is restored on exit: a command's own
-    # `.env` load would otherwise be the next command's "ambient shell
-    # export", and the guard below would refuse it.
+    """Run one invocation of ``run`` or ``judge``, with ``services``, under its deadline. Only
+    the executable entry point owns process termination (``process_owned``): embedding callers
+    retain responsibility for bounding their own process."""
     with restoring_the_environment():
-        ambient = set(os.environ)
-        deliberately_overridden = env_profile.preload_from_argv(argv)
-        refuse_what_is_not_read(_set_by_env_file(argv, set(os.environ) - ambient))
         args = build_parser(_named_first(argv)).parse_args(argv)
-        refuse_if_ambient_api_base_url(
-            argv, args, ambient_value, _AMBIENT_API_BASE_URL_FLAGS,
-            deliberately_overridden=deliberately_overridden,
-        )
-        args.ambient_api_base_url = None if deliberately_overridden else ambient_value
         args.services = services
-        if args.command in ("run", "judge"):
-            args.func = _under_its_deadline(args.func, argv, process_owned=process_owned)
-        return _reached(args)
+        args.func = _under_its_deadline(args.func, argv, process_owned=process_owned)
+        return dispatch(args, before=_with_its_profile)
 
 
-def _reached(args: argparse.Namespace) -> int:
-    """Dispatch a command that plays or judges, as :func:`dispatch` does."""
-    return dispatch(args, before=_refuse_a_deadline_that_is_not_one)
+#: How long ``run`` and ``judge`` may take, in seconds, where the profile sets no limit.
+DEFAULT_DEADLINE_SECONDS = 1800.0
 
 
-def _refuse_a_deadline_that_is_not_one(args: argparse.Namespace) -> None:
-    if args.command in ("run", "judge"):
-        if not math.isfinite(args.deadline_seconds) or args.deadline_seconds <= 0:
-            raise RefusedValue("--deadline-seconds must be finite and positive")
+def _with_its_profile(args: argparse.Namespace) -> None:
+    """Read the profile ``args`` name, load its env file, else ``.env``, and declare its rates;
+    refuse a command that would spend with no ``--max-cost``."""
+    from evenwhen.cli.env_profile import declare_rates, profile_named
+
+    profile = profile_named(args.profile)
+    load_dotenvs([profile.env_file or ".env"])
+    declare_rates(profile)
+    args.profile_read = profile
+    args.deadline_seconds = profile.settings.get("deadline_seconds", DEFAULT_DEADLINE_SECONDS)
+    if not math.isfinite(args.deadline_seconds) or args.deadline_seconds <= 0:
+        raise RefusedValue("the profile's [limits].deadline_seconds must be finite and positive")
+    if not args.estimate and args.max_cost is None:
+        raise RefusedValue(f"{args.command} calls models that cost money, and names no limit",
+                           cli_statement=f"{args.command} needs --max-cost USD, the most it may "
+                           "spend, or --estimate to see what it would cost first")
 
 
 def _under_its_deadline(command: Callable[[argparse.Namespace], None], argv: list[str], *,
                         process_owned: bool) -> Callable[[argparse.Namespace], None]:
     """``command``, ``run`` or ``judge``, run under its deadline, given the options ``argv``
-    spells out, and, where the process is owned,
-    the deadline armed to exit it."""
+    spells out, and, where the process is owned, the deadline armed to exit it."""
     def under(args: argparse.Namespace) -> None:
         from evenwhen.episodes.deadline import Deadline
         from evenwhen.runs.lineage_schema import package_of_run
@@ -293,22 +268,6 @@ def _under_its_deadline(command: Callable[[argparse.Namespace], None], argv: lis
 #: How long after the deadline the C watchdog exits a process no Python
 #: thread of which could run to say so.
 _DEADLINE_GRACE_SECONDS = 1.0
-
-
-def _set_by_env_file(argv: list[str], loaded: set[str]) -> dict[str, str]:
-    """Each name of ``loaded``, the names this invocation's env files set,
-    with the file that set it: the latest of them that defines it."""
-    if not loaded:
-        return {}
-    from evenwhen.cli import env_profile
-
-    profile_path = env_profile.profile_path_from_argv(argv)
-    profile = env_profile.load_profile(profile_path) if profile_path is not None else None
-    set_by: dict[str, str] = {}
-    for path in env_profile.env_files_from_argv(argv, profile):
-        for name in loaded & defined_in_dotenv(path):
-            set_by[name] = str(path)
-    return set_by
 
 
 def _given(argv: list[str]) -> frozenset[str]:
@@ -350,8 +309,8 @@ def _arm_deadline(command: str, seconds: float, *, grace: float = 0.0,
         sys.stdout.flush()
         late = f", and {command} did not stop within {grace:g}s of it" if grace else ""
         then = (f" If the run's conversations are recorded, `evenwhen judge --package {package} "
-                f"--run {run}` finishes the judging." if run else "")
-        print(f"{command}: the {seconds:g}s limit from --deadline-seconds passed{late}. Every "
+                f"--run {run} --max-cost <usd>` finishes the judging." if run else "")
+        print(f"{command}: the {seconds:g}s deadline passed{late}. Every "
               f"thread's stack follows, and the process exits.{then} In-flight external actions "
               "and charges may be unknown.", file=sys.stderr, flush=True)
         faulthandler.dump_traceback(all_threads=True)

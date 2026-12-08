@@ -4,8 +4,7 @@ what the code accepts: ``docs/reference/authoring-api.md``
 ``docs/reference/standards.md``
 (:func:`~evenwhen.standards.reference_page.render_standards`) — every standard
 Evenwhen publishes, each rule a package can take by name, with its sentence,
-the parameters it leaves open, and a scenario that covers it and a mutant
-that breaks it.
+the parameters it leaves open, and a scenario that covers it.
 
 The reference is the vocabulary of ``evenwhen.authoring``: the words
 ``requirements.py`` and ``scenarios.py`` are written in, and ``Reply``,
@@ -33,7 +32,7 @@ from evenwhen.standards.reference_page import render_standards
 #: ``reply`` returns, and the voice endpoint ``speaks`` declares.
 WORDS: tuple[str, ...] = ("requirement", "check", "judge", "cant_tell", "records", "changes",
                           "conversation", "Message", "Response", "Conversation", "unrecorded",
-                          "noted", "reference", "INSTRUCTIONS", "RECORDING", "standard",
+                          "noted", "reference", "INSTRUCTIONS", "standard",
                           "metric", "scenario", "brief", "Reply", "voice_endpoint")
 
 #: What ``evenwhen.authoring`` exports and the reference does not offer: a chat agent

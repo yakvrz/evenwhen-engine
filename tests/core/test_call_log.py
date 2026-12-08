@@ -7,7 +7,6 @@ import unittest
 from pathlib import Path
 
 from evenwhen.core.call_log import (
-    MEASURED_CALL_RECORD_SCHEMAS,
     CallLog,
     CallRecord,
     CallRequest,
@@ -20,17 +19,11 @@ from evenwhen.core.contracts import (
     AGENT_STAGE,
     CALL_RECORD_SCHEMA,
     COUNTERPART_STAGE,
-    NO_AUDIO_CALL_RECORD_SCHEMA,
-    OUTCOME_CALL_RECORD_SCHEMA,
-    READABLE_CALL_RECORD_SCHEMAS,
     STATUS_ACCEPTED,
     STATUS_ERROR,
     STATUS_REJECTED,
-    UNITEMIZED_CALL_RECORD_SCHEMA,
-    UNPREFIXED_CALL_RECORD_SCHEMA,
 )
 from evenwhen.core.json_contracts import sha256_text
-from evenwhen.runs.evidence import status_of
 
 
 class CallRecordTest(unittest.TestCase):
@@ -173,13 +166,6 @@ class CallRecordBuilderTest(unittest.TestCase):
         self.assertTrue(row.recorded_at)
         self.assertEqual(row.to_dict()["status"], STATUS_ERROR)
 
-    def test_the_status_of_a_row_is_read_whichever_record_names_it(self) -> None:
-        self.assertEqual(status_of({"schema": CALL_RECORD_SCHEMA, "status": "rejected"}),
-                         "rejected")
-        for older in (OUTCOME_CALL_RECORD_SCHEMA, UNITEMIZED_CALL_RECORD_SCHEMA):
-            self.assertEqual(status_of({"schema": older, "outcome": "error",
-                                        "worker": "ThreadPoolExecutor-0_1"}), "error")
-
     def test_call_record_error_refuses_a_missing_model(self) -> None:
         with self.assertRaisesRegex(ValueError, "configured model"):
             call_record_error(
@@ -264,10 +250,9 @@ if __name__ == "__main__":
     unittest.main()
 
 
-def test_a_judging_call_records_its_requirement_and_its_prefix_and_the_record_before_is_read():
+def test_a_judging_call_records_its_requirement_and_its_prefix():
     """A call names the requirement its page asks and the fingerprint of its
-    page's prefix; the record before them is read as this one is, by its
-    health, its ledger and the estimate alike."""
+    page's prefix."""
     row = call_record(stage="judge", unit_id="judge_0001", attempt=1, max_attempts=1,
                       status=STATUS_ACCEPTED,
                       request=CallRequest("p", requirement="tells_why", prefix_sha256="abc"),
@@ -278,8 +263,3 @@ def test_a_judging_call_records_its_requirement_and_its_prefix_and_the_record_be
                               model="m", request=CallRequest("p", prefix_sha256="abc"),
                               reason="failed").to_dict()
     assert error["prefix_sha256"] == "abc" and "requirement" not in error
-    assert UNPREFIXED_CALL_RECORD_SCHEMA in READABLE_CALL_RECORD_SCHEMAS
-    assert MEASURED_CALL_RECORD_SCHEMAS == (CALL_RECORD_SCHEMA, NO_AUDIO_CALL_RECORD_SCHEMA,
-                                            UNPREFIXED_CALL_RECORD_SCHEMA)
-    assert status_of({"schema": UNPREFIXED_CALL_RECORD_SCHEMA, "status": "accepted"}) == (
-        "accepted")

@@ -9,7 +9,6 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from evenwhen.authoring.voice import VoiceEndpoint
 from evenwhen.authoring.words import Requirement
 from evenwhen.package.layout import REQUIREMENTS, declared, held, in_the_package
 from evenwhen.package.loaded import Refused
@@ -97,17 +96,3 @@ def requirements(modules: Sequence[Any], sectioned: bool,
     if twice:
         raise Refused(twice)
     return tuple(found)
-
-
-def unheard(requirements: Sequence[Requirement], speaks: VoiceEndpoint | None,
-            directory: Path) -> list[str]:
-    """Each requirement given ``RECORDING`` in a package with no voice
-    endpoint, naming where it is declared: no episode of it has a
-    recording."""
-    if speaks is not None:
-        return []
-    return [f"{in_the_package(Path(one.function.__code__.co_filename), directory)}:"
-            f"{one.function.__code__.co_firstlineno}: "
-            f"the rule {one.name} is given RECORDING, but agent.py doesn't declare speaks = "
-            "voice_endpoint(...), so no conversation in the package has a recording"
-            for one in requirements if one.recording]

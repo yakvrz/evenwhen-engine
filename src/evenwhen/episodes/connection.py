@@ -34,8 +34,8 @@ first of its scenarios, goes through four steps, each the run's own code:
 The attempt stops at the first step that fails, which says why in the
 words a run would: the step's own failure, its secret headers' values
 redacted where a run redacts them. Evenwhen calls no model of its own, so
-nothing is reserved and no grant is read: the agent's side may call its
-own, which the operator pays for, as on a run. The call log of the agent's
+it spends nothing: the agent's side may call its own, which the operator pays
+for, as on a run. The call log of the agent's
 turn and the attempt's snapshots are written in a temporary directory,
 removed as the check ends, so nothing is written in the package or in any
 run.

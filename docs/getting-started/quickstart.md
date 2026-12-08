@@ -1,12 +1,11 @@
 # Quickstart
 
-Create a working package with `evenwhen init`, read through it file by file, and validate it.
-Nothing here calls a model or needs a key. [A first run](first-run.md) then runs it against its
-mocks, and [Register your agent](register-your-agent.md) points it at your own chat agent.
+Scaffold a package with `evenwhen init`, read it file by file, and validate it. Nothing here calls a
+model or needs a key.
 
 ## Install and scaffold
 
-You need Python 3.11 or later and a virtual environment ([Installation](install.md)):
+You need Python 3.11 or later ([Installation](install.md)):
 
 ```bash
 pip install git+https://github.com/yakvrz/evenwhen-engine
@@ -32,11 +31,10 @@ order_desk-mocks/           mocks of the store's own systems
   hooks.py                  the test hooks
 ```
 
-The package is for an online store's order agent, which a logged-in customer chats with about their
-orders. A conversation is played between the agent and a simulated user: the customer, played by a
-model from the scenario's brief. They take turns. The mocks are where your own systems would be, next
-to the package and not in it, and Evenwhen doesn't run them. [Start a new package](../guides/init.md)
-shows every file in full.
+The package tests an online store's order agent, which a logged-in customer chats with about their
+orders. In each conversation a model plays the customer from the scenario's brief. The mocks stand in for
+your own systems; Evenwhen doesn't run them. [Start a new package](../guides/init.md) shows every file in
+full.
 
 ## How the agent is reached
 
@@ -180,8 +178,7 @@ read against `RECORDS`.
 
 ## Validate
 
-Run everything from the directory containing `order_desk/` and `order_desk-mocks/`, with the `evenwhen` you
-installed:
+Run everything from the directory containing `order_desk/` and `order_desk-mocks/`:
 
 ```bash
 evenwhen validate --package order_desk
@@ -189,7 +186,7 @@ evenwhen validate --package order_desk
 
 `validate` loads the package and runs every rule on synthetic conversations generated from `RECORDS` and
 `TOOLS`. It calls no model and contacts none of the addresses in `registration.json`, so no mock needs to be
-running. The only file it writes is the type stub for your editor. It prints:
+running. The only file it writes is a type stub for your editor. It prints:
 
 ```text
 validate: passed — 6 rows
@@ -201,40 +198,25 @@ validate: passed — 6 rows
 - stub: passed
     the authoring API, typed from RECORDS and TOOLS, is written to .../order_desk/typings/evenwhen/authoring/__init__.pyi for your editor. Open .../order_desk itself as the project, because Pyright and Pylance read stubs from typings at the project's root
 - warnings: passed
-    registration.json reaches the agent at http://127.0.0.1:8341/v1/chat, and your systems through the hooks set_up, read_records
+    registration.json reaches the agent at http://127.0.0.1:8341/v1/chat, and your systems through the hooks set_up, read_records, tear_down
+    1 rule has no condition in code beyond the agent saying something or calling a tool, so the LLM judge reads it on every conversation: tells_the_customer_whether_it_was_cancelled. [...]
 (--json prints every row in full)
 ```
 
-`load` prints the version's full fingerprint, the one `approve` uses ([Validating a package
-version](../concepts/models-operated.md#validating-a-package-version)).
+Some problems fail `load`, and it says why: a fault in the dry run, a scenario whose body might not call
+`brief` exactly once, or a scenario that covers no rule or names a rule the package doesn't declare. Others
+are listed under `warnings`: a rule no scenario covers, a condition no synthetic conversation meets, a name
+`RECORDS` and `TOOLS` don't declare, or a document a statement names that its rule isn't given. `validate`
+finds only what code can see; whether a rule says what you mean shows once it has been judged on real
+conversations.
 
-Some problems fail `load`, and it says why: a fault in the dry run, a scenario with a body that might not call
-`brief` exactly once, and a scenario that lists no rule it covers, or a rule the package doesn't declare. Others only
-add to `warnings`: a rule no scenario covers, a condition no synthetic conversation meets, with the rules it keeps
-from a code check and `judge()` and the lines of `requirements.py` it keeps from running, a name `RECORDS` and `TOOLS` don't
-declare, and a document a statement names that its rule isn't given. Others are notes under `warnings` and flag
-nothing, because each can be right as it stands: a word in a statement that looks like a tool's name and that
-`TOOLS` doesn't declare, two rules with the same statement, and the rules whose code has no condition beyond the
-agent saying something or calling a tool. `validate` can only find what code can see. Whether a rule says what you
-mean shows up once it has been judged on conversations ([The loop](../guides/workflow.md#the-loop)).
-
-The stub gives your editor completion on record fields and tool-call arguments, as long as you open
-`order_desk/` itself as the editor's project. Pyright and Pylance read stubs under `typings/` at the project's
-root, so opening a directory above the package shows none of it.
+The stub gives your editor completion on record fields and tool-call arguments when you open `order_desk/`
+itself as the project: Pyright and Pylance read stubs under `typings/` at the project's root.
 
 ## What comes next
 
-- [A first run](first-run.md) starts the mocks. `evenwhen run` then plays the scenarios against the agent and
-  judges every rule on each conversation, and a stronger model re-reads what the judge flags, unless you pass
-  `--second-pass-model none` ([The recommended setup](../concepts/models-operated.md#the-recommended-setup)).
-- [Register your agent](register-your-agent.md) replaces the example with your own, file by file, and `validate`
-  checks it after each edit.
-- With a coding agent, `evenwhen skills` writes the skills it reads to connect your agent and
-  systems to a package, write its rules and scenarios, run it, and test what it detects with mutants. They go to `.evenwhen/skills`,
-  or name the directory your coding agent loads skills from with `--out-dir`, such as `.claude/skills` in your
-  project for Claude Code
-  ([Author and edit with an assistant](../guides/assisted-authoring.md#skills)).
-- A run keeps every conversation, every read of the records and every prompt sent to a model. [Check a run's
-  evidence](../guides/check.md) says what `verify` and `recheck` establish about it, with no model.
-- `evenwhen report <run> --out <dir>` writes the results as one page to read, and on a call to listen to ([The
-  report](../concepts/results.md#the-report)).
+- [A first run](first-run.md) starts the mocks, estimates a run and runs it.
+- [Register your agent](register-your-agent.md) replaces the example with your own agent, file by file.
+- With a coding agent, `evenwhen skills --out-dir .claude/skills` writes the skills it uses to connect
+  your agent, write rules and scenarios, and run the package ([Author and edit with an
+  assistant](../guides/assisted-authoring.md)).

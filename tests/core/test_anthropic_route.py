@@ -19,11 +19,10 @@ from evenwhen.core.model_provider import (
     reasoning_effort_refusal,
 )
 from evenwhen.core.model_rates import highest_rate, logged_tokens, rate_for_model, table_usd
-from evenwhen.core.provider_errors import ProviderRefusedError, TruncatedReplyError
+from evenwhen.core.provider_errors import TruncatedReplyError
 from evenwhen.core.provider_transport import _ChatTransport
 from evenwhen.core.reasoning_effort import REASONING_ALLOWANCE_TOKENS
 from evenwhen.core.route_dialects import dialect_at
-from evenwhen.runs.call_health import analyze_component
 
 ANTHROPIC = "https://api.anthropic.com/v1"
 OPUS = "claude-opus-5-5"
@@ -152,23 +151,3 @@ def test_a_call_cut_short_before_any_text_is_truncated_and_carries_its_usage():
     with pytest.raises(TruncatedReplyError) as cut:
         _called("high", answer=_response(text="", stop_reason="max_tokens"))
     assert cut.value.completion.output_tokens == 900
-
-
-def test_call_health_counts_either_routes_cap_as_a_truncation():
-    rows = [{"stage": "judge", "unit_id": f"judge_{n:04d}", "status": "accepted",
-             "finish_reason": reason}
-            for n, reason in enumerate(("end_turn", "max_tokens", "stop", "length"))]
-    health = analyze_component("judge", rows)
-    truncation = next(one for one in health.metrics if one.name == "truncation_rate")
-    assert truncation.value == 0.5
-
-
-def test_a_call_sent_with_audio_is_refused_naming_why_and_nothing_is_sent():
-    provider = provider_for(keys=os.environ.get, model=OPUS, api_key_env="K", base_url=ANTHROPIC, route_dialect=dialect_at(ANTHROPIC))
-    with mock.patch.dict(os.environ, {"K": "secret"}, clear=True), mock.patch.object(
-            _ChatTransport, "post") as post, pytest.raises(ProviderRefusedError) as refused:
-        provider.complete_with_metadata("prompt", system="the system", schema=SCHEMA,
-                                        audio=b"RIFF")
-    said = refused.value.cli_text
-    assert "doesn't take audio" in said and "--audio-judge-model" in said
-    post.assert_not_called()

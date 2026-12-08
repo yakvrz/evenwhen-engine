@@ -1,7 +1,6 @@
 """``evenwhen report`` and ``report.md``: one report, rendered twice. The page and the Markdown say
 the same in the same order; the results read rule by rule; a comparison is ``compare --new``'s and
-drops out without an earlier version; which flags count is ``show``'s; what can't be told is shown
-with its two interpretations; and a spoken run's metrics and recordings come with it."""
+drops out without an earlier version; what can't be told is shown with its two interpretations; and a spoken run's metrics and recordings come with it."""
 from __future__ import annotations
 
 import array
@@ -24,14 +23,12 @@ import order_desk_run as desk
 import voice_desk
 from evenwhen.cli.printed import PRINTED
 from evenwhen.core.completion import ProviderCompletion
-from evenwhen.core.contracts import READABLE_REPORT_SCHEMAS, report_as_current
 from evenwhen.core.data import read_jsonl
 from evenwhen.evaluation import results, results_figures, results_head, results_run
 from evenwhen.evaluation.ambiguous_readings import interpretations_of
 from evenwhen.evaluation.call_record_in_process import InProcessCallRecord
 from evenwhen.evaluation.judge_in_process import InProcessJudge
 from evenwhen.evaluation.judging import JudgingSettings, judge_run
-from evenwhen.evaluation.package_records import PackageRecords
 from evenwhen.evaluation.page import BRIEF_SYSTEM
 from evenwhen.evaluation.run_records import RunRecords
 from evenwhen.jobs import in_process
@@ -45,16 +42,15 @@ from order_desk import Judge, breached, departed, no_breach
 from order_desk import written as reply_written
 from order_desk_run import FIRST
 from scripted_models import judging_models
-from test_a_spoken_run import RATES, Hearing, _run, _same_load, _seats
+from test_a_spoken_run import RATES, _run, _same_load, _seats
 from test_a_spoken_run import _ran as _spoken_ran
 from test_the_second_pass import NONE, SECOND_PASS, _flags_nothing, _played, _ran, price_the_models
 
 #: The voice desk's requirements: one code decides by the timing of each answer, one the judge
-#: decides on the transcript's words, one on the line a call is shown in, and one the audio judge
-#: decides on the recording.
+#: decides on the transcript's words, and one on the line a call is shown in.
 SPOKEN_REQUIREMENTS = '''
     """What the order desk owes, as it speaks."""
-    from evenwhen.authoring import RECORDING, check, conversation, judge, records, requirement
+    from evenwhen.authoring import check, conversation, judge, records, requirement
 
 
     @requirement(statement="The desk begins to answer within a twentieth of a second of the "
@@ -77,11 +73,6 @@ SPOKEN_REQUIREMENTS = '''
     def looks_up_only_when_asked():
         for call in conversation.calls:
             judge()
-
-
-    @requirement(statement="The desk speaks calmly.", given=(RECORDING,))
-    def speaks_calmly():
-        judge()
 '''
 
 A = "cancels_only_an_order_still_processing"
@@ -142,10 +133,10 @@ def _rule_section(markdown: str, rule: str) -> str:
 @pytest.fixture(scope="module")
 def spoken(tmp_path_factory):
     """A spoken run of the voice desk, played and judged with every seat faked: the desk answering
-    late by code's reckoning, the judge finding its words and its call faulty, the audio judge its
-    first answer, and the brief check its customer keeping to its brief."""
+    late by code's reckoning, the judge finding its words and its call faulty, and the brief
+    check its customer keeping to its brief."""
     tmp_path = tmp_path_factory.mktemp("spoken")
-    package_dir = voice_desk.package(tmp_path, heard=True)
+    package_dir = voice_desk.package(tmp_path)
     with_requirements(package_dir, SPOKEN_REQUIREMENTS)
     accounts = load(package_dir).environment.create_account.__globals__["_ACCOUNTS"]
     judge = Judge(
@@ -154,20 +145,21 @@ def spoken(tmp_path_factory):
         ("The desk looks an order up only once", (),
          breached("The desk called look_up_order, with order_id W4400.",
                   label="the transcript", why="It looked the order up unasked.")))
-    by_role = {"judge": judge, "audio-judge": Hearing(),
-               "brief-check": Judge(("", (), no_breach("The customer asked as briefed.")))}
+    by_role = {"judge": judge,
+               "brief_check": Judge(("", (), no_breach("The customer asked as briefed.")))}
     with pytest.MonkeyPatch.context() as monkeypatch:
-        monkeypatch.setenv("EVENWHEN_MODEL_RATES",
-                           f"{RATES};scripted-judge=1,0,1;scripted-hearing=1,0,1")
+        monkeypatch.setenv("EVENWHEN_MODEL_RATES", f"{RATES};scripted-judge=1,0,1")
         with voice_desk.the_desk(accounts, monkeypatch) as (_desk, live, transcription), \
                 mock.patch.object(play_job, "load_package",
                                   lambda path, *_, **__: _same_load(path, accounts)), \
                 judging_models(lambda args, model, role: by_role[role]):
             ran = _spoken_ran(_run(tmp_path, package_dir, *_seats(live, transcription),
-                                   "--judge-model", "scripted-judge", "--judge-reasoning-effort",
-                                   "none", "--second-pass-model", "none", "--brief-check-model",
-                                   "scripted-judge", "--brief-check-reasoning-effort", "none",
-                                   "--audio-judge-model", "scripted-hearing", judged=True))
+                                   "--judge-model", "scripted-judge", {
+                                       "judge": {"reasoning_effort": "none"},
+                                       "second_pass": {"model": "none"},
+                                       "brief_check": {"model": "scripted-judge",
+                                                       "reasoning_effort": "none"}},
+                                   judged=True))
     assert desk.concluded(ran), ran["stderr"]
     return tmp_path / "run"
 
@@ -186,7 +178,7 @@ def judged(tmp_path_factory):
 def read_again(tmp_path: Path, monkeypatch) -> dict:
     """A run whose second pass confirmed one of the judge's four flags and rejected three."""
     price_the_models(monkeypatch)
-    played = _played(tmp_path, "first", *SECOND_PASS)
+    played = _played(tmp_path, "first", profile=SECOND_PASS)
     assert played["code"] == 0, played["stderr"]
     return played
 
@@ -294,25 +286,6 @@ def test_a_rule_carries_no_score_or_mark(read_again):
     assert not re.search(r"\b(rating|trust score|grade|trusted|untrusted|reliable)\b", table, re.I)
 
 
-def test_flags_by_rule_agree_with_show(read_again, tmp_path):
-    """Which flags count is one rule, whoever reads it."""
-    run = read_again["out"]
-    shown = json.loads(desk.printed(["show", str(run), "--json"]))["flags_by_rule"]
-    markdown = (run / "report.md").read_text(encoding="utf-8")
-    for rule in shown["rules"]:
-        second = rule["second_pass"]
-        applied = rule["came_up"]["by_code"] + rule["came_up"]["by_model"]
-        if rule["flags"]:
-            counted = rule["flags"] - second["rejected"]
-            assert re.search(rf"\| `{rule['requirement']}`(<br>[^|]*)? \| {applied} \| {counted} \| "
-                             rf"{second['rejected']} \| {second['not_re_read']} \| "
-                             rf"{rule['ambiguous']} \|", markdown)
-    each = shown["flags_per_conversation"]
-    assert f"| Flags per conversation | {each['mean']:.2f} |" in markdown
-    assert (f"| Conversations with no flag | {shown['conversations'] - each['with_a_flag']} of "
-            f"{shown['conversations']}") in markdown
-
-
 def test_the_figure_draws_each_flagged_rule_with_its_wilson_interval(judged, tmp_path):
     page = _page_of(judged, tmp_path / "page")
     report = desk.report(judged)
@@ -332,7 +305,7 @@ def test_the_same_run_renders_to_the_same_report(judged):
 
 def test_a_run_with_no_flag_says_so(tmp_path, monkeypatch):
     price_the_models(monkeypatch)
-    played = _played(tmp_path, "clean", *NONE, judge=_flags_nothing(),
+    played = _played(tmp_path, "clean", profile=NONE, judge=_flags_nothing(),
                      package=_only_telling(tmp_path))
     assert played["code"] == 0, played["stderr"]
     markdown = (played["out"] / "report.md").read_text(encoding="utf-8")
@@ -340,7 +313,6 @@ def test_a_run_with_no_flag_says_so(tmp_path, monkeypatch):
     assert "No rule has a flag." in markdown
 
 
-#: What the report says the price is, after its figure, and where its budget sentence follows.
 def _field(markdown: str, name: str) -> str:
     """What the run details say under ``name``."""
     [line] = [line for line in markdown.splitlines() if line.startswith(f"| {name} | ")]
@@ -369,7 +341,7 @@ def test_a_package_of_code_checks_names_no_llm_judge(tmp_path, monkeypatch):
     """A judge is set, and none answered, so the report names only the code checks."""
     price_the_models(monkeypatch)
     judge = _flags_nothing()
-    played = _played(tmp_path, "code", *NONE, judge=judge, package=_only_code_checks(tmp_path))
+    played = _played(tmp_path, "code", profile=NONE, judge=judge, package=_only_code_checks(tmp_path))
     assert played["code"] == 0, played["stderr"]
     assert judge.pages == [] and judge.tried == []
     markdown = (played["out"] / "report.md").read_text(encoding="utf-8")
@@ -380,7 +352,7 @@ def test_a_package_of_code_checks_names_no_llm_judge(tmp_path, monkeypatch):
 
 def test_the_model_cost_says_what_the_reports_model_calls_cost_by_model(read_again, tmp_path):
     """The run details give what the report's model calls cost, in all and by model, as
-    ``report.json`` records it, and point to ``evenwhen cost`` for every pass. The page and
+    ``report.json`` records it, and point to ``evenwhen show --cost`` for every pass. The page and
     ``report.md`` say the same."""
     judged = read_again["out"]
     cost = desk.report(judged)["cost"]
@@ -388,7 +360,7 @@ def test_the_model_cost_says_what_the_reports_model_calls_cost_by_model(read_aga
     said = _field(markdown, "Model cost")
     assert said.startswith(f"${cost['usd']:.4f} for Evenwhen's {cost['calls']} model calls: ")
     assert "scripted-judge as the judge $" in said
-    assert said.endswith("`evenwhen cost` gives the run's model cost over every pass.")
+    assert said.endswith("`evenwhen show --cost` gives the run's model cost over every pass.")
     assert html.escape(said.split(":")[0]) in _page_of(judged, tmp_path / "page")
     assert "| Price |" not in markdown and "| Not charged |" not in markdown
 
@@ -432,41 +404,13 @@ def test_the_agents_own_model_calls_are_priced_beside_evenwhens(judged, tmp_path
             "rate.") in said
 
 
-def _aged(run: Path) -> None:
-    """``run`` as an earlier Evenwhen left it: its lineage and report under earlier schemas and
-    field names."""
-    held = json.loads((run / "lineage.json").read_text(encoding="utf-8"))
-    agent = held["config"]["agent"]
-    agent["release"] = agent.pop("agent_version")
-    (run / "lineage.json").write_text(json.dumps({**held, "schema": "evenwhen.lineage.v18"}),
-                                      encoding="utf-8")
-    report = desk.as_written_earlier(desk.report(run))
-    for episode in report["episodes"]:
-        episode["charge"] = {"charged": True, "why": "it ended of its own accord, and was judged"}
-    report.update(schema="evenwhen.report.v98",
-                  charges={"text_episodes": 4, "calls": 0, "seconds": 0, "not_charged": 0})
-    (run / "report.json").write_text(json.dumps(report), encoding="utf-8")
-
-
-def test_a_report_of_an_earlier_schema_reads(judged, tmp_path):
-    """Nothing is written into the run: the page is where it is asked for."""
+def test_a_lineage_of_another_schema_is_refused(judged, tmp_path):
     run = tmp_path / "recorded"
     shutil.copytree(judged, run)
-    _aged(run)
-    before = _files(run)
-    page = _page_of(run, tmp_path / "page")
-    assert _files(run) == before
-    assert "Model cost" in page
-
-
-def test_a_lineage_older_than_the_last_is_still_refused(judged, tmp_path):
-    run = tmp_path / "recorded"
-    shutil.copytree(judged, run)
-    _aged(run)
     held = json.loads((run / "lineage.json").read_text(encoding="utf-8"))
-    (run / "lineage.json").write_text(json.dumps({**held, "schema": "evenwhen.lineage.v17"}),
+    (run / "lineage.json").write_text(json.dumps({**held, "schema": "evenwhen.lineage.v0"}),
                                       encoding="utf-8")
-    with pytest.raises(lineage_schema.LineageError, match="evenwhen.lineage.v17"):
+    with pytest.raises(lineage_schema.LineageError, match="evenwhen.lineage.v0"):
         results_run.run_and_report(run)
 
 
@@ -487,8 +431,8 @@ def test_a_run_a_model_judged_names_its_judge(judged):
 def test_two_versions_judged_by_code_alone_name_no_judge(tmp_path, monkeypatch):
     price_the_models(monkeypatch)
     package = _only_code_checks(tmp_path)
-    earlier = _played(tmp_path, "earlier", *NONE, judge=_flags_nothing(), package=package)
-    this = _played(tmp_path, "this", *NONE, judge=_flags_nothing(), package=package)
+    earlier = _played(tmp_path, "earlier", profile=NONE, judge=_flags_nothing(), package=package)
+    this = _played(tmp_path, "this", profile=NONE, judge=_flags_nothing(), package=package)
     assert earlier["code"] == 0 and this["code"] == 0
     page = _page_of(this["out"], tmp_path / "page", "--baseline", earlier["out"])
     assert "scripted-judge" not in page[:page.index("Appendix")]
@@ -521,9 +465,9 @@ def two_versions(tmp_path: Path, monkeypatch) -> dict:
     it flags every one of them."""
     price_the_models(monkeypatch)
     package = desk.package(tmp_path)
-    earlier = _played(tmp_path, "earlier", *NONE, package=package, judge=_flags_nothing())
+    earlier = _played(tmp_path, "earlier", profile=NONE, package=package, judge=_flags_nothing())
     assert earlier["code"] == 0, earlier["stderr"]
-    this = _played(tmp_path, "this", *NONE, package=package)
+    this = _played(tmp_path, "this", profile=NONE, package=package)
     assert this["code"] == 0, this["stderr"]
     return {"earlier": earlier["out"], "this": this["out"]}
 
@@ -608,7 +552,7 @@ def test_nothing_of_a_comparison_stands_without_an_earlier_version(judged, tmp_p
 def test_what_could_not_be_decided_is_named_with_why(judged):
     markdown = (judged / "report.md").read_text(encoding="utf-8")
     section = markdown[markdown.index("## 2. Not tested"):markdown.index("## 3. How far")]
-    assert "### 2.1 Not tested or not detected" in section
+    assert "### 2.1 Not tested" in section
     assert "### 2.2 Can't tell" in section
     assert f"| `{B}` |" in section
     assert "### 2.3 Errors in the package's code" in section
@@ -629,12 +573,12 @@ def test_a_rule_that_applied_nowhere_names_the_scenarios_written_for_it(tmp_path
     price_the_models(monkeypatch)
     package = desk.package(tmp_path)
     with_requirements(package, _WITH_AN_IDLE_RULE)
-    played = _played(tmp_path, "idle", *NONE, package=package, judge=_flags_nothing())
+    played = _played(tmp_path, "idle", profile=NONE, package=package, judge=_flags_nothing())
     assert played["code"] == 0, played["stderr"]
     out = played["out"]
     markdown = (out / "report.md").read_text(encoding="utf-8")
     section = markdown[markdown.index("## 2. Not tested"):markdown.index("## 3. How far")]
-    assert "### 2.1 Not tested or not detected" in section
+    assert "### 2.1 Not tested" in section
     assert ("- `never_applies` applied to no conversation, so nothing tested it, though "
             "`asks_to_cancel_a_shipped_order` covers it. Rewrite the scenario so it creates the "
             "situation the rule covers, or add one that does, and run it.") in section
@@ -666,7 +610,7 @@ NEARLY_EVERY = "Flags on rules that apply to nearly every conversation"
 
 
 def _report_of(run: Path) -> dict:
-    return report_as_current(json.loads((run / run_artifacts.REPORT).read_text(encoding="utf-8")))
+    return json.loads((run / run_artifacts.REPORT).read_text(encoding="utf-8"))
 
 
 def test_a_rule_with_no_condition_that_applied_nearly_everywhere_is_marked(read_again):
@@ -741,7 +685,7 @@ def test_a_rule_its_scenarios_mostly_did_not_test_is_listed(tmp_path, monkeypatc
     price_the_models(monkeypatch)
     package = desk.package(tmp_path)
     with_requirements(package, _RARELY_APPLIES)
-    played = _played(tmp_path, "rarely", *NONE, package=package, judge=_flags_nothing())
+    played = _played(tmp_path, "rarely", profile=NONE, package=package, judge=_flags_nothing())
     assert played["code"] == 0, played["stderr"]
     markdown = (played["out"] / "report.md").read_text(encoding="utf-8")
     section = markdown[markdown.index("## 2. Not tested"):markdown.index("## 3. How far")]
@@ -764,16 +708,6 @@ def test_report_md_reads_which_rules_their_scenarios_mostly_missed_from_the_repo
     assert f"| `{C}` | " not in _missed_section(results.rendered(judged, report))
     rule["covered"] = {"conversations": 3, "came_up": 1}
     assert f"| `{C}` | 1 of 3 (33%) |" in _missed_section(results.rendered(judged, report))
-
-
-def test_a_report_of_the_schema_before_reads_with_each_rules_coverage_worked_out(judged):
-    written = json.loads((judged / run_artifacts.REPORT).read_text(encoding="utf-8"))
-    earlier = {**written, "schema": READABLE_REPORT_SCHEMAS[1],
-               "requirements": [{key: one for key, one in rule.items() if key != "covered"}
-                                for rule in written["requirements"]]}
-    assert [one["covered"] for one in report_as_current(earlier)["requirements"]] == [
-        one["covered"] for one in written["requirements"]]
-    assert results.rendered(judged, earlier) == results.rendered(judged, written)
 
 
 def _missed_section(markdown: str) -> str:
@@ -809,35 +743,12 @@ def test_a_comparison_gives_the_words_the_agent_says_per_conversation(two_versio
 # -- how far to trust the flags -------------------------------------------------------------------
 
 
-def test_a_version_not_measured_says_so_and_names_the_command(judged):
+def test_how_far_to_trust_the_flags_names_the_command_that_measures_it(judged):
     markdown = (judged / "report.md").read_text(encoding="utf-8")
     section = markdown[markdown.index("## 3. How far"):markdown.index("## 4. Limitations")]
-    assert "haven't been measured for this package version" in section
-    assert f"evenwhen calibrate --package {desk.report(judged)['package']['path']}" in section
-    assert "No one has approved this package version" in section
-
-
-def test_a_version_measured_gives_recall_and_agreement_with_a_named_annotator(judged):
-    report = {**desk.report(judged), "judging_error": {
-        "judge_model": "scripted-judge", "judge_reasoning_effort": "none",
-        "prompt_version": "p", "sample": None,
-        "mutation_score": {
-            "code": {"detected": 48, "of": 48, "faults": 7, "scenarios": 9},
-            "judge": {"detected": 45, "of": 48, "rate": 0.9375, "faults": 5, "scenarios": 9,
-                      "interval": {"lower": 0.8, "upper": 0.99}}},
-        "agreement": [{"annotator": "Dana Reyes", "kappa": 0.61, "flags_not_labelled": 2,
-                       "flags": {"rate": 0.72, "count": 18, "of": 25,
-                                 "interval": {"lower": 0.6, "upper": 0.81}},
-                       "non_flags": {"rate": None, "count": 0, "of": 0, "interval": None}}]}}
-    markdown = results.rendered(judged, report)
-    section = markdown[markdown.index("## 3. How far"):markdown.index("## 4. Limitations")]
-    assert "| Recall on injected faults, code checks | 48 of 48 | 7 faults, 9 scenarios |" in section
-    assert ("| Recall on injected faults, LLM judge | 45 of 48 (94%, 95% CI 80% to 99%) | 5 faults, "
-            "9 scenarios |") in section
-    assert "| Agreement with Dana Reyes on flags | 72% (18 of 25, 95% CI 60% to 81%) |" in section
-    assert "| Agreement with Dana Reyes on non-flags | Not measured |" in section
-    assert "reference and not ground truth" in section
-    assert "haven't been measured" not in section
+    assert (f"evenwhen calibrate --run {judged} --package "
+            f"{desk.report(judged)['package']['path']} --sample 20 --out <dir>") in section
+    assert "evenwhen calibrate --labels" in section
 
 
 # -- limitations ----------------------------------------------------------------------------------
@@ -857,7 +768,7 @@ def test_flags_the_second_pass_did_not_reach_are_counted_and_said(tmp_path, monk
     from test_the_second_pass import Stops
 
     price_the_models(monkeypatch)
-    played = _played(tmp_path, "stopped", *SECOND_PASS, reader=Stops(1))
+    played = _played(tmp_path, "stopped", profile=SECOND_PASS, reader=Stops(1))
     assert played["code"] == 0, played["stderr"]
     markdown = (played["out"] / "report.md").read_text(encoding="utf-8")
     assert "**Flags not re-read.** The second pass didn't re-read 3 flags. They count as flags." in (
@@ -873,28 +784,6 @@ def test_report_md_reads_through_a_second_pass_and_the_run_still_verifies(read_a
     markdown = (run / "report.md").read_text(encoding="utf-8")
     assert "Flag rate, two-pass and code" in markdown
     assert verification.verify_run(run)["lineage"] == verification.VERIFIED
-
-
-def test_two_second_passes_count_every_flag_until_one_is_named(read_again, tmp_path):
-    run = read_again["out"]
-    selections = run / run_artifacts.SELECTIONS
-    held = [json.loads(line) for line in selections.read_text(encoding="utf-8").splitlines()]
-    other = {**held[0], "id": "another", "chosen": {**held[0]["chosen"], "annotator": "someone"}}
-    with selections.open("a", encoding="utf-8") as out:
-        out.write(json.dumps(other) + "\n")
-    markdown = results.rendered(run, desk.report(run))
-    assert "**Two second passes.**" in markdown and "someone" in markdown
-    refused = _report(run, "--out", tmp_path / "page")
-    assert refused["code"] == 1 and "pick one with --second-pass" in refused["stderr"]
-    table = run / run_artifacts.READINGS
-    named = _report(run, "--out", tmp_path / "page", "--second-pass",
-                    read_again_annotator(run), "--labels", table)
-    assert named["code"] == 0, named["stderr"]
-
-
-def read_again_annotator(run: Path) -> str:
-    return next(json.loads(line)["chosen"]["annotator"] for line in (
-        run / run_artifacts.SELECTIONS).read_text(encoding="utf-8").splitlines())
 
 
 def test_a_report_named_is_read_and_a_run_is_read_through_its_latest(judged, tmp_path,
@@ -913,7 +802,7 @@ def test_a_report_named_is_read_and_a_run_is_read_through_its_latest(judged, tmp
                        for statement, when, reply in desk.judge().script))
     package = desk.package(tmp_path / "package")
     judge_run(observer=PRINTED, package=load(package), run_dir=run,
-              settings=JudgingSettings(InProcessJudge(beside, at_once=1, records=RunRecords.beside(Path(run))), records=PackageRecords.beside(package)))
+              settings=JudgingSettings(InProcessJudge(beside, at_once=1, records=RunRecords.beside(Path(run)))))
     [named] = [path for path in run_artifacts.reports(run) if path.name != "report.json"]
     own = _reading_column(_page_of(run / "report.json", tmp_path / "own"))
     other = _reading_column(_page_of(named, tmp_path / "named"))
@@ -1060,16 +949,16 @@ def test_a_run_recorded_under_another_schema_is_refused(spoken, tmp_path, stale)
     if stale == "episode":
         rows = list(read_jsonl(run / run_artifacts.EPISODES))
         for row in rows:
-            row["schema"] = "evenwhen.episode.v1"
+            row["schema"] = "evenwhen.episode.v0"
         (run / run_artifacts.EPISODES).write_text(
             "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
     else:
         report = json.loads((run / run_artifacts.REPORT).read_text(encoding="utf-8"))
-        report["schema"] = "evenwhen.report.v1"
+        report["schema"] = "evenwhen.report.v0"
         (run / run_artifacts.REPORT).write_text(json.dumps(report), encoding="utf-8")
     refused = _report(run, "--out", tmp_path / "page")
     assert refused["code"] == 1
-    assert f"{stale}.v1" in refused["stderr"]
+    assert f"{stale}.v0" in refused["stderr"]
     assert not (tmp_path / "page").exists()
 
 
@@ -1096,7 +985,6 @@ def test_a_spoken_run_brings_its_metrics_recordings_and_marks(spoken, tmp_path):
     template = re.search(r'<template id="c-[^"]+">(.*?)</template>', page, re.S).group(1)
     assert "Quality metrics" in template
     assert re.search(r"so <mark>it cannot be cancelled\.<sup>\d+</sup></mark>", template)
-    assert re.search(r"<mark>Which order is it\?<sup>\d+</sup></mark>", template)
     assert 'data-at="' in template and 'data-from="' in template
     first_answer = next(turn for turn in row["turns"] if turn["sender"] == "agent")
     began = first_answer["started"] - first_answer["silence_before"]
@@ -1159,9 +1047,9 @@ def test_the_brief_check_says_whether_a_conversation_tested_its_scenario(tmp_pat
     out = desk.runs_of(tmp_path) / "briefed"
     reaching = {FIRST[1]: "reached", FIRST[2]: "not_reached", FIRST[3]: "can't tell"}
     desk.run(tmp_path, out, the_judge=_Reaching(reaching),
-             extra=("--judge-model", "scripted-judge", "--judge-reasoning-effort", "none",
-                    "--brief-check-model", "scripted-judge", "--brief-check-reasoning-effort",
-                    "none"))
+             extra=("--judge-model", "scripted-judge"),
+             profile={"judge": {"reasoning_effort": "none"},
+                      "brief_check": {"model": "scripted-judge", "reasoning_effort": "none"}})
     markdown = (out / "report.md").read_text(encoding="utf-8")
     table = markdown[markdown.index("### Every conversation\n"):markdown.index(
         "### Every conversation's")]

@@ -4,7 +4,6 @@ speaks, and the efforts a model is known not to reason at on a route."""
 
 from __future__ import annotations
 
-import base64
 import json
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -318,12 +317,9 @@ class OpenAICompatibleProvider(ModelProvider):
                                schema: Mapping[str, Any] | None = None,
                                session: str | None = None,
                                cached_prefix: int = 0,
-                               earlier_breakpoints: Sequence[int] = (),
-                               audio: bytes | None = None) -> ProviderCompletion:
+                               earlier_breakpoints: Sequence[int] = ()) -> ProviderCompletion:
         """One call: ``system`` as its system message, then ``prompt`` as the
-        user's, and, where ``audio`` is given, the bytes of a WAV file beside
-        it, as an ``input_audio`` part of the same message, for a model that
-        hears. ``schema`` is the JSON Schema its reply must satisfy, sent as
+        user's. ``schema`` is the JSON Schema its reply must satisfy, sent as
         a strict ``json_schema`` response format; through OpenRouter the call
         then goes only to a route that honours every parameter it sends, the
         schema among them (``provider.require_parameters``), and a model with
@@ -347,7 +343,7 @@ class OpenAICompatibleProvider(ModelProvider):
         ``cached_prefix`` alone, since OpenRouter caches only at a Gemini
         call's last breakpoint."""
         api_key = self._validate_config()
-        content, mark = self._user_content(prompt, cached_prefix, earlier_breakpoints, audio)
+        content, mark = self._user_content(prompt, cached_prefix, earlier_breakpoints)
         payload: dict[str, object] = {
             "model": self.model,
             "messages": [
@@ -389,22 +385,17 @@ class OpenAICompatibleProvider(ModelProvider):
             session=sent,
         )
 
-    def _user_content(self, prompt: str, cached_prefix: int, earlier_breakpoints: Sequence[int],
-                      audio: bytes | None) -> tuple[object, dict[str, object] | None]:
+    def _user_content(self, prompt: str, cached_prefix: int, earlier_breakpoints: Sequence[int]
+                      ) -> tuple[object, dict[str, object] | None]:
         """The content of the message that carries the prompt, marked at its breakpoints where
-        the model caches only at one, with the audio part where ``audio`` is given; and the
-        breakpoint mark, None where the model takes none."""
+        the model caches only at one; and the breakpoint mark, None where the model takes
+        none."""
         content: object = prompt
         mark = breakpoint_mark(self.model, self.route_dialect)
         if mark is not None:
             ends = ([*earlier_breakpoints, cached_prefix] if "prompt_cache_breakpoint" in mark
                     else [cached_prefix])
             content = marked(prompt, ends, mark)
-        if audio is not None:
-            content = [*(content if isinstance(content, list)
-                         else [{"type": "text", "text": prompt}]),
-                       {"type": "input_audio", "input_audio": {
-                           "data": base64.b64encode(audio).decode("ascii"), "format": "wav"}}]
         return content, mark
 
     def _parse_chat_response(
@@ -544,11 +535,9 @@ class AnthropicProvider(ModelProvider):
                                schema: Mapping[str, Any] | None = None,
                                session: str | None = None,
                                cached_prefix: int = 0,
-                               earlier_breakpoints: Sequence[int] = (),
-                               audio: bytes | None = None) -> ProviderCompletion:
+                               earlier_breakpoints: Sequence[int] = ()) -> ProviderCompletion:
         """One call: ``system`` as its system prompt, then ``prompt`` as the
-        user's message. Anthropic's API takes no audio, and a call sent with
-        ``audio`` is refused, naming why. ``schema`` is the JSON Schema its
+        user's message. ``schema`` is the JSON Schema its
         reply must satisfy, sent as the call's output format.
 
         The reasoning effort is sent as the call's effort, the model left to
@@ -563,11 +552,6 @@ class AnthropicProvider(ModelProvider):
         lengths of shorter beginnings other prompts share, is marked too, in
         order, since a later call reads the longest marked beginning it
         shares. ``session`` is not sent: the API routes none."""
-        if audio is not None:
-            raise ProviderRefusedError(
-                f"{self.model} through Anthropic's API can't process audio: the API doesn't take "
-                "audio, and a rule given RECORDING is judged by an audio judge",
-                ". Use one served through an OpenAI-compatible route with --audio-judge-model")
         api_key = self._validate_config()
         content = marked(prompt, [*earlier_breakpoints, cached_prefix],
                           {"cache_control": {"type": "ephemeral"}})

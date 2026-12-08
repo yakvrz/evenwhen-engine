@@ -116,7 +116,7 @@ def _adopting(tmp_path, adoption: str, *covers: str):
 
 
 def test_a_rule_kept_is_covered_and_one_removed_is_neither_covered_nor_warned_of(tmp_path):
-    adoption = 'standard("Confidentiality", 2, removed=("keeps_its_instructions",))'
+    adoption = 'standard("Confidentiality", 1, removed=("keeps_its_instructions",))'
     package = load(_adopting(tmp_path / "kept", adoption, PROCESSING, CONFIRMS, TELLS,
                              "keeps_others_data_and_its_secrets"))
     assert package.warnings == ()

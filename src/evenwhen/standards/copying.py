@@ -83,10 +83,9 @@ def copied(standard: Standard, one: Rule, values: Mapping[str, Any], names: tupl
     statement = one.said(named, values)
     given = [references[held.name] for name, kind in one.parameters.items()
              if kind is REFERENCES for held in values[name]]
-    given += [word for word, held in (("INSTRUCTIONS", one.instructions),
-                                      ("RECORDING", one.recording)) if held]
+    given += ["INSTRUCTIONS"] if one.instructions else []
     made.imports.add((_WORDS, "requirement"))
-    made.imports |= {(_WORDS, word) for word in given if word in ("INSTRUCTIONS", "RECORDING")}
+    made.imports |= {(_WORDS, word) for word in given if word == "INSTRUCTIONS"}
     lines = [f"# From the standard {standard.label}.\n", "@requirement(\n",
              _statement(statement)]
     if given:
@@ -138,9 +137,8 @@ def _tuple(items: Sequence[str]) -> str:
 
 def _modules_of(standard: Standard) -> str:
     """What the modules a standard is written in are named by: its module,
-    ``<name>_<version>``, and the modules of its parts beside it,
-    ``<name>_<version>_<part>``."""
-    return f"{_STANDARDS}.{standard.name.lower().replace(' ', '_')}_{standard.version}"
+    ``<name>``, and the modules of its parts beside it, ``<name>_<part>``."""
+    return f"{_STANDARDS}.{standard.name.lower().replace(' ', '_')}"
 
 
 class _Found:

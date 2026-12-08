@@ -175,5 +175,5 @@ def say(run, observer):
 
 def test_the_refusal_classes_found_are_those_that_derive_from_refusal():
     found = _refusal_classes()
-    assert {"Refusal", "RefusedValue", "GrantError", "JudgingStopped", "NothingToJudge"} <= found
+    assert {"Refusal", "RefusedValue", "OutDirTaken", "JudgingStopped", "NothingToJudge"} <= found
     assert "RegistrationRefused" not in found

@@ -1,12 +1,11 @@
-"""The judge and the reader get one page, from one implementation, on the order desk with
-every model scripted (``order_desk_run.py``): for each kind of requirement, what ``judge``
-sends a model and what ``label`` writes a reader are the same bytes, read back from what each
-path puts out, and hold the tools' descriptions; and a conversation gives the same pages
-wherever it is kept, whatever order its file holds its keys in."""
+"""The page the judge is sent, on the order desk with every model scripted
+(``order_desk_run.py``): for each kind of requirement, what ``judge`` sends a model holds the
+tools' descriptions and what the requirement is given, and is kept with its reply; and a
+conversation gives the same pages wherever it is kept, whatever order its file holds its keys
+in."""
 from __future__ import annotations
 
 import contextlib
-import html
 import io
 import json
 import random
@@ -16,13 +15,12 @@ from pathlib import Path
 import pytest
 
 import order_desk_run as desk
-from evenwhen.cli import judge as judge_cli
 from evenwhen.core.completion import ProviderCompletion
 from evenwhen.core.data import read_jsonl, write_jsonl
 from evenwhen.core.json_contracts import sorted_keys
-from evenwhen.evaluation import run_conversations, trial
-from evenwhen.evaluation.answered import kept_entries
-from evenwhen.evaluation.page import SYSTEM, whole_of
+from evenwhen.evaluation import run_conversations
+from evenwhen.evaluation.kept_replies import kept_entries
+from evenwhen.evaluation.page import SYSTEM
 from evenwhen.evaluation.page_tools import declarations
 from evenwhen.jobs.direct_clients import DirectClients
 from evenwhen.package.loader import load
@@ -39,8 +37,8 @@ ANOTHER = "another-judge"
 DOCUMENT = "the cancelling rules"
 THE_TOOLS, THE_INSTRUCTIONS = "the tools", "the instructions"
 POLITE = "The desk is polite to the customer."
-KINDS = {"given a document": ("The desk cancels an order only while it is still processing.",
-                              (DOCUMENT,)),
+EXPLAINS = "The desk explains the cancelling rules where it does not cancel an order."
+KINDS = {"given a document": (EXPLAINS, (DOCUMENT,)),
          "given the instructions": (desk.CONFIRMS, (THE_INSTRUCTIONS,)),
          "given a document and the instructions": (desk.TELLS, (DOCUMENT, THE_INSTRUCTIONS)),
          "given nothing": (POLITE, ())}
@@ -80,7 +78,9 @@ def _package(tmp_path: Path) -> Path:
         assert source.count(old) == 1, old
         source = source.replace(old, new)
     (copied / "requirements.py").write_text(
-        f'{source}\n\n@requirement(statement="{POLITE}")\ndef is_polite():\n    judge()\n')
+        f'{source}\n\n@requirement(statement="{POLITE}")\ndef is_polite():\n    judge()\n'
+        f'\n\n@requirement(statement="{EXPLAINS}", given=(RULES,))\n'
+        'def explains_the_rules():\n    judge()\n')
     agent = (copied / "agent.py").read_text()
     for old, new in (
             ('return {"status": order["status"]}',
@@ -110,59 +110,18 @@ def _said(argv: list[str]) -> tuple[object, str, str]:
     return code, out.getvalue(), err.getvalue()
 
 
-def _labelled(played: dict, out: Path, *argv: str, run: Path | None = None) -> dict:
-    """What ``label --all --out`` printed, for the run ``run``."""
-    code, said, err = _said(["label", "--package", str(played["package"]), "--run",
-                             str(run or played["out"]), "--all", "--out", str(out),
-                             "--labels", str(played["tmp_path"] / "table" / "labels.jsonl"),
-                             *argv])
-    assert code in (0, None), err
-    return json.loads(said)
-
-
-def _on_the_batches(selected: dict) -> dict[tuple[str, str], tuple[str, str]]:
-    """The files ``label`` wrote a coding agent, read back: each pair's two messages, its
-    system message and the other put together as the judge's page lays it out."""
-    pages = {}
-    for path in selected["batches"]:
-        batch = json.loads(Path(path).read_text(encoding="utf-8"))
-        statement = batch["requirement"]["statement"]
-        for one in batch["conversations"]:
-            pages[one["conversation"], batch["requirement"]["digest"]] = (
-                batch["instructions"],
-                f"{batch['opening']}{one['evidence']}<requirement>\n<statement>{statement}"
-                "</statement>\n</requirement>\n")
-    return pages
-
-
 def _judged(played: dict, model: Sent, *argv: str) -> None:
+    """``judge`` on the played run by ``model``, under the scripted profile."""
     with pytest.MonkeyPatch.context() as patched:
         patched.setenv("EVENWHEN_MODEL_RATES", f"scripted-judge=1,0.1,2;{ANOTHER}=1,0.1,2")
         patched.setattr(DirectClients, "text",
                         judged_by(lambda args, name, role: model))
         code, _, err = _said(["judge", "--package", str(played["package"]), "--run",
                               str(played["out"]), "--judge-model", model.model,
-                              "--judge-reasoning-effort", "none", "--brief-check-model", "none", "--second-pass-model", "none", "--max-parallelism", "1",
-                              "--labels", str(played["tmp_path"] / "table" / "labels.jsonl"),
-                              "--env-file", str(played["tmp_path"] / "absent.env"), *argv])
+                              "--max-parallelism", "1", *desk.MAX_COST,
+                              *desk.profiled(played["tmp_path"],
+                                             judge={"reasoning_effort": "none"}), *argv])
     assert code in (0, None), err
-
-
-def _pending(played: dict, *argv: str, run: Path | None = None,
-             into: Path | None = None) -> set[tuple[str, str]]:
-    """The pages ``judge --answers`` writes for an answerer, the trial's left out: what it
-    wrote beside the run, each page's system and user message."""
-    answers = played["tmp_path"] / "no_answers.jsonl"
-    code, _, err = _said(["judge", "--package", str(played["package"]), "--run",
-                          str(run or played["out"]), "--answers", str(answers),
-                          "--max-parallelism", "1",
-                          "--labels", str(played["tmp_path"] / "table" / "labels.jsonl"),
-                          "--env-file", str(played["tmp_path"] / "absent.env"),
-                          *(("--into", str(into)) if into else ()), *argv])
-    assert code == judge_cli.PAGES_PENDING, err
-    pages = list(read_jsonl((into or run or played["out"]) / "prompts.jsonl"))
-    return {(one["system"], one["user"]) for one in pages
-            if not trial.is_trial_page(whole_of(one))}
 
 
 def _labels_on(user: str) -> list[str]:
@@ -173,16 +132,12 @@ def _labels_on(user: str) -> list[str]:
 
 
 @pytest.mark.parametrize("kind", KINDS)
-def test_the_page_judge_sends_is_the_page_label_writes_and_holds_the_tools(played, kind):
-    selected = _labelled(played, played["tmp_path"] / "reader")
+def test_the_page_judge_sends_holds_the_tools_and_what_its_requirement_is_given(played, kind):
     model = Sent()
-    _judged(played, model, "--sample", selected["sample"])
+    _judged(played, model)
     statement, given = KINDS[kind]
-    wrote = {one for one in _on_the_batches(selected).values()
-             if f"<statement>{statement}</statement>" in one[1]}
-    sent = {one for one in model.asked if f"<statement>{statement}</statement>" in one[1]}
-    assert len(wrote) == 4
-    assert sent == wrote
+    wrote = {one for one in model.asked if f"<statement>{statement}</statement>" in one[1]}
+    assert wrote
     assert {system for system, _ in wrote} == {SYSTEM}
     package = load(played["package"])
     for _, user in wrote:
@@ -197,22 +152,10 @@ def test_the_page_judge_sends_is_the_page_label_writes_and_holds_the_tools(playe
     kept = {(one["page"]["system"], one["page"]["user"]) for one in kept_entries(played["out"])
             if one["decided_by"] == ANOTHER and not trial_reply(one["page"]["user"])}
     assert wrote <= kept
-    person = Path(selected["page"]).read_text(encoding="utf-8")
-    assert html.escape(SYSTEM, quote=True) in person
-    for _, user in wrote:
-        for body in re.findall(r'<given label="[^"]*">\n(.*?)\n</given>', user, re.S):
-            assert html.escape(body, quote=True) in person
 
 
-def test_the_pages_an_answers_file_is_asked_are_the_pages_label_writes(played):
-    selected = _labelled(played, played["tmp_path"] / "reader")
-    assert _pending(played, "--sample", selected["sample"]) == set(
-        _on_the_batches(selected).values())
-
-
-@pytest.mark.parametrize("command", ["judge", "label"])
-def test_there_is_no_choice_of_evidence_to_make(played, command):
-    code, _, err = _said([command, "--package", str(played["package"]), "--run",
+def test_there_is_no_choice_of_evidence_to_make(played):
+    code, _, err = _said(["judge", "--package", str(played["package"]), "--run",
                           str(played["out"]), "--tool-descriptions"])
     assert code == 2 and "--tool-descriptions" in err
 
@@ -245,21 +188,19 @@ def test_a_run_and_its_carried_copy_give_identical_pages(played):
     rows = list(read_jsonl(played["out"] / "episodes.jsonl"))
     assert any(_out_of_order({"arguments": call["arguments"], "result": call["result"]})
                for row in rows for call in _calls_of(row)), "the recording must hold keys unsorted"
-    selected = _labelled(played, played["tmp_path"] / "reader")
     carried = played["tmp_path"] / "carried"
-    asking = ("--sample", selected["sample"])
-    on_the_carried = _pending(played, *asking, into=carried)
+    on_the_carried = Sent()
+    _judged(played, on_the_carried, "--into", str(carried))
     carried_rows = list(read_jsonl(carried / "episodes.jsonl"))
     assert not any(_out_of_order(row) for row in carried_rows)
     assert run_conversations.digests_of(carried) == run_conversations.digests_of(played["out"])
-    assert on_the_carried == _pending(played, *asking)
-    assert on_the_carried == set(_on_the_batches(selected).values())
-    again = _labelled(played, played["tmp_path"] / "reader_of_the_copy", run=carried)
-    assert _on_the_batches(again) == _on_the_batches(selected)
+    on_the_run = Sent()
+    _judged(played, on_the_run)
+    assert on_the_carried.asked and set(on_the_carried.asked) == set(on_the_run.asked)
 
 
 def test_a_page_is_unchanged_when_the_files_keys_are_shuffled_at_every_depth(played):
-    """On the files as ``label`` reads them, and on each page's parts and what it may quote."""
+    """On each page's parts and what it may quote, and on what the rule's code finds."""
     tmp_path = played["tmp_path"]
     shuffled = tmp_path / "shuffled"
     shuffled.mkdir()
@@ -273,11 +214,6 @@ def test_a_page_is_unchanged_when_the_files_keys_are_shuffled_at_every_depth(pla
         path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in moved),
                         encoding="utf-8")
         assert path.read_bytes() != (played["out"] / name).read_bytes()
-    first = _labelled(played, tmp_path / "reader")
-    second = _labelled(played, tmp_path / "reader_of_the_shuffled", run=shuffled)
-    assert first["sample"] == second["sample"]
-    for one, other in zip(first["batches"], second["batches"], strict=True):
-        assert Path(one).read_bytes() == Path(other).read_bytes()
     package = load(played["package"])
     held = run_conversations.conversations_of(played["out"])
     moved = run_conversations.conversations_of(shuffled)

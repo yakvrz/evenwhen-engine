@@ -20,10 +20,11 @@ from parser_tree import command_tree
 #: Every verb, grouped as an operator meets them. The grouping is for a reader
 #: of this file and of `--help`; the surface itself is flat.
 AUTHORING = {"init", "tools", "validate", "skills", "standards"}
-CHECKING = {"ls", "show", "verify", "recheck", "report", "export"}
-PLAYING_AND_JUDGING = {"budget", "run", "judge", "label", "calibrate",
-                       "approve", "compare", "cost", "health"}
-COMMANDS = AUTHORING | CHECKING | PLAYING_AND_JUDGING
+PLAYING_AND_JUDGING = {"run", "judge"}
+READING = {"show", "report", "compare"}
+CHECKING = {"verify", "recheck"}
+TRUSTING_THE_JUDGE = {"calibrate"}
+COMMANDS = AUTHORING | PLAYING_AND_JUDGING | READING | CHECKING | TRUSTING_THE_JUDGE
 
 _TREE = command_tree()
 _PATHS = set(_TREE)
@@ -35,7 +36,7 @@ def test_the_commands_are_exactly_the_verbs_this_file_names():
         "the command surface drifted.\n"
         f"  unexpected: {sorted(actual - COMMANDS)}\n"
         f"  missing:    {sorted(COMMANDS - actual)}\n"
-        "A new command is an edit here, stating which of the three groups it "
+        "A new command is an edit here, stating which of the groups it "
         "belongs to."
     )
 

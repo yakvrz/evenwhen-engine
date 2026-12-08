@@ -44,9 +44,3 @@ class DeadlinePassed(BaseException):
     after it. Carried as a ``BaseException``, so the requirement's code it
     passes through, and the outcome it was asked for, cannot take it for an
     error of their own."""
-
-
-class SpendReached(BaseException):
-    """The next page would carry a pass past what it may spend, so no page is
-    asked after it. Carried as a ``BaseException``, so the requirement's code
-    it passes through cannot take it for an error of its own."""

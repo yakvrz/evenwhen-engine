@@ -51,11 +51,11 @@ from typing import NamedTuple
 
 #: The call log's ``template_version`` for every model's turn, the first
 #: included — bump whenever the prompt's text changes.
-MODEL_PROMPT_VERSION = "evenwhen.prompt.counterpart.v7"
+MODEL_PROMPT_VERSION = "evenwhen.prompt.counterpart.v1"
 #: The call log's ``template_version`` for every live session of the
 #: counterpart's — bump whenever its instructions' text, :data:`OPENING` or
 #: :data:`CUT_IN` changes.
-SPOKEN_PROMPT_VERSION = "evenwhen.prompt.spoken_counterpart.v3"
+SPOKEN_PROMPT_VERSION = "evenwhen.prompt.spoken_counterpart.v1"
 
 # The output contract's fixed text, the same on every turn.
 _REPLY = "Return exactly the JSON object requested. No Markdown, no prose."

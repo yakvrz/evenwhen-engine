@@ -189,7 +189,7 @@ def test_a_run_that_is_no_path_is_refused_by_the_path_given_without_a_flood(
         (broken / "lineage.json").write_text("{not a lineage")
     monkeypatch.chdir(tmp_path)
     missing = ".evenwhen/runs/pkg/first"
-    for argv in (["verify", missing], ["export", missing, "--out", "record"]):
+    for argv in (["verify", missing], ["show", missing]):
         with pytest.raises(SystemExit) as stopped:
             lab_command.main(argv)
         said = str(stopped.value.code)

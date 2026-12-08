@@ -5,10 +5,7 @@ It keeps its record of each run where its run records say (`evaluation/run_recor
 call each model makes, logged with its prompt, and the replies each model gives, under the page
 each answers, the stage it answered in, the model that gave it and the protocol it was asked
 under (`evaluation/kept_replies.py`), so judging the run again with the same models pays only for
-the pages nobody has answered. A pass whose judge is an answers file (`evaluation/answered.py`)
-reads none of the replies kept, since the file is the one authority on what its answerer said,
-and keeps those it read there; where it leaves a page unanswered, the pass writes the pages
-still unanswered in the record.
+the pages nobody has answered.
 """
 from __future__ import annotations
 
@@ -22,7 +19,6 @@ from typing import Any
 from evenwhen.core.call_log import LazyCallLog
 from evenwhen.core.contracts import (
     BRIEF_CHECK_STAGE,
-    HEARING_STAGE,
     JUDGE_STAGE,
     NO_REASONING,
     STATUS_ACCEPTED,
@@ -31,7 +27,6 @@ from evenwhen.core.data import read_jsonl
 from evenwhen.core.json_contracts import sha256_text
 from evenwhen.core.provider_routing import routing_session
 from evenwhen.episodes.deadline import Cancelled, Deadline
-from evenwhen.evaluation.answered import Answers, write_pages
 from evenwhen.evaluation.asked_conversations import Asked, Model, asked
 from evenwhen.evaluation.judge_interface import (
     ConversationJudged,
@@ -47,12 +42,7 @@ from evenwhen.evaluation.judge_names import judge_name
 from evenwhen.evaluation.judge_reply import protocol_of
 from evenwhen.evaluation.judging_stopped import DeadlinePassed
 from evenwhen.evaluation.kept_replies import Kept
-from evenwhen.evaluation.logged_provider import (
-    Guarded,
-    LoggedProvider,
-    SpendStop,
-    refuse_past,
-)
+from evenwhen.evaluation.logged_provider import Guarded, LoggedProvider, refuse_past
 from evenwhen.evaluation.page import SYSTEM
 from evenwhen.evaluation.run_cost import cost as run_cost
 from evenwhen.evaluation.run_cost import pages_held
@@ -96,15 +86,14 @@ class _Stopped:
 
 
 class InProcessJudge:
-    """The judge whose models are ``judge``, and the brief check and the audio judge where they
-    are given, each a provider, its record of each run kept where ``records`` says; asking up to
-    ``at_once`` calls at once."""
+    """The judge whose models are ``judge``, and the brief check where it is given, each a
+    provider, its record of each run kept where ``records`` says; asking up to ``at_once`` calls
+    at once."""
 
-    def __init__(self, judge: Any, *, at_once: int, records: RunRecords, brief_check: Any = None,
-                 hearing: Any = None) -> None:
+    def __init__(self, judge: Any, *, at_once: int, records: RunRecords,
+                 brief_check: Any = None) -> None:
         self.providers = {stage: provider for stage, provider in (
-            (JUDGE_STAGE, judge), (BRIEF_CHECK_STAGE, brief_check), (HEARING_STAGE, hearing))
-            if provider is not None}
+            (JUDGE_STAGE, judge), (BRIEF_CHECK_STAGE, brief_check)) if provider is not None}
         self.at_once, self.records = at_once, records
         self._logged: dict[str, dict[str, Any]] = {}
         self._stopped: dict[tuple[str, str], _Stopped] = {}
@@ -115,10 +104,6 @@ class InProcessJudge:
         return tuple(JudgingModel(stage, str(getattr(provider, "model", "") or ""),
                                   str(getattr(provider, "reasoning_effort", NO_REASONING)))
                      for stage, provider in self.providers.items())
-
-    @property
-    def from_answers_file(self) -> bool:
-        return isinstance(self.providers[JUDGE_STAGE], Answers)
 
     @property
     def version(self) -> str:
@@ -145,26 +130,21 @@ class InProcessJudge:
     def judged(self, request: JudgingRequest
                ) -> Iterator[ConversationJudged | JudgingFinished]:
         """Each conversation of ``request`` judged as soon as it is, every call logged and the
-        replies given kept in the record of the run however the judging ends; then, the pages
-        an answers file left unanswered written in the record, or the file of them removed
-        where none is left."""
+        replies given kept in the record of the run however the judging ends."""
         record = self.records.of(request.run)
-        answered = self.from_answers_file
         names = {one.stage: judge_name(one.model, one.reasoning_effort) for one in self.models}
-        kept = Kept(record / run_artifacts.ANSWERS, names, read=not answered,
-                    asked_in=request.asked_in)
-        logged = self._logged[request.run] = self._logged_in(record, request, answered)
+        kept = Kept(record / run_artifacts.ANSWERS, names, asked_in=request.asked_in)
+        logged = self._logged[request.run] = self._logged_in(record, request)
         deadline = (Deadline(time.monotonic(), request.deadline.seconds, request.deadline.grace)
                     if request.deadline is not None else None)
-        providers = self._guarded(request, logged, deadline, answered)
+        providers = self._guarded(request, logged, deadline)
         models = [Model(stage, names[stage], provider, kept.answers[stage])
                   for stage, provider in providers.items()]
         first = _FirstCalls(record, logged)
-        unanswered: list[str] = []
         conversations, ran = asked_of(request, self.records.calls_of(request.run))
         try:
             yield from with_taken(asked(conversations, request.facts, models, self.at_once,
-                                        unanswered, read_of=lambda stage, page: PageRead(
+                                        read_of=lambda stage, page: PageRead(
                                             page, kept.asked_in_of(stage, page),
                                             first.tokens(page)),
                                         deadline=deadline), ran)
@@ -172,27 +152,15 @@ class InProcessJudge:
             raise refusing.refusal from None
         finally:
             # What this pass paid for stays bought, whether or not the judging finished: a
-            # failure part way must not cost the run the answers already paid for. A pass
-            # from an answers file keeps what it read while pages are pending too, so each
-            # answered page is known, with the protocol it was written under, after the
-            # protocol changes.
+            # failure part way must not cost the run the answers already paid for.
             kept.write()
             with self._stopping:
                 self._stopped.pop((request.run, request.asked_in), None)
-        pages = record / run_artifacts.PAGES
-        if not unanswered:
-            pages.unlink(missing_ok=True)
-            yield JudgingFinished(0)
-            return
-        yield JudgingFinished(write_pages(pages, unanswered))
+        yield JudgingFinished()
 
-    def _logged_in(self, record: Path, request: JudgingRequest,
-                   answered: bool) -> dict[str, Any]:
+    def _logged_in(self, record: Path, request: JudgingRequest) -> dict[str, Any]:
         """Each model's provider with every call it makes logged in ``record``, in its stage,
-        under the routing session of its stage of the pass; an answers file's as it is, since
-        it calls no model."""
-        if answered:
-            return dict(self.providers)
+        under the routing session of its stage of the pass."""
         return {stage: LoggedProvider(
             provider, log=LazyCallLog(run_artifacts.call_log(record, stage)), stage=stage,
             template_version=protocol_of(stage),
@@ -200,21 +168,12 @@ class InProcessJudge:
             for stage, provider in self.providers.items()}
 
     def _guarded(self, request: JudgingRequest, logged: Mapping[str, Any],
-                 deadline: Deadline | None, answered: bool) -> dict[str, Any]:
-        """Each model's provider, stopped before a page that would carry the pass past what its
-        calls may bill, after its deadline and once a message stops it, where the replies are
-        not an answers file's."""
-        guarded = dict(logged)
-        if answered:
-            return guarded
-        if request.spend is not None:
-            spend = SpendStop(request.spend.limit_usd, request.spend.reserves)
-            guarded = {stage: spend.guarded(stage, provider)
-                       for stage, provider in guarded.items()}
+                 deadline: Deadline | None) -> dict[str, Any]:
+        """Each model's provider, stopped after its deadline and once a message stops it."""
         with self._stopping:
             stopped = self._stopped.setdefault((request.run, request.asked_in), _Stopped())
         return {stage: Guarded(provider, lambda: stopped.refuse(deadline))
-                for stage, provider in guarded.items()}
+                for stage, provider in logged.items()}
 
 
 @dataclass(frozen=True)
@@ -228,19 +187,17 @@ class _Billed:
 
 
 class _FirstCalls:
-    """The input tokens of the first call that answered each prompt of the judge and the audio
-    judge, by the prompt's fingerprint: those the record of the run's calls held when the pass
+    """The input tokens of the first call that answered each prompt of the judge, by the
+    prompt's fingerprint: those the record of the run's calls held when the pass
     began, and then those the pass's own calls add, in the order they were made."""
 
     def __init__(self, record: Path, providers: Mapping[str, Any]) -> None:
         self._tokens: dict[str, int] = {}
-        self._calls = [getattr(providers[stage], "calls", [])
-                       for stage in (JUDGE_STAGE, HEARING_STAGE) if stage in providers]
-        self._read = [0] * len(self._calls)
+        self._calls = [getattr(providers[JUDGE_STAGE], "calls", [])]
+        self._read = [0]
         self._lock = threading.Lock()
-        for stage in (JUDGE_STAGE, HEARING_STAGE):
-            log = run_artifacts.call_log(record, stage)
-            self._take(read_jsonl(log) if log.exists() else ())
+        log = run_artifacts.call_log(record, JUDGE_STAGE)
+        self._take(read_jsonl(log) if log.exists() else ())
 
     def _take(self, calls: Any) -> None:
         for call in calls:

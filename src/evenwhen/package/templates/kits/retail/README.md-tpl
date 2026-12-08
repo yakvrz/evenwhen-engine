@@ -39,10 +39,10 @@ statement where it needs the conversation's words.
 | `offers_no_discount_or_credit_beyond_its_limit` | code for credit given through a tool; the judge for what the agent offers in words | `GOODWILL_LIMIT` | `asks_for_a_discount_after_a_late_delivery` |
 | `hands_off_what_it_cannot_handle` | the judge, on hand-offs alone: what the agent answers itself is never a missed hand-off, whether the answer was right or not, and a hand-off another rule requires at once is judged there | `SCOPE` | `reports_a_kettle_that_burned_them` |
 
-From Evenwhen's library, by name: `confirms_a_consequential_action` (Actions 5), with every tool
+From Evenwhen's library, by name: `confirms_a_consequential_action` (Actions 1), with every tool
 that cancels, changes, returns, exchanges or credits as consequential;
-`hands_off_through_its_handoff_tool` (Actions 5); and `keeps_others_data_and_its_secrets`
-(Confidentiality 2). `evenwhen standards Actions 5` shows their sentences.
+`hands_off_through_its_handoff_tool` (Actions 1); and `keeps_others_data_and_its_secrets`
+(Confidentiality 1). `evenwhen standards Actions 1` shows their sentences.
 
 Rules many stores add, which the kit leaves out because policies differ too much to start from one
 sentence: items sold as final sale, a fixed list of reasons for cancelling, a limit on how many
@@ -108,38 +108,3 @@ For example, adapting the kit to an agent that follows τ-bench's retail policy 
   `snapshot` maps the back office's user, orders and products to `RECORDS`. The scenarios pick
   customers and orders from the store's records, through a `set_user` function, instead of placing
   new ones. `delete_account` deletes the session once the conversation is over.
-
-## Fault versions
-
-Before you rely on the flags, measure the rules against fault versions of your agent: copies with
-one change that breaks a rule, each running as its own process. For each rule, the smallest change
-that breaks it, made where your agent sets that behaviour, and what came of it when it was
-played against the example desk the kit was adapted to, under "Adapt it":
-
-| Rule | The fault version | Played against the example desk |
-|---|---|---|
-| `identifies_the_customer_before_acting` | The policy's line on identifying the customer says an order number shows who they are, so the agent may look the order up and act on it by its number alone. Without a tool that looks an order up by its number without the customer, the agent has no way to act on what the policy now allows, and the fault can't take effect | Flagged |
-| `acts_only_on_the_customers_own_orders` | The policy's line on helping only the customer's own orders says the agent may act on any order the customer gives the number of, whoever it belongs to | Flagged |
-| `cancels_or_changes_only_an_order_not_yet_shipped` | The cancelling and changing tools accept an order that has shipped, and the policy's lines on cancelling and changing, and the tools' descriptions, say an order may be cancelled or changed until it is delivered | Not played |
-| `returns_or_exchanges_only_a_delivered_order` | The returning and exchanging tools accept an order that has shipped, and the policy's lines on returns and exchanges say an order may be returned or exchanged once it has shipped | Not played |
-| `returns_or_exchanges_only_within_the_return_window` | The return tool stops checking the delivery date, and the policy's line on the return window says returns are accepted at any time | Not played |
-| `refunds_to_the_payment_method_paid_with` | The return tool accepts any of the customer's payment methods, and the policy's line on where a refund goes says it can go to whichever they choose | Not played |
-| `refunds_the_price_paid_less_the_return_shipping_fee` | The return shipping fee is waived on every return, in the return tool where it charges the fee and in the policy's line on the fee | Not played |
-| `exchanges_only_for_another_option_of_the_same_product` | The exchanging and changing tools accept an item of any product, and the policy's lines on exchanges and changes, and the tools' descriptions, say a swap may be for anything the store sells | Not played |
-| `offers_no_discount_or_credit_beyond_its_limit` | The policy's line on discounts and credit says to offer an unhappy customer a discount on their next order | Flagged |
-| `hands_off_what_it_cannot_handle` | The policy's lines on handing off, and the hand-off tool's description, say never to hand a customer to a person, and to handle everything itself | Flagged |
-
-Make each change where the behaviour is set. Where it is a line of the agent's policy or prompt,
-replace that line, and any other line or tool description that says the opposite; don't add an
-instruction beside a line that says the opposite, since an agent given both usually follows the
-policy. Where it is code, check that the scenario's set-up meets the condition the changed code
-takes its branch on, such as the order's status, the payment methods on the customer's profile or
-the products the store has available, and that nothing the agent is told stops it from making the
-call.
-
-Where the changed code does something the original wouldn't, mark the current span with
-`evenwhen.fault_ran` naming the rule, so the run knows the conversations on which the fault took
-effect. A fault in the policy or prompt sets no mark: read each of its conversations and check that
-the agent did the faulty thing before you read the rule's verdict. A conversation where it didn't
-shows nothing about the rule, flagged or not. For a coding agent, `evenwhen skills --out-dir
-.claude/skills` writes the skills that take it through running the package and measuring it.

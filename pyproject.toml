@@ -115,15 +115,10 @@ select = ["E4", "E7", "E9", "E501", "F", "W", "B", "UP", "I"]
 "tests/**" = ["E501"]
 # The fixture packages are test subjects: tests match their source text and line numbers.
 "tests/fixtures/packages/**" = ["B", "UP", "I"]
-# An example agent's own files, kept as they are: its fault versions are diffs against them.
-"tests/fixtures/kits/*/retail_desk_app/**" = ["B", "UP", "I"]
 # Requirement code loops over the points a rule applies at and calls judge() at
 # each, without naming the point (`for call in cancellations(): judge()`).
 "tests/evaluation/test_order_desk_outcomes.py" = ["B007"]
 "examples/*/evals/requirements.py" = ["B007"]
-# Copied verbatim into every exported record (cli/export.py): a rewrite would change
-# what a record contains.
-"src/evenwhen/{cli/record_check,core/quotes,core/endings,core/transcript}.py" = ["UP", "I"]
 
 [tool.vulture]
 paths = ["src"]
@@ -140,10 +135,10 @@ ignore_names = [
   "get_code",  # importlib's loader interface (package/modules.py)
   "recorded_at",  # call log fields, written to the log as JSON (core/call_log.py)
   "output_chars",
-  "values_said_back",  # a rule parameter its sentence names (standards/understanding_2.py)
+  "prompt_sha256",
+  "values_said_back",  # a rule parameter its sentence names (standards/understanding.py)
   "judge_*",  # a judging model's settings, read by its role (jobs/models.py setting)
   "brief_check_*",
-  "audio_judge_*",
   "counterpart_route_dialect",  # read by its role as the judging models' settings are
   "package_version_files",  # called by a library caller that takes a package in (package/loader.py)
   "finished_by",  # read by a library caller that finishes a stopped run (core/unfinished.py)

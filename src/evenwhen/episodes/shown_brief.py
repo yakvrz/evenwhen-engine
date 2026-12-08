@@ -2,8 +2,7 @@
 written as a prompt shows a value (``authoring/values.py``), then its text, in the second
 person the simulated user is addressed in.
 
-A conversation's row stores the brief as its author wrote it, ``{"text", "given"}``; a row of
-``evenwhen.episode.v49`` or earlier stores it already shown, as text."""
+A conversation's row stores the brief as its author wrote it, ``{"text", "given"}``."""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -29,8 +28,6 @@ def render_brief(brief: Mapping[str, Any]) -> str:
 def shown_brief(stored: Any) -> str | None:
     """The brief a conversation's row stores, as the simulated user was shown it; None where the
     row stores none."""
-    if isinstance(stored, str):
-        return stored
     if isinstance(stored, Mapping) and isinstance(stored.get("text"), str) \
             and isinstance(stored.get("given"), Mapping):
         return render_brief(stored)

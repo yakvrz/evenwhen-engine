@@ -1490,7 +1490,7 @@ def test_every_model_call_carries_its_prompt_version(tmp_path):
     logged = _call_log(tmp_path, COUNTERPART_STAGE)
     assert len(logged) == 2
     assert {one["template_version"] for one in logged} == {MODEL_PROMPT_VERSION}
-    assert MODEL_PROMPT_VERSION == "evenwhen.prompt.counterpart.v7"
+    assert MODEL_PROMPT_VERSION == "evenwhen.prompt.counterpart.v1"
 
 
 def test_each_call_of_the_counterparts_model_logs_its_system_and_its_user_message(tmp_path):

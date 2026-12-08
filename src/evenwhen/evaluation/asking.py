@@ -125,8 +125,7 @@ def asked(page: Page, model: Any, answers: Replies | None = None) -> Reply:
                 page.user, system=page.system, schema=page.schema,
                 cached_prefix=page.shared if page.cached else 0,
                 requirement=page.requirement or None, prefix_sha256=page.prefix_sha256,
-                **({"earlier_breakpoints": (page.tools_end,)} if page.tools_cached else {}),
-                **({"heard": page.heard} if page.heard is not None else {}))
+                **({"earlier_breakpoints": (page.tools_end,)} if page.tools_cached else {}))
         except TruncatedReplyError as cut_off:
             served.append(_served_by(cut_off.completion))
             trouble = str(cut_off)

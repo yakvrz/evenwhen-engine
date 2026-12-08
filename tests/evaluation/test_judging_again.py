@@ -5,9 +5,8 @@ with that last judging, the latest any report of the run records, and the
 report counts them. A change to the package judges anew each requirement it
 reaches, in a partial pass as in a whole one, with the replies a pass stopped
 part way was given, and where its last judging is in a report a partial pass
-set aside, which is kept; a page left pending is finished as its first
-judging; and a page every reply kept beside the run answers is judged anew
-nowhere."""
+set aside, which is kept; and a page every reply kept beside the run answers
+is judged anew nowhere."""
 from __future__ import annotations
 
 import json
@@ -18,8 +17,9 @@ import pytest
 
 import order_desk_run as desk
 import test_ambiguous as questions
-from deadline_run import command, package_of, price_and_shorten
-from evenwhen.cli.judge import PAGES_PENDING
+from conftest import write_profile
+from deadline_run import command as scripted_command
+from deadline_run import package_of, price_and_shorten
 from evenwhen.core.completion import ProviderCompletion
 from evenwhen.core.data import read_jsonl
 from evenwhen.core.judge_protocol import PROTOCOL_VERSION
@@ -31,21 +31,17 @@ from evenwhen.runs import lineage
 from order_desk import Judge, no_breach
 from order_desk import written as reply_written
 from order_desk_run import CONFIRMS, FIRST, TELLS
-from scripted_models import judging_models
-from test_a_spoken_run import RATES, Hearing, _judged_run, _ran
 
 A = "cancels_only_an_order_still_processing"
 B = "cancels_only_once_the_customer_confirms"
 C = "tells_the_customer_whether_it_was_cancelled"
 # The scripted judge, named as it names itself, so a pass knows the report it rewrites.
-SCRIPTED = ("--judge-model", "scripted-judge", "--judge-reasoning-effort", "none")
+SCRIPTED = ("--judge-model", "scripted-judge")
 #: The report a pass under a changed package writes beside the run's own.
 BESIDE = "report.scripted-judge.json"
-#: The judge configuration the scripted judge judges under, alone, no model
-#: hearing, as a report's judgings name it.
+#: The judge configuration the scripted judge judges under, as a report's judgings name it.
 SETUP = {"judge_model": "scripted-judge", "judge_reasoning_effort": "none",
-         "prompt_version": PROTOCOL_VERSION, "sample": None,
-         "audio_judge_model": None, "audio_judge_reasoning_effort": None}
+         "prompt_version": PROTOCOL_VERSION, "sample": None}
 #: What each requirement came to on each episode the scripted judge judged,
 #: by the customer's first message in it.
 JUDGED = {(C, FIRST[0]): "no breach", (C, FIRST[1]): "no breach", (C, FIRST[2]): "no breach",
@@ -58,14 +54,29 @@ def _priced(monkeypatch):
     price_and_shorten(monkeypatch)
 
 
+def command(tmp_path: Path, argv: list[str], *, profile=None, **models) -> dict:
+    """``argv`` run as :func:`deadline_run.command` runs it, ``run`` and ``judge`` under the
+    scripted profile with the judge reasoning at none and each of ``profile``'s sections laid
+    over it."""
+    sections: dict = {"judge": {"reasoning_effort": "none"}}
+    for name, keys in (profile or {}).items():
+        sections[name] = {**sections.get(name, {}), **keys}
+    return scripted_command(tmp_path, argv, profile=sections, **models)
+
+
+def _second_pass(model: str) -> dict:
+    """The profile's sections that name ``model`` the second pass, reasoning at none."""
+    return {"second_pass": {"model": model, "reasoning_effort": "none"}}
+
+
 def _judged(tmp_path: Path) -> Path:
     """The order desk's four episodes, played and judged by the scripted
     judge: the run."""
     out = desk.runs_of(tmp_path) / "judged"
     ran = command(tmp_path, ["run", "--package", str(package_of(tmp_path)), "--out-dir", str(out),
                              "--agent-version", "desk-v1", "--per-scenario", "4", "--max-parallelism",
-                             "1", "--otlp-port", "0", "--spans-wait-seconds", "0",
-                             "--brief-check-model", "none", "--second-pass-model", "none",
+                             "1",
+
                              *SCRIPTED], the_judge=desk.judge())
     assert desk.concluded(ran), ran["stderr"]
     return out
@@ -75,7 +86,7 @@ def _again(tmp_path: Path, out: Path, the_judge: Judge, *extra: str) -> dict:
     """``judge`` on the run ``out`` under the order desk as it stands, by
     ``the_judge``: what it printed."""
     ran = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run", str(out),
-                             "--brief-check-model", "none", "--second-pass-model", "none",
+
                              "--max-parallelism", "1", *SCRIPTED, *extra], the_judge=the_judge)
     assert desk.concluded(ran), ran["stderr"]
     return ran
@@ -247,9 +258,9 @@ def _by_another(tmp_path: Path, out: Path, *extra: str) -> dict:
     """``judge`` on the run ``out`` by :class:`Another`: the report it writes
     beside the run's own."""
     ran = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run", str(out),
-                             "--brief-check-model", "none", "--second-pass-model", "none",
+
                              "--max-parallelism", "1", "--judge-model", Another.model,
-                             "--judge-reasoning-effort", "none", *extra], the_judge=Another())
+                              *extra], the_judge=Another())
     assert desk.concluded(ran), ran["stderr"]
     return json.loads((out / f"report.{Another.model}.json").read_text(encoding="utf-8"))
 
@@ -279,16 +290,9 @@ def test_a_report_a_partial_pass_sets_aside_is_kept_and_read_for_each_last_judgi
     assert named == run_artifacts.set_aside_name(f"report.{Another.model}.json",
                                                  whole["judgings"][-1]["judged_at"])
     # Nothing but judging again reads it: not the run's reports, which
-    # calibrate reads, nor the files its lineage audits, an export or the
-    # results page.
+    # calibrate reads, nor the files its lineage audits or the results page.
     assert kept not in run_artifacts.reports(out)
     assert kept not in run_artifacts.run_files(out).values()
-    exported = command(tmp_path, ["export", str(out / f"report.{Another.model}.json"), "--out",
-                                  str(tmp_path / "record"), "--package",
-                                  str(package_of(tmp_path))])
-    assert exported["code"] in (0, None), exported["stderr"]
-    assert not [held for held in (tmp_path / "record").rglob("*")
-                if run_artifacts.SET_ASIDE_DIR in held.parts or held.name == kept.name]
     shown = results.write_page(*results_run.run_and_report(out), tmp_path / "page")
     assert run_artifacts.SET_ASIDE_DIR not in Path(shown["page"]).read_text(encoding="utf-8")
 
@@ -327,8 +331,7 @@ def test_the_replies_a_pass_stopped_part_way_was_given_are_judged_anew_where_use
     _reworded(package_of(tmp_path), TELLS_PLAINLY)
     stopping = Stopping(2)
     stopped = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run",
-                                 str(out), "--brief-check-model",
-                                 "none", "--second-pass-model", "none", "--max-parallelism", "1", *SCRIPTED],
+                                 str(out),  "--max-parallelism", "1", *SCRIPTED],
                       the_judge=stopping)
     assert stopped["code"] == 1 and len(stopping.pages) == 2
     assert not (out / BESIDE).exists()
@@ -404,7 +407,7 @@ def test_a_requirement_whose_statement_was_rewritten_is_judged_anew_where_it_was
                   (CONFIRMS, (FIRST[2],), no_breach("'Go ahead.' agrees to go ahead.")),
                   (CONFIRMS, (FIRST[3],), no_breach("The desk cancelled nothing.")))
     ran = command(tmp_path, ["judge", "--package", str(rewritten["package"]), "--run",
-                             str(rewritten["out"]), "--brief-check-model", "none", "--second-pass-model", "none", "--max-parallelism", "1",
+                             str(rewritten["out"]),  "--max-parallelism", "1",
                              *SCRIPTED], the_judge=asked)
     assert desk.concluded(ran), ran["stderr"]
     assert len(asked.pages) == 3
@@ -417,106 +420,8 @@ def test_a_requirement_whose_statement_was_rewritten_is_judged_anew_where_it_was
     assert written["re_judged"] == _totals(3)
 
 
-def test_a_page_left_pending_is_finished_as_its_first_judging(tmp_path):
-    """Judged from an answers file in rounds: each round after the first
-    judges the run again, the partial report before it recording each
-    requirement's last judging, and each requirement whose page was pending
-    there is finished as its first judging, its last judging pending."""
-    out = desk.runs_of(tmp_path) / "unjudged"
-    played = {**desk.run(tmp_path, out, extra=("--no-judge",)), "out": out}
-    answers = tmp_path / "answers.jsonl"
-    rounds = []
-    while desk.judged_from(tmp_path, played, answers)["code"] == PAGES_PENDING:
-        rounds.append(desk.report(out))
-        pages = list(read_jsonl(out / "prompts.jsonl"))
-        with answers.open("a", encoding="utf-8") as file:
-            for page in pages:
-                reply = json.loads(desk.judge().complete_with_metadata(
-                    page["user"], system=page["system"], schema=page["schema"]).output)
-                file.write(json.dumps({"prompt_sha256": page["prompt_sha256"], "reply": reply})
-                           + "\n")
-        assert len(rounds) < 10, "the rounds do not end"
-    whole = desk.report(out)
-    assert "pending" not in whole and rounds
-    assert "re_judged" not in rounds[0]
-    for written in [*rounds[1:], whole]:
-        judged = [one for episode in written["conversations"]
-                  for one in episode["re_judged"]["requirements"]]
-        assert judged and all(one["before"]["pending"] is True for one in judged)
-        assert written["re_judged"] == _totals(len(judged))
-
-
-class HeardAnew(Hearing):
-    """The audio judge, scripted as :class:`Hearing` is, another
-    model."""
-
-    model = "scripted-hearing-2"
-
-
-#: The statement of the voice desk's requirement given the recording, and
-#: of one it judges in writing, each with a sentence added: their pages
-#: change, and the scripted models answer them as before.
-CALMLY = ('"The desk speaks calmly."', '"The desk speaks calmly. It does not rush."')
-CAN_BE = ('"The desk tells the customer whether their order can be cancelled."',
-          '"The desk tells the customer whether their order can be cancelled. It says so '
-          'plainly."')
-
-
-def _heard_again(tmp_path: Path, package_dir: Path, hearing: Hearing | None,
-                 *extra: str) -> dict:
-    """``judge`` on the spoken run under the package at ``package_dir``, by
-    the scripted judge and ``audio-judge``: the report it writes beside the
-    run's own."""
-    by_role = {"judge": Judge(("The desk tells the customer whether their order can be "
-                               "cancelled.", (), no_breach("It said it has shipped."))),
-               "audio-judge": hearing}
-    with judging_models(lambda args, model, role: by_role[role]):
-        ran = _ran(["judge", "--package", str(package_dir), "--run", str(tmp_path / "run"),
-                    "--judge-model", "scripted-judge", "--judge-reasoning-effort", "none",
-                    "--brief-check-model", "none", "--second-pass-model", "none",
-                    "--max-parallelism", "1", "--env-file", str(tmp_path / "absent.env"),
-                    *extra])
-    assert desk.concluded(ran), ran["stderr"]
-    return json.loads((tmp_path / "run" / BESIDE).read_text(encoding="utf-8"))
-
-
-def _judged_anew_on(report: dict) -> list[tuple]:
-    """What the one episode of the spoken ``report`` judged anew: each
-    requirement, and the model that heard at its last judging."""
-    [episode] = report["conversations"]
-    return [(one["requirement"], one["before"]["audio_judge_model"])
-            for one in episode["re_judged"]["requirements"]]
-
-
-def test_a_requirement_judged_anew_by_another_model_that_hears_names_the_one_before(
-        tmp_path, monkeypatch):
-    """A spoken run judged with an audio judge, the statement of the
-    requirement given the recording reworded: judged anew by another model
-    that hears, its last judging names the model that heard before. The
-    requirement judged in writing, reworded and named alone, is judged with
-    every other rule in full, since the report there was judged under the
-    package before: it alone is judged anew, by the same models."""
-    ran, package_dir = _judged_run(tmp_path, monkeypatch, "--audio-judge-model",
-                                   "scripted-hearing", hearing=Hearing())
-    assert desk.concluded(ran), ran["stderr"]
-    monkeypatch.setenv("EVENWHEN_MODEL_RATES", f"{RATES};scripted-judge=1,0,1;"
-                                               "scripted-hearing=1,0,1;scripted-hearing-2=1,0,1")
-    _reworded(package_dir, CALMLY)
-    heard = _heard_again(tmp_path, package_dir, HeardAnew(), "--audio-judge-model",
-                         "scripted-hearing-2")
-    assert _judged_anew_on(heard) == [("speaks_calmly", "scripted-hearing")]
-    assert heard["judgings"][-1]["audio_judge_model"] == "scripted-hearing-2"
-
-    _reworded(package_dir, CAN_BE)
-    told = _heard_again(tmp_path, package_dir, HeardAnew(), "--audio-judge-model",
-                        "scripted-hearing-2", "--requirements", "tells_whether_it_can_be_cancelled")
-    assert _judged_anew_on(told) == [("tells_whether_it_can_be_cancelled", "scripted-hearing-2")]
-    assert [one["audio_judge_model"] for one in told["judgings"]] == ["scripted-hearing-2"]
-    assert len(told["judgings"][-1]["requirements"]) > 1
-
-
 #: Another scripted judge model named for a pass, and the report that pass writes beside the run's.
-OTHER = ("--judge-model", "scripted-judge-2", "--judge-reasoning-effort", "none")
+OTHER = ("--judge-model", "scripted-judge-2")
 OTHER_BESIDE = "report.scripted-judge-2.json"
 
 
@@ -548,15 +453,15 @@ def test_a_run_judged_again_by_another_judge_model_named_judges_each_rule_anew_o
     assert third["re_judged"] == _totals(0)
 
 
-def _played_by(tmp_path: Path, name: str, the_judge: Judge, *models: str) -> Path:
-    """The order desk's four episodes, played and judged by ``the_judge`` under ``models``,
-    the judge's and the second pass's options: the run."""
+def _played_by(tmp_path: Path, name: str, the_judge: Judge, judge_model: str,
+               second_pass: str) -> Path:
+    """The order desk's four episodes, played and judged by ``the_judge`` as ``judge_model``,
+    its flags read again by ``second_pass``: the run."""
     out = desk.runs_of(tmp_path) / name
     ran = command(tmp_path, ["run", "--package", str(package_of(tmp_path)), "--out-dir", str(out),
                              "--agent-version", "desk-v1", "--per-scenario", "4",
-                             "--max-parallelism", "1", "--otlp-port", "0",
-                             "--spans-wait-seconds", "0", "--brief-check-model", "none", *models],
-                  the_judge=the_judge)
+                             "--max-parallelism", "1", "--judge-model", judge_model],
+                  the_judge=the_judge, profile=_second_pass(second_pass))
     assert desk.concluded(ran), ran["stderr"]
     return out
 
@@ -569,12 +474,10 @@ def test_the_command_a_refusal_of_runs_on_different_models_suggests_runs(tmp_pat
     monkeypatch.setenv("EVENWHEN_MODEL_RATES", "scripted-customer=0.2,0.02,0.9;"
                        "scripted-judge=0.2,0.02,1.2;scripted-judge-2=0.2,0.02,1.2")
     calm = Judge(*((statement, when, no_breach()) for statement, when, _ in desk.judge().script))
-    quiet = _played_by(tmp_path, "quiet", calm, *SCRIPTED, "--second-pass-model", OTHER[1],
-                       "--second-pass-reasoning-effort", "none")
+    quiet = _played_by(tmp_path, "quiet", calm, SCRIPTED[1], OTHER[1])
     flagging = desk.judge()
     flagging.model = OTHER[1]
-    flagged = _played_by(tmp_path, "flagged", flagging, *OTHER, "--second-pass-model",
-                         SCRIPTED[1], "--second-pass-reasoning-effort", "none")
+    flagged = _played_by(tmp_path, "flagged", flagging, OTHER[1], SCRIPTED[1])
 
     refused = command(tmp_path, ["compare", str(quiet), str(flagged)])
     assert not desk.concluded(refused)
@@ -583,6 +486,7 @@ def test_the_command_a_refusal_of_runs_on_different_models_suggests_runs(tmp_pat
                  if line.strip().startswith("evenwhen judge ")]
     assert [argv[argv.index("--run") + 1] for argv in suggested] == [str(flagged)]
     for argv in suggested:
+        argv[argv.index("--max-cost") + 1] = "100"
         ran = command(tmp_path, argv[1:], the_judge=desk.judge())
         assert desk.concluded(ran), ran["stderr"]
 
@@ -606,17 +510,14 @@ def test_a_second_pass_on_another_model_named_rereads_each_flag_its_last_second_
     out = desk.runs_of(tmp_path) / "read_again"
     ran = command(tmp_path, ["run", "--package", str(package_of(tmp_path)), "--out-dir", str(out),
                              "--agent-version", "desk-v1", "--per-scenario", "4",
-                             "--max-parallelism", "1", "--otlp-port", "0",
-                             "--spans-wait-seconds", "0", "--brief-check-model", "none",
-                             *SCRIPTED, "--second-pass-model", OTHER[1],
-                             "--second-pass-reasoning-effort", "none"], by_model=_named)
+                             "--max-parallelism", "1", *SCRIPTED], by_model=_named,
+                  profile=_second_pass(OTHER[1]))
     assert desk.concluded(ran), ran["stderr"]
 
     def again() -> dict:
         ran = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run",
-                                 str(out), "--brief-check-model", "none", "--max-parallelism",
-                                 "1", *SCRIPTED, "--second-pass-model", "scripted-judge-3",
-                                 "--second-pass-reasoning-effort", "none"], by_model=_named)
+                                 str(out), "--max-parallelism", "1", *SCRIPTED],
+                      by_model=_named, profile=_second_pass("scripted-judge-3"))
         assert desk.concluded(ran), ran["stderr"]
         [read] = out.glob("report.scripted-judge-3+selection-*.json")
         return json.loads(read.read_text(encoding="utf-8"))
@@ -652,20 +553,22 @@ def test_judging_a_run_again_keeps_the_models_it_was_judged_with_unless_the_comm
     out = desk.runs_of(tmp_path) / "briefed"
     ran = command(tmp_path, ["run", "--package", str(package_of(tmp_path)), "--out-dir", str(out),
                              "--agent-version", "desk-v1", "--per-scenario", "4",
-                             "--max-parallelism", "1", "--otlp-port", "0",
-                             "--spans-wait-seconds", "0", *SCRIPTED, "--brief-check-model",
-                             "scripted-judge", "--brief-check-reasoning-effort", "none",
-                             "--second-pass-model", "none"], the_judge=_BriefsKept())
+                             "--max-parallelism", "1", *SCRIPTED], the_judge=_BriefsKept(),
+                  profile={"brief_check": {"model": "scripted-judge", "reasoning_effort": "none"}})
     assert desk.concluded(ran), ran["stderr"]
-    again = ["judge", "--package", str(package_of(tmp_path)), "--run", str(out)]
+    # A profile that names no judging model.
+    unnamed = write_profile(tmp_path / "unnamed" / "profile.toml",
+                            base={"tracing": {"spans_wait_seconds": 0}})
+    again = ["judge", "--package", str(package_of(tmp_path)), "--run", str(out), "--profile",
+             str(unnamed)]
 
     priced = command(tmp_path, [*again, "--estimate"], the_judge=_BriefsKept())
     assert desk.concluded(priced), priced["stderr"]
     assert (f"note: judged with what {out} was last judged with, where this command names no "
             "other: the judge, scripted-judge; the brief check, scripted-judge; the second "
-            "pass, none. --judge-model, --brief-check-model and --second-pass-model name "
-            "another, and --brief-check-model none and --second-pass-model none leave it "
-            "out.") in priced["stderr"]
+            "pass, none. --judge-model, [brief_check] model and [second_pass] model name "
+            'another, and [brief_check] model = "none" and [second_pass] model = "none" leave '
+            "it out.") in priced["stderr"]
     estimate = json.loads(priced["stdout"].splitlines()[-1])["estimate"]
     assert estimate["judging"]["model"] == "scripted-judge"
     assert estimate["brief_checking"]["model"] == "scripted-judge"
@@ -675,26 +578,10 @@ def test_judging_a_run_again_keeps_the_models_it_was_judged_with_unless_the_comm
     assert desk.concluded(judged), judged["stderr"]
     assert desk.report(out)["brief_check"]["model"] == "scripted-judge"
 
-    left_out = command(tmp_path, [*again, "--brief-check-model", "none", "--estimate"],
+    no_brief_check = write_profile(tmp_path / "unnamed" / "none.toml",
+                                   base={"tracing": {"spans_wait_seconds": 0}},
+                                   brief_check={"model": "none"})
+    left_out = command(tmp_path, [*again[:-1], str(no_brief_check), "--estimate"],
                        the_judge=_BriefsKept())
     assert desk.concluded(left_out), left_out["stderr"]
     assert "brief_checking" not in json.loads(left_out["stdout"].splitlines()[-1])["estimate"]
-
-
-def test_a_written_run_played_with_an_audio_judge_named_is_judged_again_without_one(tmp_path):
-    """A written run has nothing to hear: judged again with no judging model named, it takes no
-    audio judge from the run, and says nothing of one."""
-    out = desk.runs_of(tmp_path) / "written"
-    ran = command(tmp_path, ["run", "--package", str(package_of(tmp_path)), "--out-dir", str(out),
-                             "--agent-version", "desk-v1", "--max-parallelism", "1",
-                             "--otlp-port", "0", "--spans-wait-seconds", "0", *SCRIPTED,
-                             "--audio-judge-model", "scripted-judge",
-                             "--second-pass-model", "none"], the_judge=desk.judge())
-    assert desk.concluded(ran), ran["stderr"]
-
-    priced = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run",
-                                str(out), "--estimate"], the_judge=desk.judge())
-
-    assert desk.concluded(priced), priced["stderr"]
-    assert "note: judged with what" in priced["stderr"]
-    assert "audio judge" not in priced["stderr"]

@@ -28,12 +28,9 @@ C = "tells_the_customer_whether_it_was_cancelled"
 #: The commit the session plays and judges by, as a refusal shows it, and another one.
 THIS = ONE_COMMIT["git_sha"][:12]
 OTHER = "9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e"
-#: The models every judging here asks, as the command that judges a run again names them.
-#: The models the command that judges a run again names: the brief check and the second pass,
-#: and not the judge, which it takes from the run.
-MODELS = "--brief-check-model none --second-pass-model none"
-SCRIPTED = ("--judge-model", "scripted-judge", "--judge-reasoning-effort", "none",
-            "--brief-check-model", "none", "--second-pass-model", "none", "--max-parallelism", "1")
+SCRIPTED = ("--judge-model", "scripted-judge", "--max-parallelism", "1")
+#: The profile's sections a judging here runs under besides the scripted profile.
+UNREASONED = {"judge": {"reasoning_effort": "none"}}
 
 
 class Another(Judge):
@@ -69,7 +66,7 @@ def runs(built, tmp_path, monkeypatch):
 
 
 def _ran(runs: dict, *argv: str | Path) -> dict:
-    return command(runs["tmp_path"], [str(one) for one in argv])
+    return command(runs["tmp_path"], [str(one) for one in argv], profile=UNREASONED)
 
 
 def _refused(said: dict) -> str:
@@ -100,15 +97,14 @@ def _played_by(run: Path, sha: str = OTHER, dirty: bool = False) -> None:
     _lineage_edited(run, lambda held: held["code_revision"].update(git_sha=sha, dirty=dirty))
 
 
-def _calibrated(runs: dict, *named: Path) -> dict:
-    return _ran(runs, "calibrate", "--package", runs["package"],
-                *[arg for run in named for arg in ("--run", run)], "--resamples", "50")
+def _compared(runs: dict, *named: Path) -> dict:
+    return _ran(runs, "compare", *named)
 
 
-def _judge_again(runs: dict, run: Path, package: Path | None = None) -> str:
-    """The command that judges ``run`` again under this version, under the package the command
-    was given, or, by default, the one ``calibrate`` and ``label`` are given."""
-    return f"evenwhen judge --package {package or runs['package']} --run {run} {MODELS}"
+def _judge_again(run: Path) -> str:
+    """The command that judges ``run`` again under this version, under the package its report
+    was judged under."""
+    return f"evenwhen judge --package {_judged_under(run)} --run {run} --max-cost <usd>"
 
 
 def _judged_under(run: Path) -> Path:
@@ -116,22 +112,22 @@ def _judged_under(run: Path) -> Path:
     return Path(desk.report(run)["package"]["path"])
 
 
-# -- calibrate ----------------------------------------------------------------------------------
+# -- runs combined ------------------------------------------------------------------------------
 
 
-def test_calibrate_refuses_runs_judged_by_two_commits_naming_both_and_the_command(runs):
+def test_compare_refuses_runs_judged_by_two_commits_naming_both_and_the_command(runs):
     _judged_by(runs["second"])
-    said = _refused(_calibrated(runs, runs["first"], runs["second"]))
+    said = _refused(_compared(runs, runs["first"], runs["second"]))
     assert ("These runs weren't played and judged by one version of Evenwhen, so they can't be "
             "combined:\n"
             f"- the commit that judged it: {THIS} for {runs['first']}; {OTHER[:12]} for "
             f"{runs['second']}\n"
             "Judge these runs again under this version, with the same models:\n"
-            f"  {_judge_again(runs, runs['second'])}") in said
+            f"  {_judge_again(runs['second'])}") in said
     assert f"--run {runs['first']}" not in said
 
 
-def test_calibrate_names_every_difference_in_how_the_runs_were_played_and_judged(runs):
+def test_compare_names_every_difference_in_how_the_runs_were_played_and_judged(runs):
     second = runs["second"]
     _played_by(second)
     _lineage_edited(second, lambda held: held["config"]["counterpart"]["provider"].update(
@@ -143,7 +139,7 @@ def test_calibrate_names_every_difference_in_how_the_runs_were_played_and_judged
             one["prompt_version"] = "evenwhen.prompt.judge.v44"
 
     _report_edited(second, judged_otherwise)
-    said = _refused(_calibrated(runs, runs["first"], second))
+    said = _refused(_compared(runs, runs["first"], second))
     first = runs["first"]
     for line in (f"- the commit that played it: {THIS} for {first}; {OTHER[:12]} for {second}",
                  f"- the simulated user's temperature: none for {first}; 0.3 for {second}",
@@ -152,68 +148,33 @@ def test_calibrate_names_every_difference_in_how_the_runs_were_played_and_judged
         assert line in said, said
     assert ("Judging a run again doesn't change how it was played: play them again under one "
             "version of Evenwhen, with the same simulated user.") in said
-    assert _judge_again(runs, second) in said
+    assert _judge_again(second) in said
 
 
-def test_calibrate_refuses_runs_of_one_judge_configuration_with_two_brief_checks(runs):
+def test_compare_refuses_runs_of_one_judge_configuration_with_two_brief_checks(runs):
     """Within one judge configuration, every model of the judging is part of its version, and
     the command it gives judges the run without the brief check again with it, never the other
     way round."""
     _report_edited(runs["second"], lambda report: report.update(
         brief_check={"model": "scripted-brief reasoning at low"}))
-    said = _refused(_calibrated(runs, runs["first"], runs["second"]))
+    said = _refused(_compared(runs, runs["first"], runs["second"]))
     assert (f"- the brief check: none for {runs['first']}; scripted-brief reasoning at low for "
             f"{runs['second']}") in said
-    with_it = MODELS.replace("--brief-check-model none",
-                             "--brief-check-model scripted-brief "
-                             "--brief-check-reasoning-effort low")
-    assert (f"evenwhen judge --package {runs['package']} --run {runs['first']} {with_it}"
-            in said), said
+    assert f"--run {runs['first']}" in said.split("with the same models:")[1], said
     assert f"--run {runs['second']}" not in said.split("with the same models:")[1]
-
-
-def test_calibrate_compares_two_judge_configurations_that_differ_only_in_their_models(runs):
-    """A run judged again by another judge is another judge configuration, whose figures stand
-    apart: the two may differ in their models."""
-    run = runs["first"]
-    said = command(runs["tmp_path"], ["judge", "--package", str(runs["package"]), "--run",
-                                      str(run), "--judge-model", Another.model, *SCRIPTED[2:]],
-                   the_judge=Another())
-    assert said["code"] in (0, None), said["stderr"]
-    beside = next(path for path in run_artifacts.reports(run) if path.name != run_artifacts.REPORT)
-    calibrated = _ran(runs, "calibrate", "--package", runs["package"], "--run", run,
-                      "--resamples", "50", "--compare", run / run_artifacts.REPORT, beside)
-    assert calibrated["code"] in (0, None), calibrated["stderr"]
-    # Everything else about the two judgings still has to match.
-    _judged_by(run)
-    said = _refused(_ran(runs, "calibrate", "--package", runs["package"], "--run", run,
-                         "--resamples", "50", "--compare", run / run_artifacts.REPORT, beside))
-    assert (f"- the commit that judged it: {THIS} for {run} (scripted-judge); {OTHER[:12]} for "
-            f"{run} (scripted-judge-2)") in said
-
-
-def test_calibrate_measures_runs_of_one_version_and_shows_that_version(runs):
-    said = _calibrated(runs, runs["first"], runs["second"])
-    assert said["code"] in (0, None), said["stderr"]
-    [table] = [line for line in said["stdout"].splitlines()
-               if line.startswith("| ") and PROTOCOL_VERSION in line]
-    assert table.count(PROTOCOL_VERSION) == 1
-    assert f"| {THIS} |" in table
 
 
 def test_a_run_judged_from_a_tree_with_uncommitted_changes_is_never_combined(runs):
     _judged_by(runs["second"], ONE_COMMIT["git_sha"], dirty=True)
-    said = _refused(_calibrated(runs, runs["first"], runs["second"]))
+    said = _refused(_compared(runs, runs["first"], runs["second"]))
     assert (f"- {runs['second']} was judged from a tree with uncommitted changes, so it can't be "
             "told apart from another version") in said
-    assert _judge_again(runs, runs["second"]) in said
-    alone = _calibrated(runs, runs["second"])
-    assert alone["code"] in (0, None), alone["stderr"]
+    assert _judge_again(runs["second"]) in said
 
 
 def test_a_run_played_from_a_tree_with_uncommitted_changes_is_never_combined(runs):
     _played_by(runs["second"], ONE_COMMIT["git_sha"], dirty=True)
-    said = _refused(_calibrated(runs, runs["first"], runs["second"]))
+    said = _refused(_compared(runs, runs["first"], runs["second"]))
     assert (f"- {runs['second']} was played from a tree with uncommitted changes, so it can't be "
             "told apart from another version") in said
     assert f"Commit the changes and play {runs['second']} again." in said
@@ -236,11 +197,9 @@ def test_a_copy_records_what_played_its_source(runs):
         copy = _carried(runs, runs["tmp_path"] / "copy")
     held = lineage_schema.load_lineage(copy)
     assert held["code_revision"] == other
-    schema = json.loads((runs["first"] / run_artifacts.EPISODES).read_text().splitlines()[0])[
-        "schema"]
     assert held["carried"]["played"] == {
         "code_revision": source["code_revision"],
-        "evenwhen": source["environment"]["evenwhen"], "episode_schema": schema,
+        "evenwhen": source["environment"]["evenwhen"],
         "simulated_user": source["config"]["counterpart"], "transcriber": None}
     # Copied again, the copy of a copy is played by what played the first.
     again = runs["tmp_path"] / "again"
@@ -255,14 +214,14 @@ def test_a_copy_is_played_by_its_source_and_combines_with_runs_of_that_version(r
     with mock.patch.object(code_revision, "capture_code_revision", lambda: dict(other)):
         copy = _carried(runs, runs["tmp_path"] / "copy")
     _judged_by(copy, ONE_COMMIT["git_sha"])
-    said = _calibrated(runs, copy, runs["second"])
+    said = _compared(runs, copy, runs["second"])
     assert said["code"] in (0, None), said["stderr"]
 
 
 def test_a_copy_that_does_not_record_what_played_its_source_is_refused(runs):
     copy = _carried(runs, runs["tmp_path"] / "copy")
     _lineage_edited(copy, lambda held: held["carried"].pop("played"))
-    said = _refused(_calibrated(runs, copy, runs["second"]))
+    said = _refused(_compared(runs, copy, runs["second"]))
     assert (f"- {copy} was copied forward with `judge --into` by a version that didn't record "
             "what played its source, so it can't show what played it") in said
     assert (f"Copy {copy} forward again, which records what played it: `evenwhen judge "
@@ -270,52 +229,17 @@ def test_a_copy_that_does_not_record_what_played_its_source_is_refused(runs):
             ) in said
 
 
-# -- label ----------------------------------------------------------------------------------
-
-
-def _labelled(runs: dict, *argv: str | Path) -> dict:
-    return _ran(runs, "label", "--package", runs["package"], "--run", runs["first"], "--run",
-                runs["second"], *argv)
-
-
-def test_label_pools_runs_of_one_version_into_one_sample(runs):
-    said = _labelled(runs, "--all")
-    assert said["code"] in (0, None), said["stderr"]
-
-
-def test_label_refuses_runs_played_by_two_commits(runs):
-    _played_by(runs["second"])
-    said = _refused(_labelled(runs, "--all"))
-    assert (f"- the commit that played it: {THIS} for {runs['first']}; {OTHER[:12]} for "
-            f"{runs['second']}") in said
-
-
-def test_label_refuses_runs_judged_by_two_commits_where_it_reads_their_reports(runs):
-    _judged_by(runs["second"])
-    assert _labelled(runs, "--all")["code"] in (0, None)
-    said = _refused(_labelled(runs, "--all-flags"))
-    assert (f"- the commit that judged it: {THIS} for {runs['first']}; {OTHER[:12]} for "
-            f"{runs['second']}") in said
-    assert _judge_again(runs, runs["second"]) in said
-
-
-def test_label_refuses_a_run_played_from_a_tree_with_uncommitted_changes(runs):
-    _played_by(runs["second"], ONE_COMMIT["git_sha"], dirty=True)
-    said = _refused(_labelled(runs, "--all"))
-    assert f"- {runs['second']} was played from a tree with uncommitted changes" in said
-
-
 # -- compare and report --baseline --------------------------------------------------------------
 
 
-@pytest.mark.parametrize("mode", [(), ("--paired",), ("--new",), ("--reliability",)],
-                         ids=["side by side", "paired", "new", "reliability"])
+@pytest.mark.parametrize("mode", [(), ("--paired",), ("--new",)],
+                         ids=["side by side", "paired", "new"])
 def test_compare_refuses_runs_judged_by_two_commits(runs, mode):
     _judged_by(runs["second"])
     said = _refused(_ran(runs, "compare", *mode, runs["first"], runs["second"]))
     assert (f"- the commit that judged it: {THIS} for {runs['first']}; {OTHER[:12]} for "
             f"{runs['second']}") in said
-    assert _judge_again(runs, runs["second"], _judged_under(runs["second"])) in said
+    assert _judge_again(runs["second"]) in said
 
 
 @pytest.mark.parametrize("mode", [(), ("--paired",), ("--new",)],
@@ -337,18 +261,6 @@ def test_report_refuses_a_baseline_played_by_another_commit(runs):
                          runs["tmp_path"] / "page"))
     assert (f"- the commit that played it: {OTHER[:12]} for {runs['first']}; {THIS} for "
             f"{runs['second']}") in said
-
-
-def test_approve_measures_nothing_over_runs_of_two_versions_and_says_why(runs):
-    _judged_by(runs["second"])
-    fingerprint = load(runs["package"]).identity()["sha256"]
-    said = _ran(runs, "approve", "--package", runs["package"], "--fingerprint", fingerprint,
-                "--by", "Dana Reyes", "--root", runs["tmp_path"])
-    assert said["code"] in (0, None), said["stderr"]
-    behind = json.loads(said["stdout"])["behind"]
-    assert behind["judging_error"] == []
-    assert behind["not_measured"].startswith("These runs weren't played and judged by one "
-                                             "version of Evenwhen")
 
 
 # -- judge --requirements -----------------------------------------------------------------------
@@ -414,6 +326,5 @@ def test_the_command_that_judges_a_run_again_names_the_judge_where_it_was_judged
     _report_edited(runs["second"], lambda report: [
         one.update(judge_model="scripted-judge-2") for one in report["judgings"]])
     said = _refused(_ran(runs, "compare", runs["first"], runs["second"]))
-    assert (f"--run {runs['second']} --judge-model scripted-judge --judge-reasoning-effort none "
-            f"{MODELS}") in said, said
+    assert f"--run {runs['second']} --judge-model scripted-judge --max-cost <usd>" in said, said
     assert f"--run {runs['first']}" not in said.split("with the same models:")[-1]

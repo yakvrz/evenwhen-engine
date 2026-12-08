@@ -1,8 +1,8 @@
 # Register your agent
 
-Connect Evenwhen to your chat agent by declaring its HTTP endpoint and two test hooks in one file,
-`registration.json`. You write no Python to connect the agent. This page takes you from nothing to a
-first judged run. Every field is in [the reference](../concepts/agent.md#registrationjson).
+Connect your chat agent by declaring its HTTP endpoint and two test hooks in `registration.json`, with no
+Python. This page goes from nothing to a first judged run. Every field is in [Reaching the
+agent](../concepts/agent.md).
 
 You need:
 
@@ -21,10 +21,9 @@ agent](../concepts/agent.md#a-voice-agent) gives its fields. The hooks below are
 evenwhen init my_agent
 ```
 
-That writes a working example, an online store's order agent, with mocks of the store's systems next to
-it, in `my_agent-mocks/`. Its `README.md` takes it through a first run against those mocks, which is worth
-doing once. An agent with its own service and test hooks doesn't need the mocks, so you can delete that folder.
-Then replace the example with your own, file by file:
+That writes a working example, an online store's order agent, with mocks of the store's systems in
+`my_agent-mocks/` ([A first run](first-run.md) runs it once). Your own agent doesn't need the mocks. Replace
+the example with your own, file by file:
 
 ```text
 my_agent/
@@ -176,8 +175,8 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4319
 and have the agent join the trace of the `traceparent` header on each turn. An agent running on another machine
 needs a route back to that port, such as a tunnel or your OpenTelemetry Collector. If no span reaches the run on its
 first conversation, the run stops there and says what to set, so you pay for one conversation. An agent that exports
-nothing can still be run and judged with `--allow-no-spans`: rules that read only the conversation and the records
-work. [How the agent's calls reach a run](../concepts/agent-calls.md) gives the attributes it reads.
+nothing can't be tested on rules about its tool calls; a package that declares no tools needs no spans.
+[How the agent's calls reach a run](../concepts/agent-calls.md) gives the attributes a run reads.
 
 ## 6. Write your rules and scenarios
 
@@ -204,25 +203,23 @@ evenwhen validate --package my_agent --setups --connect
 ```
 
 The first contacts nothing. `--setups` calls `set_up` for every scenario and `read_records` once for each, without
-the agent. `--connect` runs one scenario's setup, sends your agent one plain message, reads the records, and calls
-`tear_down` if you declared it. For a voice agent, `--connect` opens the websocket in place of the message, waits
-for `ready`, sends a few seconds of silence and closes it. Each one stops or reports in the same words a run would
-use.
+the agent. `--connect` runs one scenario's set-up, sends your agent one message (on a call: opens the websocket,
+waits for `ready` and sends a few seconds of silence), reads the records, and calls `tear_down` if you declared
+it. Each reports a failure in the same words a run would.
 
 ## 8. Run it and read the report
 
 The estimate needs no key and spends nothing. The run reaches its models through OpenRouter, with the key in
-`OPENROUTER_API_KEY`. `--agent-version` is the version of your agent you're testing.
+`OPENROUTER_API_KEY`, and spends at most `--max-cost` US dollars, which must cover the estimate's upper bound.
+`--agent-version` names the version of your agent you're testing.
 
 Run one scenario first: add `--scenarios <name>` to the commands below, and check with `evenwhen show <run>
 --conversation <id>` that its tool calls show up. Then run them all.
 
 ```bash
 evenwhen run --package my_agent --agent-version <agent version> --out-dir .evenwhen/runs/first --estimate
-evenwhen budget --out first.budget.json --approved-usd <at least what it reserves> \
-  --scope "Does my agent follow its rules?"
 evenwhen run --package my_agent --agent-version <agent version> --out-dir .evenwhen/runs/first \
-  --budget first.budget.json
+  --max-cost <at least the upper bound>
 evenwhen report .evenwhen/runs/first --out first-results
 evenwhen verify .evenwhen/runs/first
 ```

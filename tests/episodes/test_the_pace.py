@@ -38,9 +38,9 @@ def test_a_plan_past_the_deadline_is_said_with_the_deadline_it_needs():
     assert said[5] == (
         "pace: 6 of 58 conversations finished in 4m18s, 43s per conversation. Playing 1 at a time "
         "(--max-parallelism), the run finishes playing about 41m44s after the command started, "
-        "past its deadline of 30m00s (--deadline-seconds 1800). Playing alone needs "
-        "--deadline-seconds 2520 at least, and judging takes extra time. At the deadline the run "
-        "stops and keeps what finished, and `run --resume` plays the rest")
+        "past its deadline of 30m00s (deadline_seconds = 1800 under [limits] in the profile). "
+        "Playing alone needs deadline_seconds = 2520 at least, and judging takes extra time. At "
+        "the deadline the run stops and keeps what finished, and `run --resume` plays the rest")
     # Still past: nothing more is said.
     assert pace.finished(43, 311) is None
 
@@ -60,7 +60,8 @@ def test_a_plan_within_its_deadline_says_judging_comes_beyond_it():
     pace = _pace(3)
     assert [pace.finished(10, 20) for _ in range(2)] == [None, None]
     assert pace.finished(10, 40).endswith(
-        "within its deadline of 30m00s (--deadline-seconds 1800). Judging takes extra time")
+        "within its deadline of 30m00s (deadline_seconds = 1800 under [limits] in the profile). "
+        "Judging takes extra time")
 
 
 def test_after_the_first_line_only_the_projection_first_passing_the_deadline_is_said():
@@ -71,7 +72,7 @@ def test_after_the_first_line_only_the_projection_first_passing_the_deadline_is_
     assert pace.finished(100, 210) is None
     # A slow episode brings the mean to 300s: 2410s, past.
     passed = pace.finished(1100, 1210)
-    assert "past its deadline" in passed and "--deadline-seconds 2460" in passed
+    assert "past its deadline" in passed and "deadline_seconds = 2460" in passed
     # Back within, and past again: neither is said.
     assert [pace.finished(1, 1311) for _ in range(20)] == [None] * 20
     assert pace.finished(10_000, 9000) is None

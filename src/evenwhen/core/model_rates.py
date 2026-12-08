@@ -22,8 +22,8 @@ from evenwhen.core.report_format import counted
 # cache write), and, for a model whose calls carry audio, USD per second of it. The cache
 # write is optional: a rate without one bills the tokens a call writes to its provider's
 # cache at the input rate. A rate without an audio figure bills a call's audio nothing.
-# Extend / override at the call site via the model_rates argument, a profile's `[rates]`
-# table, or `cost --rate model=in,hit,out[,write[,audio]]`. Add other models here as their
+# Extend / override at the call site via the model_rates argument or a profile's `[rates]`
+# table. Add other models here as their
 # pricing is confirmed. No fallback rate exists: an unpriced model is refused, never
 # silently guessed at another model's rate — see ``UnpricedModelError`` below.
 #
@@ -68,7 +68,7 @@ BUILTIN_MODEL_RATES: dict[str, tuple[float, ...]] = {
 #: The highest rate any listed route and context tier of each model bills, from
 #: OpenRouter's endpoints API (https://openrouter.ai/api/v1/models/<id>/endpoints).
 #: It prices an estimate's ``usd_at_the_token_cap`` and nothing else, so the figure
-#: an approver reads beside the projection survives a failover to the dearest route
+#: ``--max-cost`` is checked against survives a failover to the dearest route
 #: and a prompt past the long-context threshold. The projection is priced at the
 #: route a call is sent to (``BUILTIN_MODEL_RATES``).
 HIGHEST_ROUTE_RATES: dict[str, tuple[float, ...]] = {
@@ -110,9 +110,8 @@ def resolve_model_rates(
 
 
 #: The setting that holds the operator's own rate card on the command line: ``MODEL=in,hit,out
-#: [,write]`` entries joined by ``;``, USD per 1M tokens. A profile's ``[rates]`` table
-#: materializes here, the same way its ``[models]`` pins the models, so every
-#: stage that prices reads the same card without a per-command flag.
+#: [,write]`` entries joined by ``;``, USD per 1M tokens. A profile's ``[rates]`` table is
+#: written here, so every stage that prices reads the same card without a per-command flag.
 MODEL_RATES_ENV = "EVENWHEN_MODEL_RATES"
 
 
@@ -144,7 +143,7 @@ _RATE_GRAMMAR = ("a rate is MODEL=in,hit,out, MODEL=in,hit,out,write or "
 
 def parse_rate_specs(specs: Iterable[str]) -> dict[str, tuple[float, ...]]:
     """``MODEL=in,hit,out[,write[,audio]]`` specs into a rate table; the one
-    grammar the ``--rate`` flag, the profile and ``MODEL_RATES_ENV`` share.
+    grammar of ``MODEL_RATES_ENV``, through which the profile's ``[rates]`` are declared.
     Raises ``ValueError`` naming the bad spec."""
     rates: dict[str, tuple[float, ...]] = {}
     for spec in specs:
@@ -292,9 +291,8 @@ class UnpricedModelError(RefusedValue):
     """A model appears in a call log or estimate with no rate in an override, the
     operator's declared rate card or ``BUILTIN_MODEL_RATES``. No fallback rate exists:
     pricing an unknown model at another model's rate would silently mis-price it, so
-    the caller is refused and must price it explicitly (``--rate
-    model=in,hit,out[,write]`` on ``cost``, or an ``overrides`` entry) rather than have
-    a number invented for it."""
+    the caller is refused and must price it explicitly (a ``[rates]`` entry in the
+    profile, or an ``overrides`` entry) rather than have a number invented for it."""
 
 
 def unpriced(model: str) -> UnpricedModelError:
@@ -346,7 +344,7 @@ def agent_spend(turns: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
     report, and, where every call names a model the rate table prices and
     reports its tokens, what they cost at that rate, ``usd``; null, with
     ``why``, otherwise. The operator pays for them on its own key: the figure is
-    told beside Evenwhen's, and never reserved or billed on a grant. Where no
+    told beside Evenwhen's, and never counts toward ``--max-cost``. Where no
     span recorded a model call, the count is 0 and nothing else is said:
     nothing was reported."""
     calls = [call for turn in turns if turn.get("sender") == endings.AGENT

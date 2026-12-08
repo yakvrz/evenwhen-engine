@@ -38,8 +38,8 @@ plain data (`standards/listed.py`). Its code runs here, in the engine's process:
 :meth:`Standard.adopted` makes the rules a package keeps requirements whose function is the
 rule's code bound to the values the package sets, each statement the rule's sentence as the
 package names the agent and the person, with the values set, and each section the standard's
-:attr:`~Standard.label`. Each requirement is given what its rule is given, ``INSTRUCTIONS`` or
-``RECORDING``, and exactly the references its rule's parameters of the kind
+:attr:`~Standard.label`. Each requirement is given what its rule is given, ``INSTRUCTIONS``,
+and exactly the references its rule's parameters of the kind
 :data:`~evenwhen.standards.kinds.REFERENCES` name.
 """
 from __future__ import annotations
@@ -55,7 +55,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from evenwhen.authoring.words import INSTRUCTIONS, RECORDING, Requirement
+from evenwhen.authoring.words import INSTRUCTIONS, Requirement
 from evenwhen.core.json_contracts import canonical_json, sha256_text
 from evenwhen.standards.kinds import (
     AGENT,
@@ -75,14 +75,13 @@ class Rule:
     becomes; its ``sentence``; its ``function``, which reads the conversation and
     takes the rule's parameters; each parameter's :class:`Kind`, by name,
     in the order the function takes them; and whether its requirement is
-    given ``INSTRUCTIONS`` and ``RECORDING``."""
+    given ``INSTRUCTIONS``."""
 
     name: str
     sentence: str
     function: Callable[..., None]
     parameters: Mapping[str, Kind]
     instructions: bool
-    recording: bool
 
     def said(self, names: Mapping[str, str], values: Mapping[str, Any]) -> str:
         """The sentence with the agent and the person named by ``names`` and
@@ -94,12 +93,12 @@ def rule(sentence: str, *, given: Sequence[Any] = ()) -> Callable[[Callable[...,
     """Declare a rule of a standard: ``@rule(sentence)`` on a ``def`` whose
     parameters are the values the sentence leaves open, each annotated with
     its :class:`Kind`. ``given`` is ``INSTRUCTIONS`` where what the operator
-    told the agent is evidence the rule needs, and ``RECORDING`` where the audio
-    judge judges it. A sentence naming a value the function does not take, or the reverse,
+    told the agent is evidence the rule needs. A sentence naming a value the function does not
+    take, or the reverse,
     is refused."""
     given = tuple(given)
-    if any(one not in (INSTRUCTIONS, RECORDING) for one in given):
-        raise TypeError(f"@rule(given={given!r}): a rule can be given INSTRUCTIONS or RECORDING")
+    if any(one is not INSTRUCTIONS for one in given):
+        raise TypeError(f"@rule(given={given!r}): a rule can be given INSTRUCTIONS")
 
     def declare(function: Callable[..., None]) -> Rule:
         taken = inspect.signature(function, eval_str=True).parameters
@@ -114,7 +113,7 @@ def rule(sentence: str, *, given: Sequence[Any] = ()) -> Callable[[Callable[...,
                              f"{sorted(named - {AGENT, PERSON})}, and it takes "
                              f"{sorted(kinds)}: the two name the same values")
         return Rule(function.__name__, sentence, function, kinds,
-                    instructions=INSTRUCTIONS in given, recording=RECORDING in given)
+                    instructions=INSTRUCTIONS in given)
 
     return declare
 
@@ -180,7 +179,7 @@ class Standard:
                         section=self.label,
                         references=tuple(held for name, kind in one.parameters.items()
                                          if kind is REFERENCES for held in parameters[name]),
-                        instructions=one.instructions, recording=one.recording)
+                        instructions=one.instructions)
             for one in self.rules if one.name not in removed)
 
 

@@ -14,11 +14,10 @@ from dataclasses import replace
 from functools import partial
 from typing import Any, NamedTuple
 
-from evenwhen.core.contracts import BRIEF_CHECK_STAGE, HEARING_STAGE, JUDGE_STAGE
+from evenwhen.core.contracts import BRIEF_CHECK_STAGE, JUDGE_STAGE
 from evenwhen.core.json_contracts import canonical_json
 from evenwhen.episodes.deadline import Deadline
 from evenwhen.episodes.shown_brief import shown_brief
-from evenwhen.evaluation.answered import Answers, Unanswered
 from evenwhen.evaluation.asking import Replies
 from evenwhen.evaluation.judge_interface import (
     ConversationJudged,
@@ -27,7 +26,7 @@ from evenwhen.evaluation.judge_interface import (
     PageRead,
     RuleJudged,
 )
-from evenwhen.evaluation.judge_names import THE_BRIEF_CHECK, THE_HEARING_JUDGE, THE_JUDGE
+from evenwhen.evaluation.judge_names import THE_BRIEF_CHECK, THE_JUDGE
 from evenwhen.evaluation.judge_pages import page_of
 from evenwhen.evaluation.judging_stopped import DeadlinePassed
 from evenwhen.evaluation.logged_provider import Guarded, Halted, refuse_once_set
@@ -57,13 +56,12 @@ class Asked(NamedTuple):
 
 
 def asked(conversations: Sequence[Asked], facts: PackageFacts, models: Sequence[Model],
-          max_parallelism: int, unanswered: list[str], *,
+          max_parallelism: int, *,
           read_of: Callable[[str, str], PageRead], deadline: Deadline | None = None,
           trial: Trial | None = None) -> Generator[ConversationJudged, None, None]:
     """What ``models`` come to on each open rule of ``conversations``, and on each brief they
     check, under the package's ``facts``: each conversation as soon as every one of its results
-    is in. A rule whose page its model has no answer to yet is pending: the page is added to
-    ``unanswered``. Where ``models`` holds the brief check, each conversation whose brief is
+    is in. Where ``models`` holds the brief check, each conversation whose brief is
     checked carries whether its counterpart followed its brief, and, of a departure, whether the
     conversation still reached the situation its scenario is built around (:func:`brief_followed`).
     ``read_of`` gives, of a page in a stage by its fingerprint, the page as a result read it:
@@ -82,9 +80,7 @@ def asked(conversations: Sequence[Asked], facts: PackageFacts, models: Sequence[
     The first call to any model waits for ``trial``, of every model in ``models`` a page can be
     put to (`evaluation/trial.py`), and every other call for that one; by default a trial that
     refuses the pass. The trial is started as soon as the first page a model has no reply for is
-    written, so it runs while the rest are written. A trial page the answers file does not
-    answer is added to ``unanswered``, and while one is, every result that rests on a page is
-    pending.
+    written, so it runs while the rest are written.
 
     Where ``deadline`` passes, no page is asked after it: the work not yet started is
     cancelled, the pages in flight are waited for up to two thirds of the deadline's grace, what
@@ -93,7 +89,7 @@ def asked(conversations: Sequence[Asked], facts: PackageFacts, models: Sequence[
     is given, and it is raised."""
     asking = _Asking(conversations, facts, models, max_parallelism, trial=trial,
                      read_of=read_of)
-    return asking.results(unanswered, deadline)
+    return asking.results(deadline)
 
 
 class _Asking:
@@ -109,9 +105,8 @@ class _Asking:
                  models: Sequence[Model], max_parallelism: int, *, trial: Trial | None,
                  read_of: Callable[[str, str], PageRead]) -> None:
         self.conversations, self.facts, self.read_of = conversations, facts, read_of
-        self.judge, self.brief, self.hearing = (
-            next((one for one in models if one.stage == stage), None)
-            for stage in (JUDGE_STAGE, BRIEF_CHECK_STAGE, HEARING_STAGE))
+        self.judge, self.brief = (next((one for one in models if one.stage == stage), None)
+                                  for stage in (JUDGE_STAGE, BRIEF_CHECK_STAGE))
         #: Each open rule to judge, by its conversation's place.
         self.work = [(at, rule) for at, one in enumerate(conversations)
                      for rule in one.conversation.rules]
@@ -132,7 +127,7 @@ class _Asking:
                                       lambda: self.trial.before_asking(self.stopping_at))
                        for stage, provider in self.stopping_at.items()}
         #: Each rule's result, by its place in the work, and the pages it waits on.
-        self.placed: dict[int, tuple[RuleJudged, tuple[str, ...]]] = {}
+        self.placed: dict[int, RuleJudged] = {}
         #: Each rule whose page is written, by its place in the work: the model it goes to.
         self.seated_at: dict[int, Model] = {}
         #: Each brief checked, by its conversation's place.
@@ -155,18 +150,14 @@ class _Asking:
         self.trial_started = False
 
     def seated(self) -> set[str]:
-        """The stages a page of the pass can go to: for each rule judged on a conversation, open
-        or settled by its code, the audio judge where it is given the recording of a spoken
-        conversation and the pass has one, and the judge otherwise; and the brief check where a
-        brief is checked."""
-        seated = {self.seat_of(recording, one.conversation.row)[0].stage
-                  for one in self.conversations for recording in one.conversation.given_recording}
+        """The stages a page of the pass can go to: the judge where any rule is left open on a
+        conversation, and the brief check where a brief is checked."""
+        seated = {JUDGE_STAGE} if self.work else set()
         if self.briefs:
             seated.add(BRIEF_CHECK_STAGE)
         return seated
 
-    def results(self, unanswered: list[str],
-                deadline: Deadline | None) -> Generator[ConversationJudged, None, None]:
+    def results(self, deadline: Deadline | None) -> Generator[ConversationJudged, None, None]:
         """Write and ask every page and check every brief, giving each conversation as it is
         finished (:func:`asked`).
 
@@ -202,9 +193,6 @@ class _Asking:
         self.writing.shutdown(wait=True)
         self.pool.shutdown(wait=True)
         yield from self.given_now()
-        unanswered += self.trial.pending
-        for index in range(len(self.work)):
-            unanswered += self.placed[index][1]
 
     def halt(self, *, wait_for_flight: bool) -> None:
         with self.held:
@@ -256,23 +244,19 @@ class _Asking:
 
     def judged(self, at: int, *, finished: bool) -> ConversationJudged:
         """The conversation at ``at`` as it stands: each rule's result landed, in the order of
-        the work, pending where a trial page is pending and it rests on a page; and each rule
-        whose page is written with nothing landed, pending."""
+        the work; and each rule whose page is written with nothing landed, pending."""
         with self.landing:
-            rules = [self.placed[index][0] if index in self.placed else
+            rules = [self.placed[index] if index in self.placed else
                      RuleJudged(self.work[index][1].name, self.seated_at[index].stage,
                                 self.seated_at[index].name, pending=True)
                      for index in self.of_conversation.get(at, ())
                      if index in self.placed or index in self.seated_at]
             brief = self.checked.get(at)
-        if self.trial.pending:
-            rules = [RuleJudged(one.rule, one.stage, one.decided_by, pending=True)
-                     if one.read else one for one in rules]
         return ConversationJudged(self.conversations[at].conversation.conversation,
                                   tuple(rules), brief, finished)
 
     def landed(self, at: int, *, index: int | None = None,
-               result: tuple[RuleJudged, tuple[str, ...]] | None = None,
+               result: RuleJudged | None = None,
                brief: Mapping[str, Any] | None = None) -> None:
         """A result landed on the conversation at ``at``: the rule's at ``index`` in the work,
         or its brief check's."""
@@ -284,14 +268,6 @@ class _Asking:
             self.left[at] -= 1
             if not self.left[at]:
                 self.finished.append(at)
-
-    def seat_of(self, recording: bool, row: Mapping[str, Any]) -> tuple[Model, str]:
-        """Who is asked a rule's page on a conversation, with the seat's name: the audio
-        judge, for a rule given ``RECORDING`` on a spoken conversation, and the judge
-        otherwise."""
-        if recording and row.get("speech") and self.hearing is not None:
-            return self.hearing, THE_HEARING_JUDGE
-        return self.judge, THE_JUDGE
 
     def stopping(self, run: Any, *arguments: Any) -> Any:
         try:
@@ -339,13 +315,13 @@ class _Asking:
         pages: list[tuple[int, Model, str, Page]] = []
         for index in self.of_conversation.get(at, ()):
             _at, rule = self.work[index]
-            asked, named = self.seat_of(rule.recording, self.conversations[at].conversation.row)
+            asked, named = self.judge, THE_JUDGE
             with self.landing:
                 self.seated_at[index] = asked
             page = page_of(rule, self.recorded_of(at), self.facts)
             if not isinstance(page, Page):
-                self.landed(at, index=index, result=(
-                    RuleJudged(rule.name, asked.stage, asked.name, fault=page), ()))
+                self.landed(at, index=index,
+                            result=RuleJudged(rule.name, asked.stage, asked.name, fault=page))
                 continue
             pages.append((index, asked, named, page))
             if not self.trial_started and page.whole not in asked.replies:
@@ -376,16 +352,11 @@ class _Asking:
 
     def judges(self, index: int, asked: Model, named: str, page: Page) -> None:
         at, rule = self.work[index]
-        try:
-            found = outcome_on(page, seat=named, model=self.asking[asked.stage],
-                               answers=asked.replies)
-        except Unanswered as pending:
-            self.landed(at, index=index, result=(
-                RuleJudged(rule.name, asked.stage, asked.name, pending=True), pending.pages))
-            return
+        found = outcome_on(page, seat=named, model=self.asking[asked.stage],
+                           answers=asked.replies)
         read = tuple(self.read_of(asked.stage, one.sha256) for one in found.read)
-        self.landed(at, index=index, result=(
-            replace(found, stage=asked.stage, decided_by=asked.name, read=read), ()))
+        self.landed(at, index=index,
+                    result=replace(found, stage=asked.stage, decided_by=asked.name, read=read))
 
 
 def _alike_through_tools(conversations: Sequence[Sequence[tuple[Model, Page]]]
@@ -435,9 +406,6 @@ def _alike(pages: Sequence[tuple[Model, Page]]) -> list[tuple[list[int], bool]]:
 
 
 def seats(models: Sequence[Model]) -> list[Seat]:
-    """The seats of a pass's models, as its trial names them, each marked
-    where an answers file gives its replies (:class:`Answers`)."""
-    seats = {JUDGE_STAGE: THE_JUDGE, BRIEF_CHECK_STAGE: THE_BRIEF_CHECK,
-             HEARING_STAGE: THE_HEARING_JUDGE}
-    return [Seat(model.stage, seats[model.stage], model.name, isinstance(model.provider, Answers))
-            for model in models]
+    """The seats of a pass's models, as its trial names them."""
+    seats = {JUDGE_STAGE: THE_JUDGE, BRIEF_CHECK_STAGE: THE_BRIEF_CHECK}
+    return [Seat(model.stage, seats[model.stage], model.name) for model in models]

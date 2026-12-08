@@ -15,7 +15,7 @@ EACH_MOMENT = "each moment"
 #: written on it (`evaluation/page.py` and the `evaluation/page_*.py` modules).
 #: Every kept answer carries the version it was given under, and an answer
 #: given under other words is never taken for one given under these.
-PROTOCOL_VERSION = "evenwhen.prompt.judge.v49"
+PROTOCOL_VERSION = "evenwhen.prompt.judge.v1"
 
 
 @dataclass(frozen=True)

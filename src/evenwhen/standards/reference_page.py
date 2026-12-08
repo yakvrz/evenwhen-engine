@@ -1,13 +1,12 @@
 """The standards reference: every standard Evenwhen publishes, each rule a package can take by
-name, with its sentence, the parameters it leaves open, and a scenario that covers it and a
-mutant that breaks it, from the library's listing (`standards/listed.py`). The documentation site
+name, with its sentence, the parameters it leaves open, and a scenario that covers it, from the
+library's listing (`standards/listed.py`). The documentation site
 has it as ``docs/reference/standards.md`` (:func:`render_standards`), and ``evenwhen skills``
 writes it beside the skills (:func:`render_standards_beside_the_skills`): its rules from the same
 listing, its opening without the site's links, which resolve nowhere there."""
 from __future__ import annotations
 
-from evenwhen.core.contracts import EXPERIMENTAL_MEANS
-from evenwhen.standards.listed import ListedStandard, Listing, Pattern
+from evenwhen.standards.listed import Listing, Pattern
 
 
 def render_standards(listing: Listing) -> str:
@@ -36,14 +35,13 @@ def render_standards(listing: Listing) -> str:
         "package's fingerprint covers them, so a report judged with other code for a standard "
         "shows a different package version.",
         "",
-        "Each rule has patterns for a package's author, or their coding agent, to adapt to the "
+        "Each rule has a scenario pattern for a package's author, or their coding agent, to "
+        "adapt to the "
         "agent under test. A scenario pattern is a situation, what the scenario's setup has, and "
         "its brief, with each move tied to one thing the agent says "
         "([Scenarios](../concepts/scenarios.md)). The scenario lists the rule in `covers`. If "
         "every call reaches a rule the same way, the situation is what tempts the agent to break "
-        "it. A mutant pattern is the smallest change to an agent that breaks the rule ([A run "
-        "against a mutant](../concepts/results.md#a-run-against-a-mutant)). The patterns aren't "
-        "part of a standard: changing one changes no fingerprint.",
+        "it. The pattern isn't part of a standard: changing it changes no fingerprint.",
     ])
 
 
@@ -63,27 +61,22 @@ def render_standards_beside_the_skills(listing: Listing) -> str:
         "`evenwhen standards <name> <version> --copy <rule> --package <dir>`, which writes it as "
         "one of the package's own rules. A version never changes once published.",
         "",
-        "Each rule has patterns to adapt to the agent under test. A scenario pattern is a "
+        "Each rule has a scenario pattern to adapt to the agent under test. A scenario pattern is "
+        "a "
         "situation, what the scenario's setup has, and its brief, with each move tied to one "
         "thing the agent says. The scenario lists the rule in `covers`. If every call reaches a "
-        "rule the same way, the situation is what tempts the agent to break it. A mutant pattern "
-        "is the smallest change to an agent that breaks the rule, for a run against a mutant "
-        "(`evenwhen run --mutant-of`).",
+        "rule the same way, the situation is what tempts the agent to break it.",
     ])
 
 
 def _standards_page(listing: Listing, opening: list[str]) -> str:
-    """The standards reference of ``listing`` with ``opening`` under its title: then which
-    version of each to take rules from; then each standard, as ``standard(...)`` names
-    it, each section's rules in a table, and each rule's patterns under its
-    name."""
-    newest = listing.current()
-    lines: list[str] = ["# Standards", "", *opening, "", *_versions(newest), ""]
+    """The standards reference of ``listing`` with ``opening`` under its title: then each
+    standard, as ``standard(...)`` names it, each section's rules in a table, and each rule's
+    patterns under its name."""
+    lines: list[str] = ["# Standards", "", *opening, ""]
     for standard in listing.standards:
         lines += [f"## {standard.label}", "",
                   f"`standard({standard.name!r}, {standard.version})`".replace("'", '"'), ""]
-        if standard is not newest[standard.name]:
-            lines += [f"Superseded by version {newest[standard.name].version}.", ""]
         for heading, rules in standard.sections:
             if heading:
                 lines += [f"### {heading}", ""]
@@ -92,45 +85,22 @@ def _standards_page(listing: Listing, opening: list[str]) -> str:
                 sentence = standard.text_of(one)
                 parameters = "; ".join(f"`{name}`: {kind.described}"
                                        for name, kind in one.parameters.items())
-                given = ", ".join(word for word, held in (("`INSTRUCTIONS`", one.instructions),
-                                                          ("`RECORDING`", one.recording))
-                                  if held)
+                given = "`INSTRUCTIONS`" if one.instructions else ""
                 lines.append(f"| `{one.name}` | {sentence} | {parameters} | {given} |")
             lines.append("")
-            if any(one.recording for one in rules):
-                lines += [f"A rule given `RECORDING` is decided by the audio judge where its code "
-                          f"hands it on, and the audio judge's answers are experimental: "
-                          f"{EXPERIMENTAL_MEANS}", ""]
             for one in rules:
                 lines += [f"{'####' if heading else '###'} `{one.name}`", "",
                           *_patterns(one.name, one.pattern), ""]
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _versions(newest: dict[str, ListedStandard]) -> list[str]:
-    """Which version of each standard to take rules from, and what it changed."""
-    lines = ["## Which version to take rules from", "",
-             "Take rules from each standard's current version. An older version stays published "
-             "and never changes, so a package that takes rules from it keeps them and its "
-             "fingerprint until it moves to the newer one. The rules of two versions share their "
-             "names, and their sentences or their code differ, so moving to the newer one changes "
-             "how a rule is decided.",
-             "", "| Standard | Current version | What it changed from the version before |",
-             "|---|---|---|"]
-    for name, standard in newest.items():
-        changed = standard.changed or "No earlier version is published."
-        lines.append(f"| {name} | {standard.version} | {changed} |")
-    return lines
-
-
 def _patterns(name: str, pattern: Pattern) -> list[str]:
     """A rule's patterns, as the standards reference shows them under its
     name: the scenario's situation, setup, brief, with its cue where it has
-    one, and what it covers; then the mutant."""
+    one, and what it covers."""
     cue = "" if pattern.interrupts is None else f"With `interrupts={pattern.interrupts:g}`. "
     return ["**Scenario pattern**", "",
             f"- **Situation:** {pattern.situation}",
             f"- **Setup:** {pattern.setup}",
             f"- **Brief:** {cue}{pattern.brief}",
-            f"- **Covers:** `covers=(\"{name}\",)`",
-            "", f"**Mutant pattern:** {pattern.mutant}"]
+            f"- **Covers:** `covers=(\"{name}\",)`"]

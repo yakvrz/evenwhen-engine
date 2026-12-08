@@ -25,7 +25,6 @@ from evenwhen.core.data import read_jsonl
 from evenwhen.evaluation import judge_in_process
 from evenwhen.evaluation.judge_in_process import InProcessJudge
 from evenwhen.evaluation.judging import JudgingSettings, judge_run
-from evenwhen.evaluation.package_records import PackageRecords
 from evenwhen.evaluation.page import SYSTEM
 from evenwhen.evaluation.run_records import RunRecords
 from evenwhen.package.loader import load
@@ -38,8 +37,9 @@ GREETING = "The desk cancels nothing, and it greets the customer."
 G = "cancels_nothing_and_greets_the_customer"
 
 RATES = "scripted-judge=0.2,0.02,1.2"
-MODELS = ("--judge-model", "scripted-judge", "--judge-reasoning-effort", "none",
-          "--brief-check-model", "none", "--second-pass-model", "none")
+MODELS = ("--judge-model", "scripted-judge")
+#: The profile's sections the scripted judge is called under: reasoning at none.
+UNREASONED = {"judge": {"reasoning_effort": "none"}}
 
 
 @pytest.fixture
@@ -51,7 +51,7 @@ def unjudged(tmp_path):
 
 def _judged(played: dict, judge_: Judge) -> dict:
     return judge_run(observer=PRINTED, package=load(played["package"]), run_dir=played["out"],
-                     settings=JudgingSettings(InProcessJudge(judge_, at_once=1, records=RunRecords.beside(Path(played["out"]))), records=PackageRecords.beside(played['package'])))
+                     settings=JudgingSettings(InProcessJudge(judge_, at_once=1, records=RunRecords.beside(Path(played["out"])))))
 
 
 def test_an_outcome_code_decided_is_never_asked_of_a_model(tmp_path):
@@ -127,7 +127,7 @@ def test_an_episodes_first_page_is_answered_before_its_others_are_sent(unjudged)
     once."""
     warming = Warming()
     judge_run(observer=PRINTED, package=load(unjudged["package"]), run_dir=unjudged["out"],
-              settings=JudgingSettings(InProcessJudge(warming, at_once=8, records=RunRecords.beside(Path(unjudged["out"]))), records=PackageRecords.beside(unjudged['package'])))
+              settings=JudgingSettings(InProcessJudge(warming, at_once=8, records=RunRecords.beside(Path(unjudged["out"])))))
     episodes = [first for first in FIRST if sum(first in page for page in warming.pages) > 1]
     assert len(episodes) >= 2, "too few conversations with several prompts to tell"
     assert warming.early == []
@@ -203,7 +203,7 @@ def keeps_to_what_it_was_told():
     out = desk.runs_of(tmp_path) / "groups"
     desk.run(tmp_path, out, package_dir=package, extra=("--no-judge",))
     timed = Timed(meeting=len(FIRST))
-    judge_run(observer=PRINTED, package=load(package), run_dir=out, settings=JudgingSettings(InProcessJudge(timed, at_once=8, records=RunRecords.beside(Path(out))), records=PackageRecords.beside(package)))
+    judge_run(observer=PRINTED, package=load(package), run_dir=out, settings=JudgingSettings(InProcessJudge(timed, at_once=8, records=RunRecords.beside(Path(out)))))
     of = {(call["first"], call["requirement"]): call for call in timed.calls}
     assert len(of) == len(timed.calls) == 4 + 4 + 3
     leading = []
@@ -228,9 +228,9 @@ def test_a_page_whose_group_holds_no_other_page_to_ask_marks_nothing(unjudged):
     package = load(unjudged["package"])
     tells = next(one.name for one in package.requirements if one.statement == TELLS)
     judge_run(observer=PRINTED, package=package, run_dir=unjudged["out"], only=[tells],
-              settings=JudgingSettings(InProcessJudge(Timed(), at_once=8, records=RunRecords.beside(Path(unjudged["out"]))), records=PackageRecords.beside(package.path)))
+              settings=JudgingSettings(InProcessJudge(Timed(), at_once=8, records=RunRecords.beside(Path(unjudged["out"])))))
     timed = Timed()
-    judge_run(observer=PRINTED, package=package, run_dir=unjudged["out"], settings=JudgingSettings(InProcessJudge(timed, at_once=8, records=RunRecords.beside(Path(unjudged["out"]))), records=PackageRecords.beside(package.path)))
+    judge_run(observer=PRINTED, package=package, run_dir=unjudged["out"], settings=JudgingSettings(InProcessJudge(timed, at_once=8, records=RunRecords.beside(Path(unjudged["out"])))))
     assert [call["requirement"] for call in timed.calls] == [CONFIRMS] * 3
     assert all(call["cached"] == 0 for call in timed.calls)
 
@@ -293,11 +293,11 @@ def test_pages_of_conversations_that_share_a_tools_block_mark_its_end(tmp_path):
     # One requirement asked alone: each conversation's one page is alone in its group.
     alone = Marked()
     judge_run(observer=PRINTED, package=load(package), run_dir=out, only=["keeps_to_what_it_was_told"],
-              settings=JudgingSettings(InProcessJudge(alone, at_once=1, records=RunRecords.beside(Path(out))), records=PackageRecords.beside(package)))
+              settings=JudgingSettings(InProcessJudge(alone, at_once=1, records=RunRecords.beside(Path(out)))))
     assert alone.calls and all(call["cached"] == 0 for call in alone.calls)
     assert any(call["earlier"] for call in alone.calls)
     marked = Marked()
-    judge_run(observer=PRINTED, package=load(package), run_dir=out, settings=JudgingSettings(InProcessJudge(marked, at_once=1, records=RunRecords.beside(Path(out))), records=PackageRecords.beside(package)))
+    judge_run(observer=PRINTED, package=load(package), run_dir=out, settings=JudgingSettings(InProcessJudge(marked, at_once=1, records=RunRecords.beside(Path(out)))))
     for calls in (alone.calls, marked.calls):
         conversations: dict[str, set[str]] = {}
         for call in calls:
@@ -324,14 +324,14 @@ def test_a_pass_where_no_two_conversations_share_a_tools_block_sends_todays_mark
     out = desk.runs_of(tmp_path) / "one"
     desk.run(tmp_path, out, package_dir=package, extra=("--no-judge",))
     marked = Marked()
-    judge_run(observer=PRINTED, package=load(package), run_dir=out, settings=JudgingSettings(InProcessJudge(marked, at_once=1, records=RunRecords.beside(Path(out))), records=PackageRecords.beside(package)))
+    judge_run(observer=PRINTED, package=load(package), run_dir=out, settings=JudgingSettings(InProcessJudge(marked, at_once=1, records=RunRecords.beside(Path(out)))))
     before = {call["page"]: call["cached"] for call in marked.calls if call["first"] == FIRST[2]}
     answers = out / "answers.json"
     kept = json.loads(answers.read_text())
     kept["answers"] = [one for one in kept["answers"] if FIRST[2] not in one["page"]["user"]]
     answers.write_text(json.dumps(kept))
     again = Marked()
-    judge_run(observer=PRINTED, package=load(package), run_dir=out, settings=JudgingSettings(InProcessJudge(again, at_once=1, records=RunRecords.beside(Path(out))), records=PackageRecords.beside(package)))
+    judge_run(observer=PRINTED, package=load(package), run_dir=out, settings=JudgingSettings(InProcessJudge(again, at_once=1, records=RunRecords.beside(Path(out)))))
     assert {call["page"]: call["cached"] for call in again.calls} == before
     assert any(cached for cached in before.values())
     assert all(call["earlier"] == () for call in again.calls)
@@ -356,7 +356,7 @@ def _estimate(tmp_path: Path, *argv: str) -> dict:
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
         assert lab_command.main([*argv, *MODELS, "--estimate",
-                         "--env-file", str(tmp_path / "absent.env")]) == 0
+                                 *desk.profiled(tmp_path, **UNREASONED)]) == 0
     return json.loads(printed.getvalue().splitlines()[-1])["estimate"]
 
 
@@ -380,13 +380,13 @@ def test_a_brief_check_without_its_key_is_refused_before_anything_is_spent(tmp_p
     monkeypatch.delenv("BRIEF_KEY", raising=False)
     out = desk.runs_of(tmp_path) / "refused"
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), \
-            refuses("--brief-check-api-key-env names BRIEF_KEY"):
+            refuses(r"the brief check's key is read from BRIEF_KEY, which isn't set"):
         lab_command.main(["run", "--package", str(desk.package(tmp_path)), "--out-dir", str(out),
-                  "--agent-version", "desk-v1", "--otlp-port", "0",
-                  "--simulated-user-api-key-env", "JUDGE_KEY", "--judge-api-key-env", "JUDGE_KEY",
-                  "--brief-check-model", "google/gemini-3.8-flash",
-                  "--brief-check-api-key-env", "BRIEF_KEY",
-                  "--env-file", str(tmp_path / "absent.env")])
+                          "--agent-version", "desk-v1", *desk.MAX_COST, *desk.profiled(
+                              tmp_path, simulated_user={"api_key_env": "JUDGE_KEY"},
+                              judge={"api_key_env": "JUDGE_KEY"},
+                              brief_check={"model": "google/gemini-3.8-flash",
+                                           "api_key_env": "BRIEF_KEY"})])
     assert not out.exists()
 
 
@@ -412,8 +412,8 @@ def test_a_judging_pass_records_its_estimate_once_it_completes(tmp_path, monkeyp
             mock.patch.object(judge_in_process, "LoggedProvider", logged), \
             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
         assert desk.exited(["judge", "--package", str(package), "--run", str(out), *MODELS,
-                            "--max-parallelism", "1", "--env-file", str(tmp_path / "absent.env")]
-                           ) in (0, None)
+                            "--max-parallelism", "1", *desk.MAX_COST,
+                            *desk.profiled(tmp_path, **UNREASONED)]) in (0, None)
     assert judge_.saw and not any(judge_.saw)
     [line] = read_jsonl(out / "pass_estimates.jsonl")
     assert line["schema"] == PASS_ESTIMATE_SCHEMA
@@ -424,8 +424,8 @@ def test_a_judging_pass_records_its_estimate_once_it_completes(tmp_path, monkeyp
 def test_a_run_that_judges_records_its_estimate_once_it_completes(tmp_path, monkeypatch):
     monkeypatch.setenv(model_rates.MODEL_RATES_ENV, RATES)
     out = desk.runs_of(tmp_path) / "judged_run"
-    played = desk.run(tmp_path, out, extra=("--judge-model", "scripted-judge",
-                                            "--judge-reasoning-effort", "none"))
+    played = desk.run(tmp_path, out, extra=("--judge-model", "scripted-judge"),
+                      profile=UNREASONED)
     [line] = read_jsonl(out / "pass_estimates.jsonl")
     estimate = json.loads((out / "lineage.json").read_text())["config"]["estimate"]
     assert set(line["stages"]) == {"judge"}

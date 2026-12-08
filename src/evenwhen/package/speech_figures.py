@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core.contracts import EPISODE_SCHEMA, EPISODE_SCHEMAS_READ
+from evenwhen.core.contracts import EPISODE_SCHEMA
 from evenwhen.core.refusal import RefusedValue
 
 #: Each built-in metric, by its path in an episode's measures, with the unit a
@@ -46,16 +46,13 @@ LISTS = frozenset({"response_latency", "barge_in.seconds"})
 
 
 def refuse_stale(rows: Sequence[Mapping[str, Any]], where: str | Path) -> None:
-    """Refuse a run's episodes, ``rows``, read from ``where``, where a
-    spoken one was recorded under a schema
-    :data:`~evenwhen.core.contracts.EPISODE_SCHEMAS_READ` does not hold: its speech record is
-    not the one the metrics read, so the run is stale and is played again."""
-    found = sorted({str(row.get("schema")) for row in rows if row.get("speech")}
-                   - EPISODE_SCHEMAS_READ)
+    """Refuse a run's episodes, ``rows``, read from ``where``, where one was recorded under
+    another schema than :data:`~evenwhen.core.contracts.EPISODE_SCHEMA`."""
+    found = sorted({str(row.get("schema")) for row in rows} - {EPISODE_SCHEMA})
     if found:
-        raise RefusedValue(f"{where} has spoken conversations recorded under {', '.join(found)}, "
-                           f"but this version of Evenwhen reads {EPISODE_SCHEMA}. The run is out "
-                           "of date, so play it again")
+        raise RefusedValue(f"{where} has conversations recorded under {', '.join(found)}, "
+                           f"but this version of Evenwhen reads {EPISODE_SCHEMA}. Play the run "
+                           "again")
 
 
 def deciles(values: Sequence[float]) -> list[float]:

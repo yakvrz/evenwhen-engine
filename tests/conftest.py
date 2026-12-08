@@ -123,22 +123,29 @@ def built_once(tmp_path_factory):
     return built
 
 
-#: A version of the judge's protocol asked in its layout before this one, and
-#: a version asked in an earlier layout, as the ``layouts`` fixture records
-#: them.
-SAME_LAYOUT = "evenwhen.prompt.judge.same_layout"
-OTHER_LAYOUT = "evenwhen.prompt.judge.other_layout"
+#: The profile a scripted run is played and judged under: no env file, no brief check, no
+#: second pass and no wait for the agent's spans.
+SCRIPTED_PROFILE = {"brief_check": {"model": "none"}, "second_pass": {"model": "none"},
+                    "tracing": {"spans_wait_seconds": 0}}
 
 
-@pytest.fixture
-def layouts(monkeypatch):
-    """The prompt version's layouts, with ``SAME_LAYOUT`` in this one and
-    ``OTHER_LAYOUT`` in the one before it."""
-    from evenwhen.evaluation import judge_reply
+def write_profile(path: Any, *, base: Mapping[str, Mapping[str, Any]] = SCRIPTED_PROFILE,
+                  **sections: Mapping[str, Any]) -> Path:
+    """A profile at ``path`` (`cli/env_profile.py`): ``base``, by default
+    :data:`SCRIPTED_PROFILE`, with an env file that isn't there beside it, and each of
+    ``sections`` laid over it."""
+    path = Path(path)
+    held: dict[str, dict[str, Any]] = {
+        "provider": {"env_file": str(path.parent / "absent.env")},
+        **{name: dict(keys) for name, keys in base.items()}}
+    for name, keys in sections.items():
+        held.setdefault(name, {}).update(keys)
+    lines = []
+    for name, keys in held.items():
+        lines.append(f"[{name}]")
+        lines.extend(f"{json.dumps(key)} = {json.dumps(value)}" for key, value in keys.items())
+    return write_file(path, "\n".join(lines) + "\n")
 
-    monkeypatch.setattr(judge_reply, "LAYOUTS", {
-        SAME_LAYOUT: judge_reply.PROTOCOL_LAYOUT,
-        OTHER_LAYOUT: judge_reply.PROTOCOL_LAYOUT - 1, **judge_reply.LAYOUTS})
 
 # The mirrored test tree keeps one flat module namespace: every subdirectory is
 # importable so tests can borrow another module's helpers (test file basenames

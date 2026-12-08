@@ -13,6 +13,7 @@ from evenwhen.core.contracts import (
     JUDGE_STAGE,
     NO_REASONING,
 )
+from evenwhen.core.judge_protocol import PROTOCOL_VERSION
 from evenwhen.core.reasoning_effort import REASONING_ALLOWANCE_TOKENS
 from evenwhen.estimates import spread
 from evenwhen.estimates import token_priors as priors
@@ -24,7 +25,6 @@ from evenwhen.estimates.pages import (
     with_asked_again,
 )
 from evenwhen.evaluation.estimate_interface import PricedModel
-from evenwhen.evaluation.judge_reply import layout_versions
 
 #: A verdict that quotes its evidence, with its why: every reply is priced as
 #: one.
@@ -94,7 +94,7 @@ class _Layouts:
 
     def asked_under(self, versions: Sequence[str]) -> str:
         """The layouts ``versions`` as a figure's basis names them."""
-        if not set(versions) & set(layout_versions()):
+        if not set(versions) & set((PROTOCOL_VERSION,)):
             self.earlier = True
             return f" under an earlier layout's {' and '.join(versions)}"
         return priors.asked_under(versions)
@@ -131,7 +131,7 @@ def _judge_pricing(token_priors: Mapping[str, Any] | None, effort: str, *,
     own = (measured.get("own") or {}).get("layout") or {}
     others = (measured.get("others") or {}).get("layout") or {}
     this_model = (measured.get("this_model") or {}).get("layout") or {}
-    in_this_layout = f" under {' or '.join(layout_versions())}"
+    in_this_layout = f" under {' or '.join((PROTOCOL_VERSION,))}"
     weighed = f"weighted against the assumption as {priors.PRIOR_WEIGHT_CALLS} calls"
     layouts = _Layouts()
     ratio, prompt = _prompt_ratio(own, others, weighed)
@@ -326,7 +326,7 @@ def judging_estimate(judging: Judging, model: PricedModel, *,
     served from a cache, and ``audio_basis`` says so.
 
     ``usd`` is the likely cost: the calls ``judging`` counts. ``usd_reserved``,
-    what the grant gate reserves, is that raised by the spread of billed over
+    the high figure, is that raised by the spread of billed over
     projected (``spread.spread_multiplier``), which ``spread_basis``
     states, and never below its likely calls with the trial's at its most,
     at the same price. Every call's reply, reasoning and all, stops at its

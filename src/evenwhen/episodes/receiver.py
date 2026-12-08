@@ -128,7 +128,8 @@ class Receiver:
             self._server = ThreadingHTTPServer(("127.0.0.1", self._asked), self._handler())
         except OSError as exc:
             raise RefusedValue(f"cannot listen for spans on 127.0.0.1:{self._asked}: "
-                               f"{exc.strerror or exc}", " — pass --otlp-port with a free port"
+                               f"{exc.strerror or exc}",
+                               " — set otlp_port under [tracing] in the profile to a free port"
                                ) from exc
         self._server.daemon_threads = True
         self._thread = threading.Thread(target=self._server.serve_forever,

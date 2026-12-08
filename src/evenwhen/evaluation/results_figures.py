@@ -65,10 +65,8 @@ def applied_count(rule: Mapping[str, Any]) -> int:
 
 
 def counted_flags(rule: Mapping[str, Any]) -> int:
-    """A rule's flags, leaving out any the second pass rejected and the audio judge's, which are
-    experimental."""
-    return (rule["flags"] - (rule.get("second_pass") or {}).get("rejected", 0)
-            - rule.get("experimental", 0))
+    """A rule's flags, leaving out any the second pass rejected."""
+    return rule["flags"] - (rule.get("second_pass") or {}).get("rejected", 0)
 
 
 def nearly_every(ran: Run) -> list[str]:
@@ -194,13 +192,6 @@ def code_errors(report: Mapping[str, Any]) -> list[tuple[Mapping[str, Any], Mapp
     return [(episode, row) for episode in report["conversations"]
             for row in episode.get("requirements") or () if system_failed(row)
             and row.get("outcome") is None]
-
-
-def pending_answers(report: Mapping[str, Any]
-                    ) -> list[tuple[Mapping[str, Any], Mapping[str, Any]]]:
-    """The answers still waiting on a prompt, each with its conversation."""
-    return [(episode, row) for episode in report["conversations"]
-            for row in episode.get("requirements") or () if is_pending(row)]
 
 
 def not_played_planned(report: Mapping[str, Any]) -> list[Mapping[str, Any]]:

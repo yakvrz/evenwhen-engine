@@ -3,8 +3,7 @@ run again (`judge_again`), comparing runs (`compare`), writing a run's results p
 measuring judged runs (`calibrate`) and checking a package (`validate`).
 
 Each takes a typed request and returns a typed result. A request names the files and
-directories the job reads or writes, the package's records among them
-(:class:`~evenwhen.evaluation.package_records.PackageRecords`), how the package is loaded,
+directories the job reads or writes, how the package is loaded,
 where the job loads one (:class:`~evenwhen.package.loader.PackageLoading`), the lookup of the
 variables the package names, the model clients it calls
 (:class:`~evenwhen.core.model_clients.ModelClients`) and the observer it tells what it does

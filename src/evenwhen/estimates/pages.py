@@ -10,8 +10,12 @@ from typing import Any, NamedTuple
 
 from evenwhen.authoring.conversation import Conversation, Message, Response
 from evenwhen.core import endings, logged_calls
-from evenwhen.core.call_log import MEASURED_CALL_RECORD_SCHEMAS
-from evenwhen.core.contracts import BRIEF_CHECK_STAGE, CALL_LOGS_DIR, JUDGE_STAGE
+from evenwhen.core.contracts import (
+    BRIEF_CHECK_STAGE,
+    CALL_LOGS_DIR,
+    CALL_RECORD_SCHEMA,
+    JUDGE_STAGE,
+)
 from evenwhen.core.data import read_jsonl
 from evenwhen.core.json_contracts import canonical_json, sha256_text
 from evenwhen.core.judge_protocol import PROTOCOL_VERSION
@@ -24,15 +28,15 @@ from evenwhen.estimates.token_priors import (
     blended,
 )
 from evenwhen.evaluation import trial
-from evenwhen.evaluation.answered import kept_answers
 from evenwhen.evaluation.asking import ASKS
 from evenwhen.evaluation.estimate_interface import SyntheticConversation
 from evenwhen.evaluation.judge_in_process import recorded_of
 from evenwhen.evaluation.judge_interface import ConversationToJudge, PackageFacts, RuleToJudge
 from evenwhen.evaluation.judge_names import judge_name
 from evenwhen.evaluation.judge_pages import brief_page_for, page_for
-from evenwhen.evaluation.judge_reply import BRIEF_PROTOCOL_VERSION, layout_versions
+from evenwhen.evaluation.judge_reply import BRIEF_PROTOCOL_VERSION
 from evenwhen.evaluation.judging_request import package_facts, situation_of
+from evenwhen.evaluation.kept_replies import kept_answers
 from evenwhen.evaluation.page import (
     Page,
     brief_prefix,
@@ -361,7 +365,7 @@ def _pages_asked(runs: Sequence[Path], judge: tuple[str, str]) -> list[tuple[int
         for version, logged in _pages_by_version(log, judge).items():
             if logged.first:
                 held.setdefault(sessions, {}).setdefault(version, set()).update(logged.first)
-    return [(len(sessions), max((len(by_version[one]) for one in layout_versions()
+    return [(len(sessions), max((len(by_version[one]) for one in (PROTOCOL_VERSION,)
                                  if one in by_version), default=0))
             for sessions, by_version in held.items()]
 
@@ -422,7 +426,7 @@ def _pages_by_version(log: Path, model: tuple[str, str],
         pages = {}
         for _row in _indexing_pages(log, [model], pages):
             pass
-    versions = layout_versions() if versions is None else versions
+    versions = (PROTOCOL_VERSION,) if versions is None else versions
     return {version: LoggedPages(*(set(one) for one in logged))
             for version, logged in pages[model].items() if every_version or version in versions}
 
@@ -456,7 +460,7 @@ def _indexing_pages(log: Path, models: Sequence[tuple[str, str]],
     for row in logged_calls.logged_rows(log):
         version = row.get("template_version")
         model = (row.get("model"), row.get("reasoning_effort"))
-        if (row.get("schema") in MEASURED_CALL_RECORD_SCHEMAS and not row.get("trial")
+        if (row.get("schema") == CALL_RECORD_SCHEMA and not row.get("trial")
                 and model in models and isinstance(version, str)
                 and isinstance(row.get("prompt_sha256"), str)
                 and isinstance(row.get("prompt"), str)):
@@ -478,7 +482,7 @@ def reading_pages(models: Sequence[tuple[str, str]]
 
 #: The versions of this protocol's layout, as an estimate's basis names them:
 #: what calls under any of them measured prices this version's.
-_LAYOUT = " or ".join(layout_versions())
+_LAYOUT = " or ".join((PROTOCOL_VERSION,))
 
 
 #: The share of a judging model's pages priced as asked again, where this
@@ -677,8 +681,8 @@ def pages_put(package: Package, rows: Sequence[tuple[ConversationToJudge, Record
 def pages_of_a_pass(run_path: Path,
                     put: tuple[int, list[tuple[Recorded, RequirementData, Page]]],
                     *, judge: str, stage: str = JUDGE_STAGE) -> Judging:
-    """The pages judging a played run buys of the judge, or of the audio judge in
-    ``stage`` ``hearing``, counted exactly: each page ``put``
+    """The pages judging a played run buys of the model asked in ``stage``, counted exactly:
+    each page ``put``
     holds (:func:`pages_put`), less every page ``judge`` has answered beside
     the run in ``stage``."""
     kept = set(kept_answers(run_path, judge, PROTOCOL_VERSION, stage))

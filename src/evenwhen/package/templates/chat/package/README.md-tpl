@@ -91,8 +91,8 @@ no mocks, and spends nothing:
 evenwhen run --package $name --agent-version order-desk-v1 --out-dir .evenwhen/runs/$name/first --estimate
 ```
 
-It says what Evenwhen's model calls for the run are likely to cost and what a budget must
-cover. `--agent-version` is the version
+It says what Evenwhen's model calls for the run are likely to cost, and an upper bound
+that `--max-cost` must cover. `--agent-version` is the version
 of the agent you're testing. The command names no model, so the run uses Evenwhen's
 defaults, which `evenwhen run --help` lists. The mock agent is scripted and calls no
 model; your own agent pays for its own model calls.
@@ -135,19 +135,16 @@ once, without the agent. `--connect` contacts each system once, the way a run wo
 calls the set-up hook for the first scenario, sends the agent one plain message and
 shows its reply, and calls the read-records hook. It stops at the first step that fails,
 and says which hook or endpoint failed, what came back and what was expected. Neither
-flag calls a model or needs a budget. `agent_service.py` prints that its spans didn't
+flag calls a model or spends anything. `agent_service.py` prints that its spans didn't
 reach a run, because no run is listening yet. That's expected, and the chat carries on.
 
-Record your approval as a budget, with the dollars you approve in `--approved-usd`, at
-least what the estimate says a budget must cover, and run under it. The run reaches its
-models through OpenRouter, with the key in `OPENROUTER_API_KEY`:
+Then run it, with `--max-cost` set to at least the estimate's upper bound, in US dollars.
+The run stops if what it has spent reaches that figure. It reaches its models through
+OpenRouter, with the key in `OPENROUTER_API_KEY`:
 
 ```sh
-evenwhen budget --out .evenwhen/runs/$name/first.budget.json \
-  --approved-usd <at least what it reserves> \
-  --scope "Does $name follow its rules against its mocks?"
 evenwhen run --package $name --agent-version order-desk-v1 \
-  --out-dir .evenwhen/runs/$name/first --budget .evenwhen/runs/$name/first.budget.json
+  --out-dir .evenwhen/runs/$name/first --max-cost <dollars>
 ```
 
 The run listens for the agent's spans at `http://127.0.0.1:4319/v1/traces`, which is
@@ -203,10 +200,10 @@ Or copy `store.db` over it again, as you do before each run.
 A run with one conversation per scenario shows what the package does, but it's too small
 to compare two versions of the agent. A paired comparison reports a change on a rule only
 if at least 6 pairs of conversations differ on it, all in the same direction, so each of
-the two runs needs `--per-scenario 6`. Estimate that with `--estimate` before you approve it.
+the two runs needs `--per-scenario 6`. Estimate that with `--estimate` before you set
+`--max-cost`.
 
-After the first run, the steps are, in order: run a mutant of the agent, a copy with a
-fault injected on purpose; get reference labels on a sample from both; calibrate the
-judge against those labels; clarify any rule that reads two ways; approve the package
-version; check each new version of the agent in CI; and export a record anyone can check.
-"The workflow, end to end" gives each step with its command.
+After the first run, the steps are, in order: check the judge against a person with
+`evenwhen calibrate`; clarify any rule that reads two ways; and check each new version of
+the agent in CI with `evenwhen compare --new --fail-on-regression`. "The workflow, end to
+end" gives each step with its command.

@@ -81,7 +81,7 @@ def test_a_registered_voice_agent_plays_its_call_through_the_hooks(tmp_path, mon
     assert [call["name"] for turn in row["turns"] for call in turn.get("calls") or ()] == [
         "look_up_order"]
     kept = json.loads((run / run_artifacts.REGISTRATION).read_text(encoding="utf-8"))
-    assert kept["schema"] == "evenwhen.registration.v2" and kept["agent"]["kind"] == "voice"
+    assert kept["schema"] == "evenwhen.registration.v1" and kept["agent"]["kind"] == "voice"
 
 
 def test_an_account_missing_a_start_parameter_is_the_set_up_hooks_failure(tmp_path, monkeypatch):

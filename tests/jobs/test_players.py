@@ -6,8 +6,9 @@ import dataclasses
 
 import pytest
 
-from conftest import inline_package
+from conftest import inline_package, write_profile
 from evenwhen.cli import run_command
+from evenwhen.cli.env_profile import NO_PROFILE, Profile, load_profile
 from evenwhen.core.refusal import Refusal
 from evenwhen.jobs import in_process, players
 from evenwhen.jobs.direct_clients import DirectClients
@@ -20,11 +21,12 @@ SETTINGS = PlaySettings(agent_version="desk-v1", counterpart_api_key_env="KEY",
                         counterpart_reasoning_effort="none", counterpart_timeout_seconds=30)
 
 
-def _request(*argv: str):
+def _request(*argv: str, profile: Profile = NO_PROFILE):
     args = command_tree()[("run",)].parse_args(["--package", "p", "--out-dir", "o", *argv])
     args.deadline = None
     args.services = in_process.services()
-    return run_command.play_request(args)
+    args.given = frozenset({"counterpart_model"} if "--simulated-user-model" in argv else ())
+    return run_command.play_request(args, profile)
 
 
 def test_the_agent_is_the_packages_reply_under_the_release_its_label_names():
@@ -34,13 +36,15 @@ def test_the_agent_is_the_packages_reply_under_the_release_its_label_names():
     assert source.describe() == {"agent_version": "desk-v1"}
 
 
-def test_the_model_that_plays_the_counterpart_is_its_flag_else_the_environment_else_the_default(
-        monkeypatch):
-    monkeypatch.delenv(run_command.COUNTERPART_MODEL_ENV, raising=False)
+def test_the_model_that_plays_the_counterpart_is_its_flag_else_the_profile_else_the_default(
+        tmp_path):
+    profile = load_profile(write_profile(tmp_path / "profile.toml",
+                                         simulated_user={"model": "m-2"}))
     assert players.counterpart_model(_request("--simulated-user-model", "m-1").settings) == "m-1"
     assert players.counterpart_model(_request().settings) == DEFAULT_MODEL
-    monkeypatch.setenv(run_command.COUNTERPART_MODEL_ENV, "m-2")
-    assert players.counterpart_model(_request().settings) == "m-2"
+    assert players.counterpart_model(_request(profile=profile).settings) == "m-2"
+    assert players.counterpart_model(
+        _request("--simulated-user-model", "m-1", profile=profile).settings) == "m-1"
 
 
 def test_the_counterpart_is_played_through_the_provider_its_settings_configure(monkeypatch):
@@ -63,8 +67,10 @@ def test_the_counterpart_whose_key_is_not_set_is_refused_as_it_is_built(monkeypa
 
 
 def test_a_counterpart_without_reasoning_and_no_temperature_named_is_sent_the_default(
-        monkeypatch):
-    settings = _request("--simulated-user-reasoning-effort", "none").settings
+        monkeypatch, tmp_path):
+    profile = load_profile(write_profile(tmp_path / "profile.toml",
+                                         simulated_user={"reasoning_effort": "none"}))
+    settings = _request(profile=profile).settings
     monkeypatch.setenv(settings.counterpart_api_key_env, "a key")
     assert settings.counterpart_temperature is None
     provider = in_process.counterpart_source(DirectClients(), settings, "m-1").provider

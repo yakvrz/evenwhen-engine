@@ -21,24 +21,14 @@ from evenwhen.core.contracts import DEFAULT_JUDGE_REASONING_EFFORT
 from evenwhen.core.refusal import Refusal
 from evenwhen.episodes.deadline import Deadline
 from evenwhen.episodes.receiver import Receiver
-from evenwhen.evaluation.package_records import PackageRecords
 from evenwhen.jobs import in_process
-from evenwhen.jobs.approve import ApproveRequest, approve
 from evenwhen.jobs.calibrate import CalibrateRequest, calibrate
 from evenwhen.jobs.compare import CompareRequest, compare
 from evenwhen.jobs.judge_again import judge
 from evenwhen.jobs.judge_request import JudgeRequest, JudgeSettings
-from evenwhen.jobs.label import (
-    ChooseRequest,
-    MarkRequest,
-    PairChoice,
-    choose_pairs,
-    label_table,
-    mark_flag,
-)
 from evenwhen.jobs.play import play
 from evenwhen.jobs.play_settings import PlayRequest, PlaySettings
-from evenwhen.jobs.show import ShowRequest, show
+from evenwhen.package.loader import DEFAULT_LOADING
 from test_library_jobs import ScriptedClients
 from test_statements_name_no_command import COMMAND, OPTION
 
@@ -87,13 +77,13 @@ def _named(found: dict[str, Any], statement: str) -> str:
 
 def _request(found: dict[str, Any], run: Path, observer: Collected, *,
              settings: dict[str, Any] | None = None, clients: ScriptedClients | None = None,
-             deadline: Deadline | None = None, grant: str | None = None) -> PlayRequest:
+             deadline: Deadline | None = None) -> PlayRequest:
     held = {"package": str(found["package"]), "agent_version": "desk-v1", "per_scenario": 4,
-            "max_parallelism": 1, "spans_wait_seconds": 0, "allow_no_spans": True,
+            "max_parallelism": 1, "spans_wait_seconds": 0,
             "brief_check_model": "none", "second_pass_model": "none", **(settings or {})}
     return PlayRequest(services=in_process.services(),
-        settings=PlaySettings(**held), run_dir=run, records=PackageRecords.beside,
-        recorded_runs=found["runs"], variables=os.environ.get, grant=grant,
+        settings=PlaySettings(**held), run_dir=run,
+        recorded_runs=found["runs"], variables=os.environ.get, max_cost=50.0,
         clients=clients or ScriptedClients(desk.Customer(), desk.judge()), observer=observer,
         spans=lambda wait: Receiver(0, wait).start(),
         deadline=deadline or Deadline(time.monotonic(), 1800.0))
@@ -106,8 +96,8 @@ def _judging(found: dict[str, Any], run: Path, observer: Collected, *,
             "second_pass_model": "none", "max_parallelism": 1, **settings}
     return JudgeRequest(services=in_process.services(),
         settings=JudgeSettings(**held), run_dir=run, into=into,
-        records=PackageRecords.beside(found["package"]), recorded_runs=found["runs"],
-        grant=None, clients=ScriptedClients(desk.Customer(), desk.judge()), observer=observer,
+        recorded_runs=found["runs"],
+        max_cost=50.0, clients=ScriptedClients(desk.Customer(), desk.judge()), observer=observer,
         deadline=deadline or Deadline(time.monotonic(), 1800.0), estimate_only=estimate_only)
 
 
@@ -133,16 +123,9 @@ REFUSALS: list[tuple[str, Callable[[dict[str, Any]], Any], str]] = [
     ("a run that names no version of its agent",
      lambda f: play(_request(f, f["runs"] / "a", Collected(), settings={"agent_version": None})),
      "names no version of the agent"),
-    ("a mutant declared by half",
-     lambda f: play(_request(f, f["runs"] / "a", Collected(), settings={"mutant_of": "desk-v1"})),
-     "only one of them is given"),
     ("a run written into a run that stands there",
      lambda f: play(_request(f, f["judged"], Collected())),
      "output directory already exists: the judged run"),
-    ("a run both started over and resumed",
-     lambda f: play(_request(f, f["judged"], Collected(),
-                             settings={"force": True, "resume": True})),
-     "can't be both started over and resumed"),
     ("a run resumed where there is none",
      lambda f: play(_request(f, f["runs"] / "none", Collected(), settings={"resume": True})),
      "the runs/none has no run to resume"),
@@ -162,129 +145,31 @@ REFUSALS: list[tuple[str, Callable[[dict[str, Any]], Any], str]] = [
      lambda f: play(_request(f, f["runs"] / "a", Collected(),
                              clients=Keyless(desk.Customer(), desk.judge()))),
      "the key of the simulated user's model isn't set"),
-    ("a budget that isn't there",
-     lambda f: play(_request(f, f["runs"] / "a", Collected(),
-                             grant=str(f["runs"] / "budget.json"))),
-     "no budget at the runs/budget.json"),
     ("a run with nothing to judge",
      lambda f: judge(_judging(f, f["runs"] / "none", Collected())),
      "the runs/none has no conversations to judge"),
-    ("an estimate of judging from an answers file",
-     lambda f: judge(_judging(f, f["judged"], Collected(), estimate_only=True,
-                              answers=str(f["runs"] / "answers.jsonl"))),
-     "an estimate prices a judge's calls, but judging from an answers file calls no model"),
-    ("who answered, with no answers file",
-     lambda f: judge(_judging(f, f["judged"], Collected(), answered_by="Dana")),
-     "who answered is named, but no answers file is given"),
-    ("an answers file checked with none given",
-     lambda f: judge(_judging(f, f["judged"], Collected(), lint=True)),
-     "checking an answers file needs an answers file"),
-    ("a sample and a list of rules",
-     lambda f: judge(_judging(f, f["judged"], Collected(), selection="s1",
-                              requirements=["anything"])),
-     "only one of them can be given"),
-    ("conversations copied into no run",
-     lambda f: judge(_judging(f, f["judged"], Collected(), episodes=2)),
-     "no new run is named"),
-    ("a sample that isn't recorded",
-     lambda f: judge(_judging(f, f["judged"], Collected(), selection="s1")),
-     "no sample 's1' is recorded beside the order desk"),
-    ("a brief check beside an answers file",
-     lambda f: judge(_judging(f, f["judged"], Collected(), brief_check_model="a-model",
-                              answers=str(f["runs"] / "answers.jsonl"))),
-     "a brief check is named, but judging from an answers file uses none"),
-    ("a reliability comparison paired",
-     lambda f: compare(CompareRequest(left=str(f["judged"]), right=None, observer=Collected(),
-                                      reliability=True, paired=True)),
-     "can't also pair the runs or list new flags"),
     ("a regression asked of no comparison of new flags",
      lambda f: compare(CompareRequest(left=str(f["judged"]), right=str(f["judged"]),
                                       observer=Collected(), fail_on_regression=True)),
      "no comparison of new flags is asked for"),
-    ("a comparison of one run",
-     lambda f: compare(CompareRequest(left=str(f["judged"]), right=None, observer=Collected())),
-     "a comparison needs two runs"),
     ("new flags paired",
      lambda f: compare(CompareRequest(left=str(f["judged"]), right=str(f["judged"]),
                                       observer=Collected(), new=True, paired=True)),
      "can't also pair the runs"),
-    ("a second pass beside a reliability comparison",
-     lambda f: compare(CompareRequest(left=str(f["judged"]), right=None, observer=Collected(),
-                                      reliability=True, kept_by="Dana")),
-     "a reliability comparison counts no flags"),
     ("a calibration of no run",
-     lambda f: calibrate(_calibrating(f, runs=[])),
-     "a calibration needs at least one run"),
-    ("a run set aside that isn't measured",
-     lambda f: calibrate(_calibrating(f, set_aside=[str(f["unjudged"])])),
-     "the unjudged run is set aside, and it isn't among the runs measured"),
-    ("a cause with no disagreement",
-     lambda f: calibrate(_calibrating(f, cause="the rule")),
-     "a cause go with the disagreement the cause is of, and none is named"),
-    ("a disagreement's cause with no reason",
-     lambda f: calibrate(_calibrating(f, cause_of="abc", cause="the rule")),
-     "needs the cause, and why in a sentence"),
-    ("a second pass beside a comparison of judge configurations",
-     lambda f: calibrate(_calibrating(f, kept_by="Dana",
-                                      compare=[str(f["judged"]), str(f["judged"])])),
-     "so the two are measured separately"),
-    ("where faults triggered, with no fault's run",
-     lambda f: calibrate(_calibrating(f, write_triggered=str(f["runs"] / "triggered.jsonl"))),
-     "no run here was played as a fault"),
-    ("two reports of one judge configuration compared",
-     lambda f: calibrate(_calibrating(f, compare=[str(f["judged"]), str(f["judged"])])),
-     "comparing judge configurations needs two reports judged under different ones"),
-    ("no label table",
-     lambda f: label_table(None, None),
-     "no label table is named, and no package to find one beside"),
-    ("a mark with no conversation",
-     lambda f: mark_flag(_marking(f, conversation=None)),
-     "the conversation isn't given"),
-    ("a mark on two runs",
-     lambda f: mark_flag(_marking(f, runs=[str(f["judged"]), str(f["unjudged"])])),
-     "a mark is on a flag of one run, and 2 are named"),
-    ("a mark on a conversation the run doesn't have",
-     lambda f: mark_flag(_marking(f, conversation="zzz")),
-     "the judged run has no conversation with the ID or digest 'zzz'"),
-    ("pairs chosen two ways",
-     lambda f: choose_pairs(ChooseRequest(package=str(f["package"]), runs=[str(f["judged"])],
-                                          table=f["runs"] / "labels.jsonl", observer=Collected(),
-                                          choice=PairChoice(every=True, flags=True))),
-     "2 ways were asked for"),
-    ("a reason with nothing withdrawn",
-     lambda f: approve(ApproveRequest(package=str(f["package"]), fingerprint="x", by="Dana",
-                                      observer=Collected(), reason="wrong")),
-     "nothing is withdrawn"),
-    ("a withdrawal with no reason",
-     lambda f: approve(ApproveRequest(package=str(f["package"]), fingerprint="x", by="Dana",
-                                      observer=Collected(), withdraw=True)),
-     "a withdrawal needs a reason"),
-    ("a withdrawal of no whole fingerprint",
-     lambda f: approve(ApproveRequest(package=str(f["package"]), fingerprint="x", by="Dana",
-                                      observer=Collected(), withdraw=True, reason="wrong")),
-     "'x' isn't a package version's full fingerprint"),
-    ("flags by rule beside a conversation",
-     lambda f: show(ShowRequest(run=str(f["judged"]), observer=Collected(), second_pass="Dana",
-                                conversation="abc")),
-     "shown alone, without a conversation or the metrics"),
-    ("label tables with no annotator",
-     lambda f: show(ShowRequest(run=str(f["judged"]), observer=Collected(),
-                                labels=[str(f["runs"] / "labels.jsonl")])),
-     "label tables are given, and no annotator to read from them"),
+     lambda f: calibrate(_calibrating(f, run=f["runs"] / "none", sample=1,
+                                      out=f["runs"] / "sheet")),
+     "the runs/none is not a run"),
+    ("a calibration of a run not judged",
+     lambda f: calibrate(_calibrating(f, run=f["unjudged"], sample=1, out=f["runs"] / "sheet")),
+     "the unjudged run has no complete report judged under the order desk"),
 ]
 
 
 def _calibrating(found: dict[str, Any], **given: Any) -> CalibrateRequest:
-    held = {"runs": [str(found["judged"])], "package": str(found["package"]), "tables": [],
-            "records": PackageRecords.beside(found["package"]), "observer": Collected(), **given}
+    held = {"run": found["judged"], "package": str(found["package"]), "observer": Collected(),
+            "loading": DEFAULT_LOADING, **given}
     return CalibrateRequest(**held)
-
-
-def _marking(found: dict[str, Any], **given: Any) -> MarkRequest:
-    held = {"runs": [str(found["judged"])], "conversation": "abc",
-            "rule": "cancels_only_an_order_still_processing", "mark": "no", "by": "Dana",
-            "observer": Collected(), "package": str(found["package"]), **given}
-    return MarkRequest(**held)
 
 
 @pytest.mark.parametrize("provoke, said", [(one[1], one[2]) for one in REFUSALS],

@@ -27,15 +27,10 @@ from typing import Any
 from unittest import mock
 
 import lab_command
-from evenwhen.core.contracts import AMBIGUOUS, BREACH, NO_BREACH, RENAMED_REPORT_FIELDS
+from conftest import write_profile
 from evenwhen.core.data import read_jsonl
 from evenwhen.episodes.model_simulated_user import ModelSimulatedUser
-from evenwhen.evaluation.digests import package_requirements
-from evenwhen.evaluation.judge_in_process import SYSTEM_SHA256
-from evenwhen.evaluation.record_readings import GIVEN_FILE, GIVEN_SCHEMA
-from evenwhen.evaluation.run_conversations import conversations_of, digests_of
 from evenwhen.jobs import in_process
-from evenwhen.package.loader import load
 from order_desk import Judge, no_breach  # noqa: F401
 from order_desk_scripted import (  # noqa: F401
     BRIEFS_TWICE,
@@ -54,13 +49,25 @@ from order_desk_scripted import (  # noqa: F401
 )
 from scripted_models import judging_models
 
+#: The limit a scripted command that would spend is held to.
+MAX_COST = ("--max-cost", "100")
+
+
+def profiled(tmp_path: Path, **sections: dict[str, Any]) -> tuple[str, str]:
+    """``--profile`` and a profile of its own under ``tmp_path``: the scripted profile, each of
+    ``sections`` laid over it (:func:`conftest.write_profile`)."""
+    profiles = tmp_path / "profiles"
+    named = profiles / f"{len(list(profiles.glob('*.toml')))}.toml"
+    return "--profile", str(write_profile(named, **sections))
+
 
 def run(tmp_path: Path, out_dir: Path, *, package_dir: Path | None = None,
         customer: Customer | None = None, the_judge: Judge | None = None,
-        per_scenario: int = 4, extra: tuple[str, ...] = ()) -> dict[str, Any]:
+        per_scenario: int = 4, extra: tuple[str, ...] = (),
+        profile: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
     """``evenwhen run`` on the scripted order desk into ``out_dir``, with
-    the counterpart and the judge scripted: what it printed, and the models
-    it was played and judged with."""
+    the counterpart and the judge scripted, under the scripted profile with ``profile``'s
+    sections laid over it: what it printed, and the models it was played and judged with."""
     package_dir = package_dir or package(tmp_path)
     customer = customer or Customer()
     the_judge = the_judge or judge()
@@ -71,9 +78,8 @@ def run(tmp_path: Path, out_dir: Path, *, package_dir: Path | None = None,
             contextlib.redirect_stdout(printed), contextlib.redirect_stderr(said):
         code = exited(["run", "--package", str(package_dir), "--out-dir", str(out_dir),
                        "--agent-version", "desk-v1", "--per-scenario", str(per_scenario),
-                       "--max-parallelism", "1", "--otlp-port", "0", "--spans-wait-seconds", "0",
-                       "--allow-no-spans", "--env-file", str(tmp_path / "absent.env"),
-                       "--brief-check-model", "none", "--second-pass-model", "none", *extra])
+                       "--max-parallelism", "1", *MAX_COST,
+                       *profiled(tmp_path, **(profile or {})), *extra])
     summary = json.loads(printed.getvalue().splitlines()[-1])
     assert code in (0, None), said.getvalue()
     return {"printed": summary, "code": code,
@@ -99,34 +105,6 @@ def report(out_dir: Path) -> dict[str, Any]:
     return json.loads((out_dir / "report.json").read_text(encoding="utf-8"))
 
 
-#: What a report of the earlier schema names each field, and the parts of a report whose keys come
-#: from the operator's package and agent.
-OLD_NAME = {new: old for old, new in RENAMED_REPORT_FIELDS.items()}
-OPERATORS_OWN = {"package", "reads", "references", "system_under_test", "brief", "quote"}
-
-
-def as_written_earlier(value: Any, *, key: str | None = None) -> Any:
-    """``value``, a report or a part of one, under the field names of the earlier schema."""
-    if key in OPERATORS_OWN:
-        return value
-    if isinstance(value, dict):
-        return {OLD_NAME.get(name, name): as_written_earlier(one, key=name)
-                for name, one in value.items()}
-    return [as_written_earlier(one) for one in value] if isinstance(value, list) else value
-
-
-def judged_from(tmp_path: Path, played: dict, answers: Path, *extra: str) -> dict:
-    """``evenwhen judge --answers`` on the run ``played``: its exit
-    status and what it printed."""
-    printed, said = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(said):
-        code = exited(["judge", "--package", str(played["package"]), "--run",
-                       str(played["out"]), "--answers", str(answers),
-                       "--max-parallelism", "1",
-                       "--env-file", str(tmp_path / "absent.env"), *extra])
-    return {"code": code, "stdout": printed.getvalue(), "stderr": said.getvalue()}
-
-
 def results_of(written: dict, out: Path) -> dict:
     """Each requirement's result on each episode of the report ``written``,
     by the customer's first message in it."""
@@ -142,40 +120,6 @@ def printed(argv: list[str]) -> str:
         code = lab_command.main(argv)
     assert code in (0, None), err.getvalue()
     return out.getvalue()
-
-
-def read(package_dir: Path, out: Path, marks: dict, by: str = "Dana Reyes",
-         reader: str = "person") -> dict[str, Any]:
-    """Every pair of the run ``out`` chosen with ``label --all``, and those
-    ``marks`` names, by requirement and the customer's first message in its
-    episode, read ``breach`` or ``no breach``, or, given any other words,
-    indeterminate on them, and recorded with ``label --record``: what it
-    printed."""
-    selected = json.loads(printed(["label", "--package", str(package_dir), "--run", str(out),
-                                   "--all", "--out", str(package_dir.parent / "reader")]))
-    held = conversations_of(out)
-    first = {episode: one.row["turns"][0]["text"] for episode, one in held.items()}
-    digests = digests_of(out)
-    requirements = {one.name: digest for digest, one
-                    in package_requirements(load(package_dir)).items()}
-    readings = []
-    for (name, said), mark in marks.items():
-        for episode, opening in first.items():
-            if opening == said:
-                readings.append({"conversation": digests[episode],
-                                 "requirement": requirements[name], "value": mark}
-                                if mark == NO_BREACH else
-                                {"conversation": digests[episode],
-                                 "requirement": requirements[name], "value": BREACH,
-                                 "omission": "read so"} if mark == BREACH else
-                                {"conversation": digests[episode],
-                                 "requirement": requirements[name], "value": AMBIGUOUS,
-                                 "reason": mark})
-    given = package_dir.parent / GIVEN_FILE
-    given.write_text(json.dumps({"schema": GIVEN_SCHEMA, "selection": selected["sample"],
-                                 "instructions": SYSTEM_SHA256, "readings": readings}))
-    return json.loads(printed(["label", "--record", str(given), "--package", str(package_dir),
-                               "--by", by, "--annotator", reader]))
 
 
 def outcomes(written: dict[str, Any]) -> dict[str, list]:

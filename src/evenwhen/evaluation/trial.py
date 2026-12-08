@@ -26,13 +26,9 @@ The trial is asked at a pass's first call to any model, or as soon as the pass
 has written a page to ask, of every model the
 pass can put a page to (:class:`Trial`), every model's two pages at once: a pass
 that asks no model anything asks no trial, and a model no page of the pass can go
-to, such as an audio judge with no requirement given ``RECORDING`` to hear, is
-asked none. Its replies are never kept, so every pass that asks anything asks it
+to is asked none. Its replies are never kept, so every pass that asks anything asks it
 again: two calls for each model, and up to eight where a reply must be
 asked for again, each logged, marked as the trial's, and billed as any other.
-Judged from an answers file, the trial's pages are pending pages like any
-other; while one is pending, every outcome that rests on a page is pending
-too.
 """
 from __future__ import annotations
 
@@ -57,7 +53,6 @@ from evenwhen.core.json_contracts import sha256_text
 from evenwhen.core.judge_protocol import Ambiguous
 from evenwhen.core.quotes import Quote
 from evenwhen.core.refusal import Refusal
-from evenwhen.evaluation.answered import Unanswered
 from evenwhen.evaluation.asking import NothingToRead, Reply, _ProviderFailed, asked
 from evenwhen.evaluation.judge_reply import CantTell, DidNotComeUp, NoBreach, Omission
 from evenwhen.evaluation.judging_stopped import stopped_judging
@@ -128,13 +123,11 @@ class Refusing(BaseException):
 class Seat:
     """One model a pass is set with: its stage, the seat a reason names it
     in (``the judge``, ``the brief check``), its name, by
-    :func:`~evenwhen.evaluation.judge_names.judge_name`, and whether an
-    answers file gives its replies, where a trial it fails is mended."""
+    :func:`~evenwhen.evaluation.judge_names.judge_name`."""
 
     stage: str
     seat: str
     name: str
-    answered: bool = False
 
 
 @dataclass(frozen=True)
@@ -150,19 +143,15 @@ class Failed:
 
 class Trial:
     """The trial of a pass's models, ``seats``, asked once, at the pass's
-    first call to any model (:meth:`before_asking`). Where ``refuse``, a
-    model that fails it refuses the pass; otherwise each failure is kept in
-    :attr:`failed`, as a lint reads it. A page an answers file does not
-    answer yet is kept in :attr:`pending`, whole."""
+    first call to any model (:meth:`before_asking`). A model that fails it refuses the
+    pass."""
 
-    def __init__(self, seats: Sequence[Seat], *, refuse: bool = True) -> None:
+    def __init__(self, seats: Sequence[Seat]) -> None:
         self._seats = tuple(seats)
-        self._refuse = refuse
         self._lock = threading.Lock()
         self._asked = False
         self._stopped: BaseException | None = None
         self.failed: list[Failed] = []
-        self.pending: list[str] = []
 
     def before_asking(self, providers: Mapping[str, Any]) -> None:
         """Ask the trial of every seat, once, through ``providers`` by stage,
@@ -180,7 +169,7 @@ class Trial:
                     raise
             if self._stopped is not None:
                 raise self._stopped
-            if self._refuse and self.failed:
+            if self.failed:
                 raise Refusing(refusal(self.failed))
 
     def ask_now(self, providers: Mapping[str, Any]) -> None:
@@ -201,27 +190,14 @@ class Trial:
         if not asks:
             return
         with ThreadPoolExecutor(max_workers=len(asks)) as pool:
-            came_to = [pool.submit(_tried, page, providers[seat.stage])
+            came_to = [pool.submit(_answered, page, providers[seat.stage])
                        for seat, page, _breaks in asks]
         for (seat, _page, breaks), future in zip(asks, came_to, strict=True):
-            reply, page, pending = future.result()
-            if pending:
-                self.pending += pending
-                continue
+            reply, page = future.result()
             said = wrong(reply, page, breaks=breaks)
             if said:
                 self.failed.append(Failed(seat, page.whole, said,
                                           _who(seat, providers[seat.stage], reply)))
-
-
-def _tried(page: Page, provider: Any) -> tuple[Reply | None, Page, list[str]]:
-    """What ``provider`` came to on the trial's ``page`` (:func:`_answered`), or the
-    pages an answers file leaves unanswered."""
-    try:
-        reply, page = _answered(page, provider)
-    except Unanswered as pending:
-        return None, page, list(pending.pages)
-    return reply, page, []
 
 
 def _answered(page: Page, provider: Any) -> tuple[Reply, Page]:
@@ -290,18 +266,11 @@ def _who(seat: Seat, provider: Any, reply: Reply) -> str:
 
 
 def refusal(failed: Sequence[Failed]) -> TrialRefused:
-    """The refusal of a pass whose models ``failed`` their trial, saying what
-    mends each: another model or route for a model's answer, and the answers
-    file for one the file gave."""
+    """The refusal of a pass whose models ``failed`` their trial."""
     said = "; ".join(f"{one.who}: {one.said}" for one in failed)
-    mends = [*(["judge again with another model, or through another route"]
-               if any(not one.seat.answered for one in failed) else []),
-             *(["answer the smoke test's prompts correctly in the answers file, and judge again"]
-               if any(one.seat.answered for one in failed) else [])]
-    mend = "; ".join(mends)
     return TrialRefused(
         f"judging stopped before any prompt was sent: a model failed its smoke test. {said}. "
         "Before judging starts, each model answers two built-in prompts about one fixed rule: on "
         "a conversation that clearly breaks it, the model must flag it and quote where, and on a "
         "conversation that clearly keeps it, the model must not flag it. "
-        f"{mend[:1].upper()}{mend[1:]}")
+        "Judge again with another model, or through another route")

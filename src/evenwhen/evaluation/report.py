@@ -77,18 +77,7 @@ stand over the page
 (:meth:`~evenwhen.package.outcomes.Outcome.decided_by_code`); or the judge,
 where its page decided it.
 
-Where ``calibrate --package`` made the figures of what the judging was measured
-at (`evaluation/judging_error.py`) for the package as it stands and the
-judge configuration the report was judged under, before it was judged, the report
-carries them, never later ones: it says once what planted faults measured, code's
-catches and the judge's apart, each with its counts and what they rest on, or
-unmeasured; and its agreement with each reader named, of the flags and the
-non-flags apart. A pooled clean-desk figure stands only beside its table, which
-``calibrate`` prints, so each requirement's section opens with its own counts,
-where they measure something, instead. Where no figures were made, the report
-says once that the judging is unmeasured. The figures never change an outcome.
-
-A judging pass from an answers file that leaves pages unanswered writes a
+A judging pass that leaves pages unanswered writes a
 partial report: each outcome the answers decide as any report holds it, and
 each one still waiting on a page as pending, which is no outcome, no fault
 and not can't tell. Its head says it is partial and how many outcomes are
@@ -131,7 +120,6 @@ from evenwhen.core.contracts import (
     ATTRIBUTED_TO_EVENWHEN,
     ATTRIBUTED_TO_THE_OPERATORS_SYSTEMS,
     BREACH,
-    EXPERIMENTAL,
     FIVE_ANSWERS,
     REPORT_SCHEMA,
     covered,
@@ -143,7 +131,7 @@ from evenwhen.core.refusal import RefusedValue
 from evenwhen.core.stats import wilson_ci
 from evenwhen.episodes import NON_FAILURE_STOP_REASONS, SNAPSHOT_FAILED
 from evenwhen.evaluation.report_readers import came_up, is_pending, row_for
-from evenwhen.evaluation.undecided import mutant_flagged, not_decided
+from evenwhen.evaluation.undecided import not_decided
 from evenwhen.package import metrics as quality_metrics
 from evenwhen.package.outcomes import CODE, Outcome, Verdict
 from evenwhen.package.running import Check, Fault, Read
@@ -217,8 +205,7 @@ def _charged_to(row: Mapping[str, Any]) -> str:
     return charged[0] if charged else ATTRIBUTED_TO_EVENWHEN
 
 
-def requirement_result(found: Outcome | Fault, *, decided_by: str,
-                       experimental: bool = False) -> dict[str, Any]:
+def requirement_result(found: Outcome | Fault, *, decided_by: str) -> dict[str, Any]:
     """What one requirement came to on one episode, as the report keeps it:
     its outcome, who decided it, why it did not come up, is ambiguous or can't
     tell, and whether its page got no answer, or the fault; each flag; where its
@@ -228,21 +215,17 @@ def requirement_result(found: Outcome | Fault, *, decided_by: str,
 
     ``decided_by`` is the model that answered the pages, by
     :func:`~evenwhen.evaluation.judge_names.judge_name`, and an outcome code decided is code's
-    (:meth:`~evenwhen.package.outcomes.Outcome.decided_by_code`). Where that model is the audio
-    judge, ``experimental``, an outcome it decided, and each of its flags, is marked
-    :data:`~evenwhen.core.contracts.EXPERIMENTAL`."""
+    (:meth:`~evenwhen.package.outcomes.Outcome.decided_by_code`)."""
     if isinstance(found, Fault):
         return {"requirement": found.requirement, "outcome": None,
                 "fault": {"error": found.error, "where": found.where},
                 "flags": [], "asked": []}
     by_code = found.decided_by_code()
-    marked = {EXPERIMENTAL: True} if experimental and not by_code else {}
     return {"requirement": found.requirement, "outcome": found.outcome,
-            "decided_by": CODE if by_code else decided_by, **marked,
+            "decided_by": CODE if by_code else decided_by,
             **({"reason": found.reason} if found.reason else {}),
             **({"no_answer": True} if found.no_answer else {}),
-            "flags": [{**flag_record(one), **(marked if not isinstance(one, Check) else {})}
-                      for one in found.flags()],
+            "flags": [flag_record(one) for one in found.flags()],
             **({"moments": [{**as_json(dict(one.stated)), "answer": one.answer, "why": one.why}
                             for one in found.moments]} if found.moments else {}),
             "asked": list(found.asked)}
@@ -258,11 +241,10 @@ def pending_result(requirement: str) -> dict[str, Any]:
 def flag_record(flag: Check | Verdict) -> dict[str, Any]:
     """A flag as a report keeps it: where it stands, who decided it, and the
     fields its code read on the way, for a check that was no; and, for a
-    model's verdict, none, the quote it rests on, with its span, ``from``
-    and ``to`` in seconds, where it quotes a recording, and, where it quotes
+    model's verdict, none, the quote it rests on, and, where it quotes
     the episode's turns, whose turn its words lie in, ``said_by``, the
     agent's, the counterpart's, or null for neither's
-    (:func:`~evenwhen.core.quotes.whose_turn`); or, for a breach of
+    (:func:`~evenwhen.core.quotes.said_by`); or, for a breach of
     omission, what the agent ``omitted``, standing where the run reached
     ``judge()``; or, for a breach at a moment the run handed on, the ``moment``
     as the page stated it, standing where the run handed it on, with the fields
@@ -277,9 +259,7 @@ def flag_record(flag: Check | Verdict) -> dict[str, Any]:
                 "moment": as_json(dict(flag.moment)), **({"why": flag.why} if flag.why else {}),
                 "prompt_sha256": flag.page}
     rests_on = ({"omitted": flag.omitted} if flag.quote is None else
-                {"quote": {"words": flag.quote.words, "in": flag.quote.label,
-                           **({"from": flag.quote.span[0], "to": flag.quote.span[1]}
-                              if flag.quote.span is not None else {})},
+                {"quote": {"words": flag.quote.words, "in": flag.quote.label},
                  **({"said_by": flag.said_by} if of_a_turn(flag.quote.label) else {})})
     return {"where": _placed(flag.where.file, flag.where.line), "decided_by": flag.decided_by,
             "reads": [], **rests_on,
@@ -303,11 +283,8 @@ def _placed(file: str, line: int) -> str:
 def compose_report(*, package: Any, episodes: Sequence[Mapping[str, Any]],
                    receipt: Mapping[str, Any], cost: Mapping[str, Any],
                    system: Mapping[str, Any],
-                   judging_error: Mapping[str, Any] | None = None,
                    brief_check: str = "",
-                   unplayed: Sequence[Mapping[str, Any]] = (),
-                   mutant: Mapping[str, Any] | None = None,
-                   approval: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                   unplayed: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
     """The whole report: everything ``not_decided``, each planned episode not
     played, ``unplayed`` (:func:`~evenwhen.evaluation.undecided.not_played`), among them; the
     system under test, ``system``, as
@@ -328,20 +305,12 @@ def compose_report(*, package: Any, episodes: Sequence[Mapping[str, Any]],
     (:func:`~evenwhen.core.endings.as_cut_off`), ``manner`` the manner the
     episode's counterpart wrote in, None where it drew none; each may hold its ``metrics`` and
     ``metric_faults`` (:func:`~evenwhen.package.metrics.measured`).
-    ``judging_error`` is the entry of the figures beside the package for the
-    judge configuration the report was judged under
-    (:func:`~evenwhen.evaluation.package_files.judging_error_of`), None where there is none.
     ``brief_check`` is the brief check's model, by
     :func:`~evenwhen.evaluation.judge_names.judge_name`, where one read each episode's brief: the
     report counts the episodes whose counterpart followed its brief, did not, or left it on can't
     tell, and each scenario's roll-up counts its own and lists the episodes it is not tested
     on, where the counterpart's departure kept the conversation from the
-    situation its brief is built around (:func:`_not_tested`). ``mutant``,
-    where the run declared its agent a mutant, is ``{"agent_version", "of",
-    "breaks"}``, and the report says where a requirement it breaks was flagged, and what
-    leaves it not decided where something does (:func:`mutant_flagged`).
-    ``approval`` is the approval of the package version it was judged under
-    (:func:`~evenwhen.evaluation.package_files.approval_of`), None where there is none."""
+    situation its brief is built around (:func:`_not_tested`)."""
     in_scope = list(receipt.get("requirements_in_scope") or
                     [one.name for one in package.requirements])
     situations = {one.name: one.situation for one in package.scenarios}
@@ -354,8 +323,6 @@ def compose_report(*, package: Any, episodes: Sequence[Mapping[str, Any]],
         "schema": REPORT_SCHEMA,
         **({"pending": waiting} if waiting else {}),
         "not_decided": not_decided(episodes, unplayed),
-        **({"mutant": mutant_flagged(mutant, episodes, in_scope, unplayed)}
-           if mutant is not None else {}),
         "package_name": package.name,
         "package": package.identity(),
         "system_under_test": dict(system),
@@ -368,8 +335,6 @@ def compose_report(*, package: Any, episodes: Sequence[Mapping[str, Any]],
         **_what_was_played(package, receipt, faults, episodes, played, manners),
         "cost": dict(cost),
         **({"brief_check": {"model": brief_check, **_briefs(episodes)}} if brief_check else {}),
-        "judging_error": dict(judging_error) if judging_error is not None else None,
-        "approval": dict(approval) if approval is not None else None,
         **_rollups(package, in_scope, episodes, played, faults, partial=bool(waiting),
                    manners=manners),
         "conversations": [dict(one) for one in episodes],
@@ -498,10 +463,9 @@ def _tally(rows: Sequence[Mapping[str, Any]], *, partial: bool) -> dict[str, Any
     many each answer fell on, how many the system failed on, a fault or a page
     with no real answer, each kept out of the five answers; on how many it came
     up, by code and by model; in a partial report how many are pending; and, where
-    it came up on any, its share breached (:func:`breach_share`); and how many of its flags the
-    audio judge decided, ``experimental_flags``, where any did."""
+    it came up on any, its share breached (:func:`breach_share`)."""
     counts = {outcome: 0 for outcome in OUTCOMES}
-    faulted = no_answer = waiting = by_code = by_model = experimental = 0
+    faulted = no_answer = waiting = by_code = by_model = 0
     for row in rows:
         if is_pending(row):
             waiting += 1
@@ -511,7 +475,6 @@ def _tally(rows: Sequence[Mapping[str, Any]], *, partial: bool) -> dict[str, Any
             no_answer += 1
         else:
             counts[row["outcome"]] += 1
-            experimental += row["outcome"] == BREACH and row.get(EXPERIMENTAL) is True
             if came_up(row):
                 by_code += row["decided_by"] == CODE
                 by_model += row["decided_by"] != CODE
@@ -520,7 +483,6 @@ def _tally(rows: Sequence[Mapping[str, Any]], *, partial: bool) -> dict[str, Any
             "no_answer": no_answer, "system_failed": faulted + no_answer,
             "came_up": {"by_code": by_code, "by_model": by_model},
             **({"pending": waiting} if partial else {}),
-            **({"experimental_flags": experimental} if experimental else {}),
             **({"flag_rate": breach_share(counts[BREACH], counts[AMBIGUOUS], up)}
                if up else {})}
 

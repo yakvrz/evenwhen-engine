@@ -40,12 +40,13 @@ def _stall(tmp_path, mode, deadline="0.4"):
 def test_a_stalled_process_exits_and_identifies_the_wait(tmp_path, mode, location, deadline):
     result, elapsed = _stall(tmp_path, mode, deadline)
     assert result.returncode == 1 and elapsed < float(deadline) + EXITS_WITHIN
-    assert f"the {deadline}s limit from --deadline-seconds passed" in result.stderr
+    assert f"the {deadline}s deadline passed" in result.stderr
     assert location in result.stderr
     assert "in-flight" in result.stderr.lower() and "unknown" in result.stderr
     if mode == "stage":
         # The backstop names the judge that finishes the judging, with its package.
-        assert (f"`evenwhen judge --package unused --run {(tmp_path / 'run').resolve()}`"
+        assert (f"`evenwhen judge --package unused --run {(tmp_path / 'run').resolve()} "
+                "--max-cost <usd>`"
                 in result.stderr)
     if mode == "worker":
         out = tmp_path / "run"
@@ -87,11 +88,15 @@ def test_request_timeout_returns_without_waiting_for_its_transport_thread(tmp_pa
     assert "deadline" not in result.stderr
 
 
-@pytest.mark.parametrize("value", ["0", "-1", "nan", "inf"])
-def test_invalid_deadlines_refuse_before_running_a_stage(value, capsys):
-    assert main(["judge", "--package", "unused", "--run", "unused",
-                 "--deadline-seconds", value]) == 1
-    assert "finite and positive" in capsys.readouterr().err
+@pytest.mark.parametrize("value, said", [
+    ("0", "finite and positive"), ("inf", "finite and positive"),
+    ("-1", "must be a number of zero or more"), ("nan", "must be a number of zero or more")])
+def test_invalid_deadlines_refuse_before_running_a_stage(tmp_path, value, said, capsys):
+    profile = tmp_path / "profile.toml"
+    profile.write_text(f"[limits]\ndeadline_seconds = {value}\n", encoding="utf-8")
+    assert main(["judge", "--package", "unused", "--run", "unused", "--profile", str(profile),
+                 "--max-cost", "1"]) == 1
+    assert said in capsys.readouterr().err
 
 
 def test_the_checkout_launcher_preserves_successful_output():

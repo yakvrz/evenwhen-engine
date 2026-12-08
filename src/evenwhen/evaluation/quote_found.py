@@ -10,39 +10,11 @@ from typing import Any
 from evenwhen.core.contracts import BREACH, THE_REQUIREMENT
 from evenwhen.core.json_contracts import sha256_text
 from evenwhen.core.judge_protocol import Ambiguous
-from evenwhen.core.quotes import Quote, folded_label, heard_in, of_a_turn, page_names, quoted_from
+from evenwhen.core.quotes import Quote, folded_label, of_a_turn, page_names, quoted_from
 from evenwhen.evaluation.judge_reply import Departure, Moments, Omission, answer_of
 from evenwhen.evaluation.page import Page
 from evenwhen.evaluation.page_asked_again import Unfound, asked_again
-from evenwhen.package.page_labels import CONVERSATION, RECORDING, TRANSCRIPT
-
-
-def misread(output: str, page: Page) -> list[str]:
-    """What a judging pass finds wrong with ``output`` as the reply to
-    ``page``, read as every reply is read: why it cannot be read, or the
-    quote a breach or the readings of an answer of ambiguous rest on that
-    is not found where the reply says it is, and of a departure, the words
-    where the situation came up where it says it was reached. Empty where
-    nothing is, as for a breach by omission, which quotes nothing, or a reply
-    moment by moment, which rests on the moments."""
-    try:
-        answer, _why = answer_of(output, page.schema, len(page.moments))
-    except ValueError as unread:
-        return [f"the reply can't be read: {unread}"]
-    if isinstance(answer, Ambiguous):
-        return ([] if quote_found(answer.quote, page, ambiguous=True)
-                else [_unfound(answer.quote, "it gives no quote for its interpretations")])
-    if isinstance(answer, Quote) and not quote_found(answer, page):
-        return [_unfound(answer, "it gives no quote for its flag")]
-    if isinstance(answer, Departure):
-        unfound = ([] if quote_found(answer.quote, page) else [_unfound(
-            answer.quote, "it gives no quote for where the simulated user left its brief")])
-        if answer.reached_quote is not None and not came_up_found(answer.reached_quote, page):
-            unfound.append(_came_up_unfound(
-                answer.reached_quote, "it gives no quote for where the conversation reached the "
-                                      "situation its brief is built around"))
-        return unfound
-    return []
+from evenwhen.package.page_labels import CONVERSATION, TRANSCRIPT
 
 
 def rests_on_nothing(answer: Any, page: Page) -> bool:
@@ -90,7 +62,7 @@ def _unfound_quotes(answer: Any, page: Page) -> list[Unfound]:
         return [*unfound, _how_far(came_up, lambda one: came_up_found(one, page))]
     within = next(label for label in (CONVERSATION, TRANSCRIPT)
                   if folded_label(label) in page.quotable)
-    return [*unfound, Unfound(came_up.words, came_up.label, came_up.span, within=within)]
+    return [*unfound, Unfound(came_up.words, came_up.label, within=within)]
 
 
 def _how_far(quote: Quote, found: Callable[[Quote], bool]) -> Unfound:
@@ -101,7 +73,7 @@ def _how_far(quote: Quote, found: Callable[[Quote], bool]) -> Unfound:
             if any(char.isalnum() for char in one.group())]
     start = next((words[:end] for end in reversed(ends) if words[end:].strip()
                   and found(replace(quote, words=words[:end]))), "")
-    return Unfound(words, quote.label, quote.span, start=start)
+    return Unfound(words, quote.label, start=start)
 
 
 def flagged_by(page: Page, kept: Mapping[str, Mapping[str, Any]]) -> bool | None:
@@ -160,17 +132,11 @@ def quote_found(quote: Quote, page: Page, *, ambiguous: bool = False) -> bool:
     the label it names; and, for the words the readings of an answer of
     ``ambiguous`` rest on, in the requirement too, named
     :data:`~evenwhen.core.contracts.THE_REQUIREMENT`. A breach
-    rests on evidence, which the requirement is not. A quote of a spoken
-    episode's recording is found where its span lies within the recording the
-    page is sent with and its words are heard there
-    (:func:`~evenwhen.core.quotes.heard_in`). A quote of the episode's turns
+    rests on evidence, which the requirement is not. A quote of the episode's turns
     may carry the page's layout of them, the headings of its turns and their
     times, which separate its fragments
     (:func:`~evenwhen.core.quotes.quoted_from`)."""
     label = folded_label(quote.label)
-    if label == folded_label(RECORDING):
-        return (page.heard is not None and quote.span is not None
-                and heard_in(quote.words, quote.span, page.heard.words, page.heard.seconds))
     texts = page.quotable.get(label, ())
     if ambiguous and label == folded_label(THE_REQUIREMENT):
         texts = (*texts, *page.asked)

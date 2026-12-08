@@ -1,7 +1,29 @@
 # Status and limitations
 
-Evenwhen is an alpha. This page says what in this version has evidence behind it, what doesn't
-yet, and the known defects. It's reviewed at every release.
+This page says what version 1.0 covers, what has evidence behind it, what doesn't yet, and the
+known defects. It's reviewed at every release.
+
+## What 1.0 covers
+
+Version 1.0 makes the command line, the package format and the files a run writes stable:
+
+- **The 13 commands** and their flags as `evenwhen --help` lists them: `init`, `validate`,
+  `tools`, `skills`, `standards`, `run`, `judge`, `show`, `report`, `compare`, `verify`,
+  `recheck` and `calibrate`. Settings that aren't flags, such as each model's route, key,
+  temperature and reasoning effort, the second pass, the transcriber and tracing, are read from
+  the profile ([Models](../concepts/models-operated.md)).
+- **The package format**: `agent.py`, `environment.py`, `requirements.py`, `scenarios.py`,
+  `registration.json`, `metrics.py` and `citations.json`, written in the authoring API
+  ([Authoring API](../reference/authoring-api.md)).
+- **The standards** at version 1 ([Standards](../reference/standards.md)).
+- **The stored files** at schema version 1 ([Stored file schemas](../reference/schemas.md)). Files
+  written before 1.0 are not read: play such a run again.
+- **Spending.** `run --estimate` and `judge --estimate` need no key and spend nothing. A real run
+  or judging needs `--max-cost`: it's refused if the estimate's upper bound is above that figure,
+  and it stops when what it has spent reaches it.
+
+Versions follow semantic versioning: a command line, package or profile that works on 1.0 works
+on every later 1.x version.
 
 ## What has evidence
 
@@ -24,106 +46,61 @@ yet, and the known defects. It's reviewed at every release.
   verifies, and its report renders. Outside the test suite, one registered agent has been run: a
   coding agent given only this documentation connected a retail support service through
   `registration.json`, with hooks to set up, read records and tear down, and ran and judged 12
-  scenarios on it. That was on an earlier version.
+  scenarios on it. That was on a version before 1.0.
 - **Checking a run's evidence.** `verify` checks every file a run recorded against its fingerprint.
   `recheck` runs each rule's code again on a run's recorded conversations and snapshots, and finds
   each quote from a model's answer on the prompt its call log has. Its tests use runs judged end to
   end with every model scripted, both untouched and with a report's result or quote changed after
-  the run. `export` writes a judged run as a record with a `check.py` that checks it using only Python's
-  standard library. Its tests use a chat run and a spoken run, both untouched and with a file, a quote
-  and a result changed in the record.
+  the run.
+- **The spending limit.** The tests run scripted models whose calls are billed at known prices:
+  a run is refused before any call when the estimate's upper bound is above `--max-cost`, and a
+  run stops within one call of reaching it.
 
 ## What doesn't have evidence yet
 
+- **Packages written outside the project.** No one outside the project has written a package.
+  Every package run against a real agent, written or spoken, was written within the project.
 - **A model's judgment of a prompt.** `recheck` can't check whether a quote from a model's answer
-  shows what the answer says it does. That's the model's judgment, measured on the injected faults
-  of the package's mutants and on labelled flags.
+  shows what the answer says it does. That's the model's judgment. `calibrate` measures it against
+  a person's answers on a sample of a run; no such measurement has been published for 1.0.
 - **The brief check's reading of a conversation.** On 99 recorded conversations with known answers,
   the brief check got the decision whether the conversation tested its scenario right on 96, and
-  marked none untested that had tested it. That was measured before the latest change to its prompt, which keeps an answer
-  that the conversation never reached its situation when the answer comes with no quote. On the
-  one recorded call whose brief told the caller to pause in the middle of a sentence, the caller
-  didn't, and the brief check didn't notice.
-- **Running the airline example.** Evenwhen's source tree, but not the installed package, has an airline example:
-  its support service and its package, which loads and passes `validate`. No run of it has been played
-  or judged on this version.
-- **A spoken conversation's timing, transcription and voice checks.** A call's timing is read from
-  the energy of each track, and hasn't been compared with times marked by hand. An utterance ends
-  0.12 seconds after its last frame of speech, a hangover that keeps the quiet end of the last
-  syllable and is set to agree with a neural voice activity detector and the transcriber's word
-  times. It ends sooner at the first frame with no sound at all, as where the agent stops at once
-  and the audio it hadn't played is dropped, and where the other side starts speaking. On 168
-  edited copies of 11 recorded calls, each with one fault, or one case the rule should pass,
-  injected at a known time, the code of the 11 timing rules reached the expected outcome on all
-  168. Where the agent's audio was stopped at a known moment, the end of its speech was read within
-  20 milliseconds on 31 of 32 copies, a median of 10 milliseconds late; the other stop fell in a
-  quiet part of a word and was read 58 milliseconds early. A silence is the time in which neither
-  side speaks: on 91 recorded calls, `answers_in_time` hands the judge 144 late answers, none of
-  them a silence the call's own times contradict, where counting from a short reply the caller said
-  under the agent's speech stated 20 such silences, such as 9.38 seconds where the line was silent
-  for 0.70. Every injected late answer and cut-in on the 168 edited copies is caught or handed on.
-  An utterance of the caller's of a second or less with no words, such as a click, is no cut-in;
-  on those calls it occurred once.
-  On the simulated caller's side, the transcriber's word error rate was 3.7% to 4.7% on 38 recorded
-  English calls, and 5 of 20 order numbers came back with one digit wrong; the agent's side isn't
-  measured. The caller's turns now read the caller's own words wherever they played ([The words of a
-  call](../concepts/conversations.md#the-words-of-a-call)). Applied to 40 recorded calls, that
-  corrected all 5 order numbers, and 262 of 272 caller utterances read the caller's words, the
-  other 10 the transcriber's. Whether a word played is decided from the track's loudness and the
-  transcriber's words, which hasn't been checked against a listener. In Spoken conversation,
-  `keeps_one_voice` and `speaks_the_calls_language` are decided by code, with SpeechBrain's speaker
-  model (`ECAPA-TDNN`) and language identification model (VoxLingua107), which run on your machine
-  with the `voice` extra. From Spoken conversation 11, a call where none of the agent's speech is
-  long enough to check, a score between the agent's own voice and another's, one or two windows in
-  a row under 1% English, and, for the language, a call that isn't in English are left on can't
-  tell; up to version 10 the audio judge decided them. A stretch of another voice or another
-  language under about three seconds isn't decided. Code flags `keeps_one_voice` only on a score
-  lower than the agent's own voice reached on 107 recorded calls in which it kept one voice: no
-  flag by code on those calls, and 2 left undecided, a short filler, "Mm, let's see.", and three
-  seconds that were mostly one drawn-out word and a pause. Of 155 stretches of three seconds of
-  another voice spliced into recorded answers, code flags 134 and leaves 20 undecided. On the 85
-  recorded calls of the example agent with no fault, version 11 leaves `keeps_one_voice` on can't
-  tell on 12 (14%), 10 of them calls with no answer long enough to compare, and
-  `speaks_the_calls_language` on 7 (8%), all of them with no answer of three seconds. Neither model
-  has been validated beyond the project's recorded calls. The audio judge and the speech metrics
-  are built but not validated, so a report marks the audio judge's answers experimental and counts
-  its flags apart. The simulated caller hangs up once the line has been quiet for 3 seconds
-  after the agent's answer to its goodbye, or for 8 seconds if the agent doesn't answer.
-- **The judge's answers on the timing rules it is handed.** Spoken conversation's timing rules
-  hand the judge a moment where their code measured it and can't settle it, such as a late answer
-  or a silence inside a sentence. The prompt states the moment with the turns' times and words,
-  and the judge answers about that moment, quoting nothing. On 36 recorded and edited calls with
-  known answers, asked on Spoken conversation 8 and judge prompt v49, the judge flagged all 23
-  injected faults it answered on and gave no flag on the 20 calls without one. Counted moment by
-  moment, it flagged 20 of 20 moments that hold a fault and none of the 16 that don't, and the
-  second pass kept all 23 flags. That is one example agent, one voice and a handful of calls a
-  rule. On the one call with a fault on `says_numbers_in_groups`, which the audio judge decides
-  from the recording up to Spoken conversation 9, the audio judge flagged it once in three askings,
-  and in the last asking didn't answer within its time limit in four tries. From version 10, code
-  decides it on the words the agent spoke, heard with a speech recogniser that writes numbers as
-  they were said: on the 67 recorded calls where the agent said a number of four or more digits, it
-  flags that call on both numbers said as one, every time, flags no other call, and leaves 3 calls
-  on can't tell, where the words heard don't hold the number. That is one recorded call known to
-  break the rule, and one voice; other ways of saying a code as one number, other voices and phone
-  lines aren't measured. On 91 recorded calls, an independent reading
-  of the audio agrees with the outcomes of version 8's timing rules except for three stated
-  figures that are 0.16 to 0.53 seconds off, where an utterance starts on a click or a quiet
-  syllable; no outcome changes.
+  marked none untested that had tested it. That was measured before the latest change to its
+  prompt, which keeps an answer that the conversation never reached its situation when the answer
+  comes with no quote. On the one recorded call whose brief told the caller to pause in the middle
+  of a sentence, the caller didn't, and the brief check didn't notice.
+- **Running the airline example.** Evenwhen's source tree, but not the installed package, has an
+  airline example: its support service and its package, which loads and passes `validate`. No run
+  of it has been played or judged on this version.
+- **A spoken conversation's timing and transcription.** A call's timing is read from the energy of
+  each track, and hasn't been compared with times marked by hand. On 168 edited copies of 11
+  recorded calls, each with one fault, or one case the rule should pass, injected at a known time,
+  the code of the 11 timing rules reached the expected outcome on all 168. Where the agent's audio
+  was stopped at a known moment, the end of its speech was read within 20 milliseconds on 31 of 32
+  copies. On the simulated caller's side, the transcriber's word error rate was 3.7% to 4.7% on 38
+  recorded English calls; the agent's side isn't measured. Whether a word played is decided from
+  the track's loudness and the transcriber's words, which hasn't been checked against a listener.
+- **The voice and language rules.** In Spoken conversation, `keeps_one_voice` and
+  `speaks_the_calls_language` are decided by code with SpeechBrain's speaker model and language
+  identification model, which run on your machine with the `voice` extra. On 107 recorded calls in
+  which the agent kept one voice, code flagged none; of 155 stretches of three seconds of another
+  voice spliced into recorded answers, it flagged 134 and left 20 undecided. A stretch of another
+  voice or another language under about three seconds isn't decided. Neither model has been
+  validated beyond the project's recorded calls. The speech metrics are built but not validated.
+- **The judge's answers on the timing rules.** On 36 recorded and edited calls with known answers,
+  the judge flagged all 23 injected faults it answered on and gave no flag on the 20 calls without
+  one. That is one example agent, one voice and a handful of calls a rule. `says_numbers_in_groups`
+  is decided by code on the words the agent spoke; that rests on one recorded call known to break
+  the rule, and one voice.
 - **An agent facing a caller who answers at once or talks over it.** The simulated caller waits
-  longer than people do before it answers, and almost never talks over the agent. On the project's
-  recorded calls its median gap after the agent stopped was 1.48 seconds, where people on the phone
-  most often answer within 100 to 200 milliseconds, and 1.6% of its turn changes overlapped the
-  agent, against 30% between people (Levinson and Torreira 2015, on the Switchboard calls). A
-  scenario can cue it to cut in ([Cutting in](../concepts/scenarios.md#cutting-in)), and a cue
-  doesn't guarantee a cut-in. Uncued, a run tests little of what an agent does with quick answers
-  and overlapping speech.
+  longer than people do before it answers, and almost never talks over the agent: on the project's
+  recorded calls its median gap after the agent stopped was 1.48 seconds, and 1.6% of its turn
+  changes overlapped the agent, against 30% between people (Levinson and Torreira 2015). A scenario
+  can cue it to cut in ([Cutting in](../concepts/scenarios.md#cutting-in)), and a cue doesn't
+  guarantee a cut-in.
 - **Calls over a phone or SIP line.** The engine calls an agent over the websocket connection
   alone, and refuses a phone number or SIP address in the endpoint's variable.
-- **Packages written independently.** No one outside the project has written a package. Every
-  package run against a real agent, written or spoken, was written within the project.
 
 ## Known defects
 
-- **A run judged from an answers file records no model call.** The prompts for its results are kept
-  next to the run, in `answers.json`, not in its call logs. So `recheck` reports each of those prompts
-  as sent by no call in the run's call logs.
+None known in 1.0.

@@ -142,7 +142,7 @@ def _agent_turns(turns: float) -> dict[str, Any]:
     provider/model contract and cannot establish a rate, token volume or billing arrangement, so
     its projected turns are counted separately, unmetered and outside the estimate. An operator
     paying for a development deployment must estimate its actual provider configuration
-    separately before approving that spend. The environment the agent's tools reach is the
+    separately before spending on it. The environment the agent's tools reach is the
     operator's own the same way, and is not priced here."""
     return {
         "turns": round(turns, 1),
@@ -150,8 +150,7 @@ def _agent_turns(turns: float) -> dict[str, Any]:
         "note": f"{CALLS_PER_EPISODE_BASIS}, in proportion to the simulated user's. This is a "
                 "projected count of the agent's turns only. Its provider cost is unmetered "
                 "and outside the Evenwhen estimate, and its label doesn't identify a priced "
-                "model. Estimate and approve a development deployment's provider spend "
-                "separately.",
+                "model. Estimate a development deployment's provider spend separately.",
     }
 
 

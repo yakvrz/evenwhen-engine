@@ -33,10 +33,7 @@ every requirement's run in one judging pass (:class:`Replies`): a reply kept
 from an earlier asking of the same page is read in place of asking again,
 since the same page is the same question. Requirements are judged at once,
 and a page met while another run is asking it waits for that ask and takes
-its reply; where that reply could not be read, it is asked again. A model
-that answers from a file (`evaluation/answered.py`) may not have answered a
-page yet: :class:`~evenwhen.evaluation.answered.Unanswered` names it, and the
-requirement has no outcome yet.
+its reply; where that reply could not be read, it is asked again.
 
 **The brief check** (:func:`brief_followed`) reads an episode's page of its
 own, the counterpart's brief, the situation the episode's scenario is built
@@ -66,7 +63,7 @@ from typing import Any
 from evenwhen.core.contracts import AMBIGUOUS, BREACH, CANT_TELL, DID_NOT_COME_UP, NO_BREACH
 from evenwhen.core.json_contracts import sha256_text
 from evenwhen.core.judge_protocol import Ambiguous
-from evenwhen.core.quotes import Quote, of_a_turn, whose_turn
+from evenwhen.core.quotes import Quote, of_a_turn, said_by
 from evenwhen.evaluation.ambiguous_readings import readings
 from evenwhen.evaluation.asking import Replies, _ProviderFailed, _replied
 from evenwhen.evaluation.judge_interface import FlagFound, MomentAnswered, PageRead, RuleJudged
@@ -91,8 +88,7 @@ def outcome_on(page: Page, *, seat: str, model: Any, answers: Replies | None) ->
     """What ``model``, in ``seat``, comes to on ``page``, the page of the rule it names
     (:func:`~evenwhen.evaluation.judge_pages.page_of`): its verdict, read as the module says,
     with the fingerprint of each page asked; who asked and when each page was first asked are
-    left for the caller to say. A page ``model`` has not answered is
-    :class:`~evenwhen.evaluation.answered.Unanswered`."""
+    left for the caller to say."""
     pages: list[str] = []
     try:
         for again in (False, True):
@@ -130,13 +126,9 @@ def outcome_on(page: Page, *, seat: str, model: Any, answers: Replies | None) ->
     if not quote_found(answer, page):
         return replace(judged, outcome=CANT_TELL, no_answer=True,
                        reason=_unfound(answer, f"{seat} gave no quote for its flag"))
-    heard = page.heard
-    said_by = (whose_turn(answer.words, answer.label, answer.span, page.user,
-                          heard.words if heard is not None else (),
-                          heard.seconds if heard is not None else 0.0)
-               if of_a_turn(answer.label) else None)
+    said = said_by(answer.words, answer.label, page.user) if of_a_turn(answer.label) else None
     return replace(judged, outcome=BREACH, flag=FlagFound(
-        reply.decided_by, reply.why, pages[-1], quote=answer, said_by=said_by))
+        reply.decided_by, reply.why, pages[-1], quote=answer, said_by=said))
 
 
 def _by_moment(answer: Moments, page: Page, judged: RuleJudged, seat: str,

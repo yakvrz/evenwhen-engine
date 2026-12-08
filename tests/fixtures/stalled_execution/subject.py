@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import evenwhen.cli.judge as judge_cli
 import evenwhen.cli.main as cli
 import evenwhen.cli.run_command as run_command_cli
-from conftest import FakeModel, inline_package, planned_row, write_planned
+from conftest import FakeModel, inline_package, planned_row, write_planned, write_profile
 from evenwhen.authoring import Reply
 from evenwhen.cli.printed import PRINTED
 from evenwhen.core import provider_transport
@@ -88,7 +88,9 @@ cli.STOP_GRACE_SECONDS = 0.3
 judge_cli.judge = stage
 run_command_cli.play = stage
 command = "judge" if mode in ("stage", "provider", "request_timeout") else "run"
-sys.argv = ["evenwhen", command, "--package", "unused", "--deadline-seconds", deadline]
+profile = write_profile(root.parent / "profile.toml", limits={"deadline_seconds": float(deadline)})
+sys.argv = ["evenwhen", command, "--package", "unused", "--profile", str(profile),
+            "--max-cost", "1"]
 if command == "judge":
     sys.argv += ["--run", str(root)]
 else:

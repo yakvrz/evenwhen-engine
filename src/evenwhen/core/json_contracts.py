@@ -235,6 +235,11 @@ def required_str(data: Mapping[str, Any], key: str, context: str) -> str:
     return value.strip()
 
 
+def nonblank(value: Any) -> str | None:
+    """``value`` where it is a string that isn't blank; None otherwise."""
+    return value if isinstance(value, str) and value.strip() else None
+
+
 def compact_json(value: Any) -> str:
     """Compact, deterministic JSON with unicode preserved — the canonical form
     for keying or writing a payload (``canonical_json`` escapes non-ASCII; this

@@ -109,8 +109,7 @@ it asks the customer to confirm, and it cancels the order only once they say yes
 
 Its body calls `judge()` on every call to `cancel_order`, whether or not it succeeded, so it covers
 either interpretation of "cancels". Whether the yes was taken back is left to the statement, decided
-by the judge, and the store settles it by rewriting the statement ([Clarifying a
-rule](../concepts/language.md#clarifying-a-rule)).
+by the judge, and the store settles it by rewriting the statement.
 
 ```python
 for call in cancellations():

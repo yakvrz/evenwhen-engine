@@ -13,8 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core.contracts import is_replaced_pass, run_reports
-from evenwhen.core.data import is_backup
+from evenwhen.core.contracts import run_reports
 from evenwhen.core.json_contracts import load_json_object
 from evenwhen.runs import artifacts as run_artifacts
 
@@ -101,8 +100,8 @@ def has_report(run_dir: str | Path) -> bool:
 
 
 def has_partial_report(run_dir: str | Path) -> bool:
-    """Whether the run's report is partial: some of its outcomes still wait
-    on pages its answers file does not answer."""
+    """Whether the run's report is partial: some of its outcomes still wait on pages no
+    answer has come back for."""
     return _partial(_report(run_dir))
 
 
@@ -136,21 +135,6 @@ def _whole(report: dict[str, Any] | None) -> bool:
 
 def _partial(report: dict[str, Any] | None) -> bool:
     return bool((report or {}).get("pending"))
-
-
-def exported(run_dir: str | Path) -> bool:
-    """Whether the run is one an export holds: the folder named
-    ``EXPORTED_RUN`` beside an export's manifest, a copy of a run, which
-    keeps the run's id."""
-    run_dir = Path(run_dir)
-    manifest = run_dir.parent / run_artifacts.EXPORT_MANIFEST
-    if run_dir.name != run_artifacts.EXPORTED_RUN or not manifest.is_file():
-        return False
-    try:
-        return (load_json_object(manifest, "").get("schema")
-                in run_artifacts.READABLE_EXPORT_SCHEMAS)
-    except (OSError, ValueError):
-        return False
 
 
 def run_package_name(run_dir: str | Path) -> str:
@@ -225,17 +209,14 @@ def discover_runs(root: str | Path, *,
     Then every directory under ``root`` carrying a run's lineage: a run whose
     episodes were played but never judged is still a run. Nothing under a
     directory whose name starts with a dot is a run, the conventional run dirs
-    apart: ``.archive`` exists precisely so discovery stops seeing a run, and
-    a forced run's backup holds an earlier pass of the run beside it, not
-    another run. A pass a forced run replaced keeps a copy of its lineage
-    beside its call logs, and is no run either.
+    apart: ``.archive`` exists precisely so discovery stops seeing a run.
     Deduplicated by resolved path (first occurrence wins), so a judged run is
     never re-listed as unjudged.
 
     ``unlisted``, where given, takes the run directories the walk passes over
     under any other dot-named directory, so a reader can name them and a run
     written there is never silently invisible: all but those under
-    ``.archive``, under a forced run's backup, and under a ``.evenwhen``
+    ``.archive`` and under a ``.evenwhen``
     beneath the dot-named directory, another checkout's runs.
 
     Each run's report is read once for the walk, however many of these questions
@@ -276,13 +257,11 @@ def discover_runs(root: str | Path, *,
 
     if root.is_dir():
         for lineage in root.rglob(run_artifacts.LINEAGE):
-            if is_replaced_pass(lineage.parent):
-                continue
             parts = lineage.relative_to(root).parts[:-1]
             hidden = next((at for at, part in enumerate(parts) if _hidden(part)), None)
             if hidden is not None:
                 if unlisted is not None and not any(
-                        part == ".archive" or is_backup(part) for part in parts) \
+                        part == ".archive" for part in parts) \
                         and not any(part in CONVENTIONAL_RUN_DIRS for part in parts[hidden:]):
                     unlisted.append(lineage.parent.resolve())
                 continue

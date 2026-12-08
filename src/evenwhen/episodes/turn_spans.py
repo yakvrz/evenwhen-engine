@@ -12,7 +12,6 @@ from evenwhen.episodes.receiver import SpanReceiver
 from evenwhen.episodes.traces import (
     Span,
     calls_of,
-    fault_marks_of,
     instructions_of,
     model_calls_of,
     services_of,
@@ -32,10 +31,8 @@ def reported(call: Mapping[str, Any], via: str) -> dict[str, Any]:
 
 def attach_spans(turns: Sequence[dict[str, Any]], *, receiver: SpanReceiver | None) -> bool:
     """How many spans of the agent's arrived, the services they came from, the
-    model calls they record and, where any carries one, the marks a mutant set
-    where its changed code ran (:func:`~evenwhen.episodes.traces.fault_marks_of`),
-    put on the turn whose trace they carry, accepted or failed, since a turn that
-    failed may have paid for its calls and run the changed code too; and the
+    model calls they record, put on the turn whose trace they carry, accepted or
+    failed, since a turn that failed may have paid for its calls; and the
     calls they record and the instructions they carry, with the tools, each put
     on the accepted turn whose trace it carries, where that turn's reply
     reported none.
@@ -55,9 +52,6 @@ def attach_spans(turns: Sequence[dict[str, Any]], *, receiver: SpanReceiver | No
         turn["spans"] = len(spans)
         given: dict[str, Any] = {"services": services_of(spans),
                                  "model_calls": model_calls_of(spans)}
-        marks = fault_marks_of(spans)
-        if marks:
-            given["fault_ran"] = marks
         if turn["status"] == ACCEPTED and spans:
             if not turn["calls"]:
                 given["calls"] = [reported(one, "otel") for one in calls_of(spans)]

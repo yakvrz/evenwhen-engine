@@ -1,4 +1,4 @@
-"""The standards Evenwhen publishes, as plain data: each version's rules, their sentences, the
+"""The standards Evenwhen publishes, as plain data: each standard's rules, their sentences, the
 values they leave open and their patterns, without any rule's code.
 
 This is what a package needs to take rules by name: to check the rules and values a declaration
@@ -22,12 +22,11 @@ class Pattern:
     """One rule's patterns: the scenario's ``situation``, what its ``setup``
     holds, and its ``brief``, with ``interrupts``, the share of the agent's
     responses the counterpart is cued to cut into, where the rule turns on a
-    cut-in; and the ``mutant``."""
+    cut-in."""
 
     situation: str
     setup: str
     brief: str
-    mutant: str
     interrupts: float | None = None
 
 
@@ -35,7 +34,7 @@ class Pattern:
 class ListedRule:
     """One rule of a standard: its ``name``, which names the rule a package takes; its
     ``sentence``; each parameter's :class:`~evenwhen.standards.kinds.Kind`, by name, in the
-    order its code takes them; whether it is given ``INSTRUCTIONS`` and ``RECORDING``; whether
+    order its code takes them; whether it is given ``INSTRUCTIONS``; whether
     its code can reach ``judge()`` on some conversation, ``reaches_judge``; where its code is
     defined, ``where``, its file and its first line as a requirement's is; and its ``pattern``."""
 
@@ -43,7 +42,6 @@ class ListedRule:
     sentence: str
     parameters: Mapping[str, Kind]
     instructions: bool
-    recording: bool
     reaches_judge: bool
     where: Where
     pattern: Pattern
@@ -64,15 +62,13 @@ class ListedRule:
 class ListedStandard:
     """One version of a standard: its ``name``, its ``version``, its rules under its headings,
     in its order, ``sections`` each ``(heading, rules)``, the heading empty where it has one
-    section; the fingerprints of its text and its code; and what it ``changed`` from the
-    version before it, empty for a standard's first."""
+    section; and the fingerprints of its text and its code."""
 
     name: str
     version: int
     sections: tuple[tuple[str, tuple[ListedRule, ...]], ...]
     text_sha256: str
     code_sha256: str
-    changed: str = ""
 
     @property
     def label(self) -> str:
@@ -130,7 +126,7 @@ class ListedStandard:
 
 @dataclass(frozen=True)
 class Listing:
-    """Every standard Evenwhen publishes, each version, in the order a reader meets them."""
+    """Every standard Evenwhen publishes, in the order a reader meets them."""
 
     standards: tuple[ListedStandard, ...]
 
@@ -153,12 +149,3 @@ class Listing:
                     f"{listed([repr(one) for one in self.names()])}")
         return (f"Evenwhen publishes no version {version} of {name!r}. It publishes "
                 f"{'version' if len(versions) == 1 else 'versions'} {listed(versions)}")
-
-    def current(self) -> dict[str, ListedStandard]:
-        """The newest version of each standard, by its name, in the order a reader meets
-        them."""
-        newest: dict[str, ListedStandard] = {}
-        for one in self.standards:
-            if one.name not in newest or one.version > newest[one.name].version:
-                newest[one.name] = one
-        return newest

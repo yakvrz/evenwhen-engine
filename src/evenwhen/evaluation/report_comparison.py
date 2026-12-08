@@ -6,7 +6,6 @@ from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from evenwhen.core.contracts import (
-    READABLE_REPORT_SCHEMAS,
     REPORT_SCHEMA,
     SIDE_BY_SIDE_SCHEMA,
 )
@@ -59,12 +58,10 @@ def _side_of(row: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def compare_runs(left: Mapping[str, Any], right: Mapping[str, Any], *,
-                 second_pass: Mapping[str, Any] | None = None,
-                 experimental: Mapping[str, int] | None = None) -> dict[str, Any]:
+                 second_pass: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Two runs side by side, by requirement and by scenario, ``second_pass`` naming the pass
     their flags were counted after, if any
-    (:func:`~evenwhen.evaluation.comparison_text.flags_counted`), ``experimental`` how many
-    flags from the audio judge each side holds, counted as can't tell, each stage whose model
+    (:func:`~evenwhen.evaluation.comparison_text.flags_counted`), each stage whose model
     differs between the two (:func:`~evenwhen.evaluation.models_run_on.models_differ`), and, where
     either holds quality metrics, each figure over the run, None
     on a side that has none: what moved. No
@@ -73,7 +70,7 @@ def compare_runs(left: Mapping[str, Any], right: Mapping[str, Any], *,
     open. A report of another schema, which has no roll-up to read, is refused
     by name, and so is a partial report."""
     for side, report in (("left", left), ("right", right)):
-        if report.get("schema") not in READABLE_REPORT_SCHEMAS:
+        if report.get("schema") != REPORT_SCHEMA:
             raise RefusedValue(f"the {side} run's report is of schema {report.get('schema')!r}, "
                                f"and this comparison reads {REPORT_SCHEMA}")
         refuse_partial(report, f"the {side} run's report")
@@ -91,11 +88,8 @@ def compare_runs(left: Mapping[str, Any], right: Mapping[str, Any], *,
         return by((report.get("metrics") or {}).get("figures") or [], "metric")
 
     def side(report: Mapping[str, Any]) -> dict[str, Any]:
-        mutant = report.get("mutant")
         return {"package_name": report["package_name"],
                 "not_decided": len(report["not_decided"]),
-                "mutant": None if mutant is None else {
-                    field: mutant[field] for field in ("agent_version", "of", "breaks")},
                 "run_summary": dict(report["run_summary"])}
 
     lm, rm = figures(left), figures(right)
@@ -106,7 +100,6 @@ def compare_runs(left: Mapping[str, Any], right: Mapping[str, Any], *,
         "left": side(left),
         "right": side(right),
         "second_pass": None if second_pass is None else dict(second_pass),
-        "experimental": dict(experimental or {"left": 0, "right": 0}),
         "requirements": [{"requirement": name, "left": tally(lr.get(name)),
                           "right": tally(rr.get(name))}
                          for name in sorted(set(lr) | set(rr))],

@@ -1,8 +1,7 @@
 site_name: Evenwhen
 site_description: >-
-  A language for writing what an AI agent is held to as checkable requirements, the
-  means to play a package's scenarios against the agent and judge them, and to
-  check a run's evidence against them.
+  Test a chat or voice AI agent against the rules its operator writes: play
+  scenarios against it, judge each conversation, and check the evidence.
 site_url: https://yakvrz.github.io/evenwhen-engine/
 repo_url: https://github.com/yakvrz/evenwhen-engine
 docs_dir: docs
@@ -53,10 +52,8 @@ markdown_extensions:
   - pymdownx.tabbed:
       alternate_style: true
 
-# The generated API reference (reference/authoring-api.md) and the
-# standards reference (reference/standards.md) are emitted artifacts, not
-# hand-written — regenerate with scripts/build-docs.sh before
-# building.
+# reference/authoring-api.md, reference/standards.md and the worked package in
+# guides/init.md are generated: regenerate them with scripts/build-docs.sh.
 nav:
   - Home: index.md
   - Getting Started:
@@ -86,12 +83,12 @@ nav:
       - "Check a run's evidence": guides/check.md
       - Check a new version in CI: guides/ci-check.md
       - Test a voice agent: guides/voice-agent.md
-      - Operations: guides/operations.md
+      - Estimates and spending limits: guides/operations.md
   - Reference:
       - CLI reference: reference/cli.md
       - Specification: reference/specification.md
       - Glossary: reference/glossary.md
       - Authoring API (generated): reference/authoring-api.md
       - Standards (generated): reference/standards.md
-      - Artifact schemas: reference/schemas.md
+      - Stored file schemas: reference/schemas.md
       - Architecture contract: reference/architecture.md

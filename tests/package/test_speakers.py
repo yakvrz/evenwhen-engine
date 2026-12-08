@@ -20,7 +20,7 @@ from evenwhen.package.running import VoiceExtraMissing
 from evenwhen.package.speakers import scored, utterances
 from evenwhen.package.spoken import SAMPLE_RATE, SAMPLE_WIDTH
 from evenwhen.package.tracks import read_track, write_track
-from evenwhen.standards import spoken_conversation_8
+from evenwhen.standards import spoken_conversation
 from hosted import by_code_on
 
 #: The stand-in encoder's voices, by the amplitude a clip holds: two at right angles, and one
@@ -145,9 +145,9 @@ def _recorded_call(episode: str):
 
 
 def _comes_to(row, run):
-    """What ``keeps_one_voice`` of Spoken conversation 8 comes to by code on the call ``row``, its
+    """What ``keeps_one_voice`` of Spoken conversation comes to by code on the call ``row``, its
     recording read from under ``run``."""
-    standard = spoken_conversation_8.STANDARD
+    standard = spoken_conversation.STANDARD
     [voice] = standard.adopted([one.name for one in standard.rules if one.name != "keeps_one_voice"],
                                {}, ("the desk", "the customer"))
     recorded = as_recorded(row, [{}] * len(row["speech"]["snapshots"]), {},

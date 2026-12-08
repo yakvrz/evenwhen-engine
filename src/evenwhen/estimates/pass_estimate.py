@@ -10,12 +10,10 @@ from typing import Any
 from evenwhen.core.call_log import now_iso
 from evenwhen.core.contracts import (
     BRIEF_CHECK_STAGE,
-    HEARING_STAGE,
     JUDGE_STAGE,
     PASS_ESTIMATE_SCHEMA,
 )
 from evenwhen.estimates import recorded_runs, token_priors
-from evenwhen.estimates.call import hearing_estimate
 from evenwhen.estimates.judging import brief_checking_estimate, judging_estimate
 from evenwhen.estimates.pages import (
     asked_again_share,
@@ -78,10 +76,7 @@ def pass_estimate(package: Package, run_path: Path,
     conversation of ``rows``
     (:func:`~evenwhen.estimates.pages.recorded_rows`) put to it; where a brief check reads the
     briefs, its page for each judged episode whose page it has not answered there
-    (:func:`briefs_of_a_pass`); where the audio judge is named, the
-    pages of the requirements given ``RECORDING`` on the spoken episodes,
-    asked of it in place of the judge, each sent with its recording
-    (:func:`hearing_estimate`); and the trial's calls of each model where
+    (:func:`briefs_of_a_pass`); and the trial's calls of each model where
     the pass asks anything (:func:`with_the_trial`), unless ``tried``, where
     another part of the same pass's estimate prices them.
     The second pass ``judges`` names is priced from what it assumes of every page the judge is
@@ -92,33 +87,19 @@ def pass_estimate(package: Package, run_path: Path,
     ``judges`` names the judge and the brief check, and ``at_once`` how many calls the pass
     makes at a time."""
     judge_model, effort = judges.judge.model, judges.judge.reasoning_effort
-    brief_check, hearing, second_pass = judges.brief_check, judges.hearing, judges.second_pass
+    brief_check, second_pass = judges.brief_check, judges.second_pass
     judge = judge_name(judge_model, effort)
     runs = [source] if source is not None else recorded_runs.package_runs(runs_root,
                                                                         package.identity())
     priors = _token_priors(package, runs_root, source, judges)
-    judged, every_page = pages_put(package, rows)
-    heard_put = [one for one in every_page
-                 if hearing is not None and one[1].recording and one[0].speech]
-    put = (judged, [one for one in every_page
-                    if not (hearing is not None and one[1].recording and one[0].speech)])
+    put = pages_put(package, rows)
     pages = with_asked_again(
         pages_of_a_pass(run_path, put, judge=judge),
         *asked_again_share(runs, (judge_model, effort), JUDGE_STAGE))
     briefs = (briefs_of_a_pass(package, run_path, rows, brief_check=judge_name(
         brief_check.model, brief_check.reasoning_effort))
         if brief_check is not None else None)
-    heard_pages_of_a_pass = None
-    if heard_put and hearing is not None:
-        hears = judge_name(hearing.model, hearing.reasoning_effort)
-        heard_pages_of_a_pass = pages_of_a_pass(run_path, (judged, heard_put), judge=hears,
-                                                stage=HEARING_STAGE)
-    asks = not tried and (pages.calls > 0
-                          or any(one is not None and one.calls > 0
-                                 for one in (briefs, heard_pages_of_a_pass)))
-    hearing_blocks = (_hearing_blocks(runs, heard_pages_of_a_pass, hearing, heard_put, asks,
-                                      priors)
-                      if heard_pages_of_a_pass is not None and hearing is not None else {})
+    asks = not tried and (pages.calls > 0 or (briefs is not None and briefs.calls > 0))
     judging = judging_estimate(with_the_trial(pages, asks), judges.judge, token_priors=priors)
     brief_checking = (brief_checking_estimate(with_the_trial(briefs, asks), brief_check,
                                               token_priors=priors)
@@ -129,12 +110,10 @@ def pass_estimate(package: Package, run_path: Path,
     return {"estimate": {"conversations": played, "judging": judging,
                          **({"brief_checking": brief_checking}
                             if brief_checking is not None else {}),
-                         **hearing_blocks,
                          **({"second_pass": re_reading} if re_reading is not None else {}),
-                         **_wall_clock(at_once, judging, brief_checking,
-                                       *hearing_blocks.values()),
+                         **_wall_clock(at_once, judging, brief_checking),
                          "cost_usd": cost_usd(0.0, 0.0, 0.0, judging, brief_checking,
-                                              *hearing_blocks.values(), re_reading)}}
+                                              re_reading)}}
 
 
 def _token_priors(package: Package, runs_root: Path | None, source: Path | None,
@@ -152,17 +131,6 @@ def _token_priors(package: Package, runs_root: Path | None, source: Path | None,
                  BRIEF_CHECK_STAGE: (BRIEF_LAYOUT_VERSIONS,)},
         rows=reading_pages([(judge_model, judges.judge.reasoning_effort)]),
         prefixes=prefixes(package))
-
-
-def _hearing_blocks(runs: list, heard_pages: Any, hearing: PricedModel, heard_put: list,
-                    asks: bool, priors: Mapping[str, Any]) -> dict[str, Any]:
-    """The audio judge's blocks of the estimate, its calls each priced at the recordings'
-    average length (:func:`hearing_estimate`)."""
-    seconds = [page.heard.seconds for _, _, page in heard_put if page.heard is not None]
-    return hearing_estimate(
-        runs, heard_pages, hearing,
-        seconds=sum(seconds) / len(seconds) if seconds else 0.0, asks=asks,
-        token_priors=priors)
 
 
 def _second_pass_block(package: Package, run_path: Path, runs_root: Path | None, runs: list,

@@ -1,27 +1,23 @@
-"""One run shown: a summary of it, one of its conversations, or its quality metrics, as data and as
-text (:mod:`~evenwhen.jobs.show_text`)."""
+"""What ``show`` shows: the runs found under a directory, or one run's summary, one of its
+conversations, its quality metrics or what its model calls cost, as data and as text
+(:mod:`~evenwhen.jobs.show_text`)."""
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core.contracts import READABLE_REPORT_SCHEMAS, REPORT_SCHEMA, report_as_current
+from evenwhen.core.contracts import REPORT_SCHEMA
 from evenwhen.core.data import read_jsonl
 from evenwhen.core.json_contracts import load_json_object
 from evenwhen.core.observer import Observer
-from evenwhen.core.refusal import Refusal, RefusedValue
+from evenwhen.core.refusal import Refusal
+from evenwhen.core.report_format import counted
 from evenwhen.episodes.planned import in_planned_order
 from evenwhen.evaluation import untested
 from evenwhen.evaluation.models_run_on import models_run_on
 from evenwhen.jobs import show_text
-from evenwhen.jobs.second_pass_labels import (
-    answers_of_kept_by,
-    flags_by_rule,
-    refuse_readings_alone,
-    second_pass_counted,
-)
 from evenwhen.package.call_record import measured_in
 from evenwhen.package.loaded import refuse_stale_snapshot
 from evenwhen.package.metrics import pooled
@@ -29,6 +25,8 @@ from evenwhen.package.speech_figures import FIGURES, refuse_stale
 from evenwhen.package.transcript import transcript
 from evenwhen.runs import artifacts as run_artifacts
 from evenwhen.runs import code_revision, discovery, lineage, lineage_schema, verification
+from evenwhen.runs.cost_markdown import to_markdown
+from evenwhen.runs.cost_report import analyze_cost
 
 
 class NotShown(Refusal):
@@ -37,77 +35,92 @@ class NotShown(Refusal):
 
 @dataclass(frozen=True)
 class ShowRequest:
-    """A run to show, by its directory: with ``conversation``, the one conversation whose ID
-    starts so; with ``metrics``, its quality metrics; otherwise its summary, with its flags by
-    rule read through the second pass by ``second_pass`` whose labels are in ``labels``, or the
-    one its directory holds."""
+    """What to show: with no ``run``, the runs found under ``root``; of the run at ``run``, with
+    ``conversation``, the one conversation whose ID starts so; with ``metrics``, its quality
+    metrics; with ``cost``, what its model calls cost; otherwise its summary."""
 
-    run: str
+    run: str | None
     observer: Observer
+    root: str = "."
     conversation: str | None = None
     metrics: bool = False
-    second_pass: str | None = None
-    labels: Sequence[str] = ()
+    cost: bool = False
 
 
 @dataclass(frozen=True)
 class Shown:
-    """What a run's showing holds, as data, and as text to read."""
+    """What is shown, as data, and as text to read."""
 
-    data: Mapping[str, Any]
+    data: Any
     text: str
 
 
 def show(request: ShowRequest) -> Shown:
-    """The run shown as the request asks. A conversation the run doesn't hold, a run with no
-    conversations and metrics a run can't give raise :class:`NotShown`."""
-    read_again = _flags_read_again(request)
+    """What the request asks. A conversation the run doesn't hold, a run with no conversations
+    and metrics a run can't give raise :class:`NotShown`."""
+    if request.run is None:
+        rows = list_runs(request.root, request.observer)
+        return Shown(rows, show_text.runs_text(rows, request.root))
     if request.conversation is not None:
         return _conversation(Path(request.run), request.conversation)
     if request.metrics:
         return _metrics(Path(request.run))
-    summary, left = _summary(request.run, read_again)
+    if request.cost:
+        report = analyze_cost(request.run)
+        return Shown(report.to_dict(), to_markdown(report))
+    summary, left = _summary(request.run)
     if "report" in summary:
         held = discovery.reports_said(request.run, Path(request.run) / summary["report"])
         if held is not None:
             request.observer.status(f"note: show {held}", quotes=False)
-    return Shown(summary, show_text.summary_text(summary, left, read_again))
+    return Shown(summary, show_text.summary_text(summary, left))
 
 
-def _flags_read_again(request: ShowRequest) -> dict[str, Any] | None:
-    """The run's flags by rule and the headline figures over them, as ``calibrate`` gives a
-    clean desk of this one run, read through the second pass the request names, or the one the
-    run's directory holds; None where there is none, or the request shows one conversation or
-    the metrics. Named, a run with no whole report or none of its pairs judged is refused, and so
-    is one that plants a fault: what a fault's run flags is scored against what it was built to
-    break. Held in the run, each is said and shows nothing more."""
-    refuse_readings_alone(request.second_pass, request.labels)
-    run = Path(request.run)
-    if request.second_pass is not None:
-        if request.conversation is not None or request.metrics:
-            raise RefusedValue("the run's flags by rule read through a second pass are shown "
-                               "alone, without a conversation or the metrics",
-                               cli_statement="--second-pass shows the run's flags by rule, so it "
-                               "can't be combined with --conversation or --metrics")
-        return flags_by_rule(run, request.second_pass,
-                             answers_of_kept_by(request.second_pass, request.labels))
-    if request.conversation is not None or request.metrics:
-        return None
-    annotator, answers = second_pass_counted(request.second_pass, request.labels, [run])
-    if annotator is None:
-        return None
-    try:
-        return flags_by_rule(run, annotator, answers)
-    except Refusal as refused:
-        request.observer.status(f"note: {refused.statement}", quotes=True,
-                                advice=refused.advice,
-                                cli_statement=f"note: {refused.cli_statement}")
-        return None
+def list_runs(root: str, observer: Observer) -> list[dict[str, Any]]:
+    """One row per run found under ``root``, most recent first: its name, its package, whether
+    it was judged, when it finished and its directory. The name is its path under the root,
+    without the ``.evenwhen/runs/`` a run is usually kept under. A run whose lineage can't be
+    read is passed over and named, and so are the runs under a directory whose name starts with
+    a dot."""
+    resolved_root = Path(root).resolve()
+    rows, passed_over = [], []
+    unlisted: list[Path] = []
+    for run in discovery.discover_runs(resolved_root, unlisted=unlisted):
+        held, why = lineage_schema.discovered_lineage(run.run_dir)
+        if why is not None:
+            passed_over.append(why)
+            continue
+        try:
+            relative = run.run_dir.relative_to(resolved_root)
+        except ValueError:
+            relative = run.run_dir
+        finished = (held or {}).get("recorded_at")
+        rows.append({"name": _run_name(relative), "package": run.package,
+                     "judged": "yes" if run.judged else "partial" if run.partial else "no",
+                     "finished": (str(finished) if finished else "-")[:16],
+                     "dir": str(relative)})
+    rows.sort(key=lambda r: (r["finished"], r["name"]), reverse=True)
+    for why in passed_over:
+        observer.status(f"note: skipped a run whose {run_artifacts.LINEAGE} can't be read: "
+                        f"{why}", quotes=True)
+    if unlisted:
+        observer.status(
+            f"note: not listing {counted(len(unlisted), 'run')} under a directory whose name "
+            "starts with a dot: "
+            + ", ".join(str(run.relative_to(resolved_root)) for run in sorted(unlisted)),
+            quotes=False)
+    return rows
 
 
-def _summary(run_dir: str, read_again: dict[str, Any] | None
-             ) -> tuple[dict[str, Any], untested.Untested | None]:
-    """The run's summary, and what it did not test or detect, None where there is none."""
+def _run_name(relative: Path) -> str:
+    parts = list(relative.parts)
+    if parts[:2] == [".evenwhen", "runs"]:
+        parts = parts[2:]
+    return "/".join(parts) or str(relative)
+
+
+def _summary(run_dir: str) -> tuple[dict[str, Any], untested.Untested | None]:
+    """The run's summary, and what it did not test, None where there is none."""
     run_lineage = lineage_schema.load_lineage(run_dir)
     # The same audit `verify` runs: two surfaces disagreeing about one run's
     # provenance is the defect, whichever is right. A run whose last pass
@@ -134,7 +147,6 @@ def _summary(run_dir: str, read_again: dict[str, Any] | None
         "code_revision": code_revision.code_revision_summary(run_lineage),
         "environment": code_revision.environment_summary(run_lineage),
         "conversations": _episodes_of(run_dir),
-        **({"flags_by_rule": read_again} if read_again is not None else {}),
     }, left
 
 
@@ -144,18 +156,18 @@ def _report_of(run_dir: str) -> dict[str, Any] | None:
     path = discovery.latest_report(run_dir)
     if not path.is_file():
         return None
-    return report_as_current(load_json_object(path, str(path)))
+    return load_json_object(path, str(path))
 
 
 def _not_decided_of(run_dir: str, report: Mapping[str, Any] | None
                     ) -> tuple[dict[str, Any], untested.Untested | None]:
     """Everything the run's ``report`` left not decided and, of a whole report, what the run
-    did not test or detect (`evaluation/untested.py`); where its report is of another schema,
+    did not test (`evaluation/untested.py`); where its report is of another schema,
     why it is not read; nothing where it holds no report. Beside it, the list of what the run
-    did not test or detect, None where there is none."""
+    did not test, None where there is none."""
     if report is None:
         return {}, None
-    if report.get("schema") not in READABLE_REPORT_SCHEMAS:
+    if report.get("schema") != REPORT_SCHEMA:
         return {"why": f"its report is of schema {report.get('schema')!r}, and this version of "
                        f"Evenwhen reads {REPORT_SCHEMA}: judge the run again"}, None
     if report.get("pending"):
@@ -254,6 +266,6 @@ def _whole_report_of(run: Path) -> dict[str, Any] | None:
     path = run / run_artifacts.REPORT
     if not path.is_file():
         return None
-    report = report_as_current(load_json_object(path, str(path)))
-    return (None if report.get("pending") or report.get("schema") not in READABLE_REPORT_SCHEMAS
+    report = load_json_object(path, str(path))
+    return (None if report.get("pending") or report.get("schema") != REPORT_SCHEMA
             else report)

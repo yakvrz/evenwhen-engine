@@ -7,7 +7,6 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core.contracts import EXPERIMENTAL, label_file
 from evenwhen.core.judge_protocol import PROTOCOL_VERSION
 from evenwhen.core.observer import Message, Observer
 from evenwhen.core.refusal import cli_text_of
@@ -26,14 +25,9 @@ from evenwhen.evaluation.estimate_request import (
     judged_rows_of,
     judging_to_estimate,
 )
-from evenwhen.evaluation.judging_stopped import DeadlinePassed, SpendReached
+from evenwhen.evaluation.judging_stopped import DeadlinePassed
 from evenwhen.jobs.judging_pass import PassSetup, judging_pass
-from evenwhen.jobs.models import (
-    JudgingModels,
-    as_the_second_pass,
-    priced_judges,
-    the_hearing_model,
-)
+from evenwhen.jobs.models import JudgingModels, as_the_second_pass, priced_judges
 from evenwhen.package.loaded import Package
 from evenwhen.runs import artifacts as run_artifacts
 from evenwhen.runs import lineage
@@ -42,9 +36,9 @@ from evenwhen.runs import lineage
 def the_second_pass(setup: PassSetup, package: Package, run_path: Path, report_name: str,
                     deadline_seconds: float) -> dict[str, Any]:
     """The run's second pass, by the model ``setup`` names for it, over every flag a model
-    decided in the report ``report_name``: what ``label --flags`` chooses, asked as ``judge
-    --sample`` asks it, with the table of answers, the samples and the report at the run's
-    directory, its lock held. Where it does not finish it warns, the flags it did not read stand
+    decided in the report ``report_name``, each asked on its own page, with the table of answers,
+    the selection and the report at the run's directory, its lock held. Where it does not finish it
+    warns, the flags it did not read stand
     as not re-read, and it fails nothing: the run's own report stands whatever this comes to. What
     it came to, said and as a mapping for the job's summary. ``deadline_seconds`` is the limit
     its deadline was set at."""
@@ -66,7 +60,7 @@ def _flags_re_read(setup: PassSetup, package: Package, run_path: Path, report_na
                    annotator: str, deadline_seconds: float) -> dict[str, Any]:
     """What :func:`the_second_pass` does, and what it came to, by ``annotator``."""
     observer = setup.observer
-    table = label_file(run_path, run_artifacts.READINGS)
+    table = run_path / run_artifacts.READINGS
     report = judged_pairs.whole_report(run_path / report_name)
     selection = second_passes.second_pass_selection(package, run_path, report, annotator)
     if not selections.drawn_pairs(selection):
@@ -75,10 +69,8 @@ def _flags_re_read(setup: PassSetup, package: Package, run_path: Path, report_na
         return {"annotator": annotator, "state": "nothing to re-read", "flags": 0}
     selections.record_selection(table, selection)
     state, why, finished = _asked_of_the_annotator(
-        dataclasses.replace(setup, settings=as_the_second_pass(setup.settings),
-                            records=dataclasses.replace(setup.records, readings=table),
-                            only=None, sample=selection["id"]),
-        package, run_path, selection, deadline_seconds)
+        dataclasses.replace(setup, settings=as_the_second_pass(setup.settings), only=None),
+        package, run_path, selection, table, deadline_seconds)
     # The run's report and the pass's own are rendered again now that the pass's answers are in
     # the table: what counts as a flag, and what the pass kept and dropped.
     files = run_artifacts.report_files(run_path)
@@ -87,13 +79,11 @@ def _flags_re_read(setup: PassSetup, package: Package, run_path: Path, report_na
                                 (report_name, *([finished["artifacts"]["report"]]
                                                 if finished is not None else [])))}
     lineage.record_artifacts(run_path, {"readings": table, "selections":
-                                        label_file(run_path, run_artifacts.SELECTIONS),
-                                        **rendered},
+                                        run_path / run_artifacts.SELECTIONS, **rendered},
                              rewritten=tuple(rendered))
     answers = second_passes.second_pass_answers([run_path], annotator, report)
     came_to = readings.read_again_counts([readings.reader_came_to(pair, answers) for pair
-                                          in judged_pairs.judged_pairs(run_path, report)
-                                          if pair.row.get(EXPERIMENTAL) is not True])
+                                          in judged_pairs.judged_pairs(run_path, report)])
     confirmed, rejected, not_read = (came_to[readings.FLAG_KEPT], came_to[readings.FLAG_NOT_KEPT],
                                      came_to[readings.FLAG_NOT_READ])
     flags = confirmed + rejected + not_read
@@ -102,7 +92,7 @@ def _flags_re_read(setup: PassSetup, package: Package, run_path: Path, report_na
                         f"{annotator} confirmed {confirmed}, rejected {rejected} and did not "
                         f"re-read {not_read}.", quotes=False)
     elif why is not None:
-        _say_it_did_not_finish(observer, annotator, state, why, (confirmed, rejected, not_read))
+        _say_it_did_not_finish(observer, annotator, why, (confirmed, rejected, not_read))
     return {"annotator": annotator, "state": state, "flags": flags, "confirmed": confirmed,
             "rejected": rejected, "not_re_read": not_read, "sample": selection["id"],
             **({"report": finished["artifacts"]["report"],
@@ -111,37 +101,28 @@ def _flags_re_read(setup: PassSetup, package: Package, run_path: Path, report_na
             **({"why": why.cli_text} if why is not None else {})}
 
 
-def _say_it_did_not_finish(observer: Observer, annotator: str, state: str, why: Message,
+def _say_it_did_not_finish(observer: Observer, annotator: str, why: Message,
                            came_to: tuple[int, int, int]) -> None:
-    """Warn that the second pass by ``annotator`` was left out or stopped, ``why``, with what it
-    ``came_to``: how many flags it confirmed, rejected and did not re-read."""
+    """Warn that the second pass by ``annotator`` stopped, ``why``, with what it ``came_to``: how
+    many flags it confirmed, rejected and did not re-read."""
     confirmed, rejected, not_read = came_to
     flags = counted(confirmed + rejected + not_read, "flag")
 
     def said(reason: str) -> str:
-        if state == "left out":
-            return (f"warning: the second pass by {annotator} is left out, and no model was "
-                    f"called: {reason}. The run's {flags} from the LLM judge stay as not re-read, "
-                    "and count. Judging the run again with")
         return (f"warning: the second pass by {annotator} stopped before it finished: {reason}. "
                 f"Of the run's {flags} from the LLM judge, it confirmed {confirmed} and rejected "
                 f"{rejected}, and the other {not_read} stay as not re-read, and count. Judging the "
-                "run again with")
-    pays = ("and a larger budget pays only for the second pass." if state == "left out"
-            else "pays only for prompts not answered yet.")
-    observer.status(f"{said(why.statement)} a second pass {pays}", quotes=True,
-                    advice=f" --second-pass-model {pays}",
-                    cli_statement=said(why.cli_text))
+                "run again pays only for prompts not answered yet.")
+    observer.status(said(why.statement), quotes=True, cli_statement=said(why.cli_text))
 
 
 def _asked_of_the_annotator(asked: PassSetup, package: Package, run_path: Path,
-                            selection: Mapping[str, Any], deadline_seconds: float
+                            selection: Mapping[str, Any], table: Path, deadline_seconds: float
                             ) -> tuple[str, Message | None, Mapping[str, Any] | None]:
     """The pairs of ``selection`` asked of the second pass's model, set up as ``asked``, priced
-    now they are known and reserved under the run's budget. Where that would not fit no model is
-    asked; what stops it after that leaves what it answered recorded. How it went, ``finished``,
-    ``left out`` or ``stopped``, why where it did not finish, and the judging's result where it
-    did."""
+    now they are known, its answers recorded in ``table``; what stops it leaves what it answered
+    recorded. How it went, ``finished`` or ``stopped``, why where it did not finish, and the
+    judging's result where it did."""
     try:
         drawn = selections.drawn_in_run(selection, package, run_path)
         if not drawn:
@@ -155,24 +136,13 @@ def _asked_of_the_annotator(asked: PassSetup, package: Package, run_path: Path,
             conversations_put(package, judged_rows, chosen, drawn),
             priced_judges(asked.settings, JudgingModels(asked.settings.judge_model)),
             at_once=asked.at_once))
-        standing = asked.grants.standing_of(asked.grant, run_path, estimate,
-                                            what="the second pass", afresh=False)
-        if standing is not None and not standing[0]["fits"]:
-            return "left out", Message(f"it reserves ${standing[0]['reserves_usd']:.4f}, and the "
-                                       f"budget has ${standing[0]['left_usd']:.4f} left"), None
         return "finished", None, judging_pass(
-            asked, package, run_path,
-            JudgingModels(asked.settings.judge_model,
-                          hearing=the_hearing_model(asked.settings, chosen)),
-            estimate, selection, what="the second pass", second_pass=True,
-            judged_rows=judged_rows)
+            asked, package, run_path, JudgingModels(asked.settings.judge_model), estimate,
+            selection, readings=table, judged_rows=judged_rows)
     except DeadlinePassed:
         return "stopped", Message(f"the {deadline_seconds:g}s deadline passed"), None
     except Cancelled as cancelled:
         return "stopped", Message(f"the run stopped: {cancelled.reason}"), None
-    except SpendReached as reached:
-        return "stopped", Message(f"the next prompt would take it past the "
-                                  f"${reached.args[0]:.4f} its budget had left"), None
     except Exception as failed:
         return "stopped", Message(str(failed).rstrip("."),
                                   cli_statement=cli_text_of(failed).rstrip(".")), None

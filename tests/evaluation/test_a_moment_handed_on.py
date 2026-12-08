@@ -13,10 +13,11 @@ from evenwhen.authoring.conversation import Message, conversation
 from evenwhen.authoring.words import Requirement
 from evenwhen.core.judge_protocol import EACH_MOMENT
 from evenwhen.evaluation.judge_names import THE_JUDGE
+from evenwhen.evaluation.judge_reply import answer_of
 from evenwhen.evaluation.page_conversation import PlayedConversation
 from evenwhen.evaluation.page_moments import MOMENTS_FOUND
 from evenwhen.evaluation.page_requirement import requirement_page
-from evenwhen.evaluation.quote_found import misread
+from evenwhen.evaluation.quote_found import rests_on_nothing
 from evenwhen.evaluation.record_readings import _said_on_the_page
 from evenwhen.evaluation.report import requirement_result
 from evenwhen.evaluation.report_text import flags_said
@@ -84,6 +85,16 @@ def _page(requirement=REQUIREMENT):
     recorded = _recorded()
     run = by_code_on(requirement, recorded)
     return page_of_rule(requirement, recorded, NAMES, (requirement,), run), run
+
+
+def misread(output: str, page) -> bool:
+    """Whether ``output``, as the reply to ``page``, can't be read, or rests on a quote not
+    found where it says, as a judging pass reads every reply."""
+    try:
+        answer, _why = answer_of(output, page.schema, len(page.moments))
+    except ValueError:
+        return True
+    return rests_on_nothing(answer, page)
 
 
 def test_the_run_records_each_moment_once_with_what_the_code_read_on_the_way():
@@ -232,8 +243,8 @@ def test_a_reply_that_does_not_answer_every_moment_once_is_unreadable():
                   each(("breach", "Late."), ("no breach", "Fine."), ("no breach", "Fine.")),
                   breached("A2 has shipped."), no_breach("Both answered.")):
         assert misread(json.dumps({"review": reply}), page), reply
-    assert misread(json.dumps({"review": each(("breach", "Late."), ("no breach", "Fine."))}),
-                   page) == []
+    assert not misread(json.dumps({"review": each(("breach", "Late."), ("no breach", "Fine."))}),
+                       page)
 
 
 def test_a_rule_that_hands_on_no_moment_is_asked_as_before():

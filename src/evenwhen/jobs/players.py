@@ -10,27 +10,24 @@ from evenwhen.core.model_clients import ModelClients, SpeechModel
 from evenwhen.core.refusal import Refusal
 from evenwhen.episodes.sources import AgentSource
 from evenwhen.jobs.models import (
+    DEFAULT_MODEL,
     DEFAULT_SPOKEN_COUNTERPART_BASE_URL,
     DEFAULT_SPOKEN_COUNTERPART_KEY_ENV,
     DEFAULT_SPOKEN_COUNTERPART_MODEL,
+    profile_key,
 )
 
 #: The settings of the simulated user's model that a live session takes none of, each with the
-#: flag that names it and what it sets.
-_NOT_SPOKEN = (("counterpart_temperature", "--simulated-user-temperature", "temperature"),
-               ("counterpart_max_tokens", "--simulated-user-max-tokens", "token limit"),
-               ("counterpart_reasoning_effort", "--simulated-user-reasoning-effort",
-                "reasoning effort"),
-               ("counterpart_timeout_seconds", "--simulated-user-timeout-seconds", "time limit"))
-
-#: The flag that names the route of the simulated user's model.
-COUNTERPART_API_BASE_URL_FLAG = ("counterpart_api_base_url", "--simulated-user-api-base-url")
+#: profile key that sets it and what it sets.
+_NOT_SPOKEN = (("counterpart_temperature", "temperature", "temperature"),
+               ("counterpart_max_tokens", "max_tokens", "token limit"),
+               ("counterpart_reasoning_effort", "reasoning_effort", "reasoning effort"),
+               ("counterpart_timeout_seconds", "timeout_seconds", "time limit"))
 
 
 def counterpart_model(settings: Any) -> str:
-    """The model that plays the simulated user: the one named, else the one named outside the
-    job."""
-    return str(settings.counterpart_model or settings.counterpart_by_default)
+    """The model that plays the simulated user: the one named, else :data:`DEFAULT_MODEL`."""
+    return str(settings.counterpart_model or DEFAULT_MODEL)
 
 
 def agent_source(settings: Any, package: Any) -> AgentSource:
@@ -56,34 +53,19 @@ def spoken_counterpart_defaults(settings: Any) -> Any:
     """``settings`` with each setting of a spoken run's simulated user that is not chosen set to
     the spoken run's default, its model on OpenAI's API with its key; refused where a setting of
     the simulated user's model that a live session takes none of is chosen."""
-    for name, flag, sets in _NOT_SPOKEN:
+    for name, key, sets in _NOT_SPOKEN:
         if name in settings.chosen:
             live = "a spoken run's simulated user is a live session with no model to set"
+            where = profile_key("counterpart", key)
             raise Refusal(f"the {sets} of the simulated user's model is set, but {live}",
-                          f": drop {flag}",
-                          cli_statement=f"{flag} sets the model of a text run's simulated user, "
+                          f": remove {where} from the profile",
+                          cli_statement=f"{where} sets the model of a text run's simulated user, "
                           f"but {live}")
     defaults = {"counterpart_model": DEFAULT_SPOKEN_COUNTERPART_MODEL,
                 "counterpart_api_base_url": DEFAULT_SPOKEN_COUNTERPART_BASE_URL,
                 "counterpart_api_key_env": DEFAULT_SPOKEN_COUNTERPART_KEY_ENV}
     return dataclasses.replace(settings, **{name: value for name, value in defaults.items()
                                             if name not in settings.chosen})
-
-
-def refuse_an_unchosen_route(settings: Any) -> None:
-    """Refuse a text run whose simulated user's route was left at ``settings.unchosen_route``,
-    a route the caller says must be chosen to be used. A spoken run's simulated user is reached
-    at its own default route, so a run makes this check once it knows it plays text."""
-    route = settings.unchosen_route
-    name, flag = COUNTERPART_API_BASE_URL_FLAG
-    if route and name not in settings.chosen and settings.counterpart_api_base_url == route:
-        raise Refusal(
-            f"the simulated user's model would be reached at {route!r}, a provider base URL set "
-            "outside this run's settings, which has to be chosen for the run to use it",
-            f". Pass it explicitly ({flag}), or `unset EVENWHEN_API_BASE_URL` in your shell.",
-            cli_statement=f"EVENWHEN_API_BASE_URL={route!r} is set in your shell environment, not "
-            "by this command's --env-file or --profile, and it would silently become the provider "
-            f"base URL for: {flag}")
 
 
 def live_caller(clients: ModelClients, settings: Any) -> Any:

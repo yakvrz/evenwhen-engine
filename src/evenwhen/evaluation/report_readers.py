@@ -93,8 +93,8 @@ def refuse_partial(report: Mapping[str, Any], what: str) -> None:
         partial = (f"{what} is partial: {counted(pending(report), 'answer')} still waiting on "
                    "prompts")
         raise RefusedValue(f"{partial}. It is complete once every prompt is answered",
-                           ". Answer the prompts and judge again with `evenwhen judge --answers` "
-                           "until the report is complete", cli_statement=partial)
+                           ". Judge the run again with `evenwhen judge` to finish it",
+                           cli_statement=partial)
 
 
 def row_for(episode: Mapping[str, Any], name: str) -> Mapping[str, Any] | None:

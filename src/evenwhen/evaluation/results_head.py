@@ -16,11 +16,10 @@ from datetime import datetime
 from typing import Any
 
 from evenwhen.core import model_rates
-from evenwhen.core.contracts import BRIEF_CHECK_STAGE, HEARING_STAGE, JUDGE_STAGE, TRANSCRIBER_STAGE
+from evenwhen.core.contracts import BRIEF_CHECK_STAGE, JUDGE_STAGE, TRANSCRIBER_STAGE
 from evenwhen.core.report_format import counted, listed
 from evenwhen.episodes.reported_system import NO_SPANS_EXPORTED
 from evenwhen.evaluation.document import Abstract, Code, Fields, Para, Strong, Words, Written
-from evenwhen.evaluation.judge_names import ANSWERED_BY
 from evenwhen.evaluation.judge_setup import reader_name, setup_of
 from evenwhen.evaluation.models_run_on import simulated_user_of
 from evenwhen.evaluation.report_readers import judge_answered, rules_not_applied
@@ -35,8 +34,6 @@ from evenwhen.evaluation.results_figures import (
 )
 from evenwhen.evaluation.results_format import (
     Labels,
-    code_words,
-    experimental_flags_said,
     of_the,
     pct,
     per_scenario,
@@ -54,13 +51,8 @@ def _judge_of(report: Mapping[str, Any]) -> str | None:
     it names several."""
     rows = {one.get("model") for one in (report.get("cost") or {}).get("models") or ()
             if one.get("stage") == JUDGE_STAGE and one.get("model")}
-    return (judged_by(reader_name(setup_of(report)))
+    return (reader_name(setup_of(report))
             if len(rows) == 1 and judge_answered(report) else None)
-
-
-def judged_by(name: str) -> str:
-    """Who judged, where an answers file that names nobody stands in for a model."""
-    return "an answers file" if name == ANSWERED_BY else name
 
 
 def agent_name(report: Mapping[str, Any]) -> str:
@@ -88,10 +80,6 @@ def _version_said(ran: Run) -> list[Any]:
     report = ran.report
     played = (ran.lineage.get("config") or {}).get("agent") or {}
     version = (report.get("run") or {}).get("agent_version") or played.get("agent_version")
-    mutant = report.get("mutant")
-    if mutant is not None:
-        return [Code(str(mutant["agent_version"])), ": a copy of ", Code(str(mutant["of"])),
-                " with a fault injected on purpose to break ", *code_words(mutant["breaks"])]
     if not version:
         return ["Not named. Pass ", Code("--agent-version"), " to ", Code("evenwhen run"),
                 " to record it."]
@@ -123,11 +111,7 @@ def _conversations_said(ran: Run) -> str:
 def _judge_said(ran: Run) -> str:
     report = ran.report
     named = _judge_of(report)
-    heard = sorted({one["model"] for one in (report.get("cost") or {}).get("models") or ()
-                    if one.get("stage") == HEARING_STAGE and one.get("calls")})
     said = f"Code checks, then {named}" if named else "Code checks"
-    if heard:
-        said += f", and {listed(heard)} on the rules that need the recording"
     if ran.kept_by:
         said += f", then {ran.kept_by} on its flags"
     return said
@@ -152,7 +136,7 @@ def _model_cost_said(ran: Run) -> Words:
         said += (" The judging passes before this one: "
                  + ("not known." if earlier is None else f"{_usd4(float(earlier))}."))
     said += _agent_spend_said(ran)
-    return [said, " ", Code("evenwhen cost"), " gives the run's model cost over every pass."]
+    return [said, " ", Code("evenwhen show --cost"), " gives the run's model cost over every pass."]
 
 
 def _agent_spend_said(ran: Run) -> str:
@@ -176,7 +160,7 @@ def _usd4(usd: float) -> str:
 def _stage_named(stage: str) -> str:
     """A stage of the report's cost as a sentence names it."""
     return {"simulated_user": "simulated user", JUDGE_STAGE: "judge",
-            BRIEF_CHECK_STAGE: "brief check", HEARING_STAGE: "audio judge",
+            BRIEF_CHECK_STAGE: "brief check",
             TRANSCRIBER_STAGE: "transcriber"}.get(stage, stage.replace("_", " "))
 
 
@@ -350,18 +334,7 @@ def summary(ran: Run) -> Abstract:
                          f"{'is' if on_them == 1 else 'are'} on {counted(len(marked), 'rule')} "
                          f"that {'applies' if len(marked) == 1 else 'apply'} to nearly every "
                          "conversation."]
-    if ran.now.experimental:
-        words = [*words, f" {experimental_flags_said(ran.now.experimental)}"]
     blocks: list[Any] = [Para([Strong("Summary."), " ", *words])]
-    mutant = report.get("mutant")
-    if mutant is not None:
-        flagged = len({one["conversation_id"] for one in mutant["flagged"]})
-        blocks.append(Para([f"This version has a fault injected on purpose. A rule it breaks was "
-                            f"flagged on {flagged} of the "
-                            f"{counted(mutant['played'], 'conversation')}. That doesn't show "
-                            "the fault was detected: ", Code("evenwhen calibrate"),
-                            " counts a detection only where the fault took effect, which the "
-                            "mutant marks with ", Code("evenwhen.fault_ran"), " on its spans."]))
     if report.get("pending"):
         waiting = report["pending"]
         blocks.append(Para(f"This report is partial: {counted(waiting, 'answer')} "

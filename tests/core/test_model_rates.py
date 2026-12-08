@@ -300,10 +300,10 @@ def test_a_logged_row_is_one_line_whatever_separators_its_text_holds(tmp_path):
     assert list(logged_calls.logged_rows(log)) == rows
 
 
-def test_a_spoken_estimate_says_what_call_length_and_attempts_the_reserve_assumes():
+def test_a_spoken_estimate_says_what_call_length_and_attempts_the_high_figure_assumes():
     """On a spoken run the line after the money figures says how long each call is taken to
-    last in each figure and what share of conversations played again the reserve allows for,
-    so a reader planning a budget knows what it covers."""
+    last in each figure and what share of conversations played again the high figure allows
+    for."""
     estimate = {"cost_usd": {"usd_projected": 0.89, "usd_reserved": 1.75,
                              "usd_at_the_token_cap": 50.0},
                 "playing": {"attempts_per_episode": 2, "seconds_a_call": 92.0,
@@ -311,12 +311,12 @@ def test_a_spoken_estimate_says_what_call_length_and_attempts_the_reserve_assume
                             "calls_measured": 19, "max_call_seconds": 150.0},
                 "transcribing": {"usd": 0.07}}
     lines = render.render_estimate(estimate).splitlines()
-    assert lines[0] == ("model cost: likely $0.8900, and a budget must cover $1.7500: Evenwhen's "
-                        "model calls on your provider keys, which --budget limits. The agent's own "
+    assert lines[0] == ("model cost: likely $0.8900, $1.7500 at the high end of the measured "
+                        "spread: Evenwhen's model calls on your provider keys. The agent's own "
                         "model calls aren't included")
     assert lines[1] == (
         "  The likely figure takes each call to last 92 seconds, from this package's 19 recorded "
-        "calls; what a budget must cover takes 140 seconds, allows for 10% of the conversations "
+        "calls; the high figure takes 140 seconds, allows for 10% of the conversations "
         "being played again, as one that fails before the agent replies is, and for the "
         "judging's measured spread.")
     assert "seconds_a_call" not in render.render_estimate(estimate)

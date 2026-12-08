@@ -72,8 +72,8 @@ dry run as in judging.
 **Quality metrics** are declared in ``metrics.py``, an optional file beside the four, with
 ``@metric`` (`authoring/words.py`). It's imported last, so it can import the package's own helpers,
 and no other file may import it. It's a file of its own, outside the fingerprint, because a metric
-is no part of what a rule is: it changes no outcome, and a version's answers, its approval and its
-measured figures are all tied to the fingerprint. A report records its own sha256, so a recheck
+is no part of what a rule is: it changes no outcome, and a version's answers are tied to the
+fingerprint. A report records its own sha256, so a recheck
 knows which code gave the values it holds. The dry run runs and traces it like the requirements.
 
 **A citation** says where a rule comes from: a document and a passage, by the rule's name, in
@@ -81,8 +81,8 @@ knows which code gave the values it holds. The dry run runs and traces it like t
 alike. The document is a reference the package declares, or the agent's instructions, and the
 passage is the document's own words, whole units of it (`package/citations.py`). It's a file of its
 own because a citation is no part of what a rule is: a line in ``requirements.py`` would change
-that file's fingerprint and so the package's, and a version's answers, its approval and its
-measured figures are all tied to that fingerprint. The load reads it after every module, so no
+that file's fingerprint and so the package's, and a version's answers are tied to that
+fingerprint. The load reads it after every module, so no
 fingerprint covers it. A report copies each rule's citation (``evaluation/report.py``), and no
 prompt holds it.
 
@@ -114,8 +114,6 @@ source and the dry run, run once every declaration is in its form:
   requirement, or as the document a citation names for the agent's instructions, each naming
   where it is declared; and a reference no
   requirement gives, since no page would show it;
-- a requirement given ``RECORDING`` in a package with no voice endpoint,
-  whose episodes have no recording;
 - a scenario that names no requirement it covers, ``@scenario`` with no
   ``covers=`` among them, and a name a scenario covers that is none of
   the package's requirements, its own or a rule it keeps of a standard it
@@ -127,8 +125,7 @@ source and the dry run, run once every declaration is in its form:
   which ``standard`` refuses as it is imported, a rule named that the standard
   does not hold or named twice, a parameter of a rule taken that is not set, a
   parameter set that no rule taken uses, a value that is not one its parameter
-  takes, a rule taken that a model hearing the recording judges in a package
-  with no voice endpoint, and a rule taken whose name is one of the package's
+  takes, and a rule taken whose name is one of the package's
   own requirements, as a rule copied into the package and still taken is,
   each naming where the standard is declared;
 - an import of the package's own module inside a function, which would run
@@ -404,7 +401,7 @@ def requirement_data(requirement: Requirement) -> RequirementData:
     code = requirement.function.__code__
     return RequirementData(requirement.name, requirement.statement, requirement.section,
                            requirement.references, requirement.instructions,
-                           requirement.recording, can_reach_the_judge(requirement),
+                           can_reach_the_judge(requirement),
                            Where(code.co_filename, code.co_firstlineno, code.co_firstlineno))
 
 
@@ -531,8 +528,8 @@ def _cross_checks(read: _Read, copied: Collection[str],
     """The checks that read declarations of more than one part of the package, ``read``, each
     reason added to ``reasons``: the rules it takes from the standards it adopts, but those just
     ``copied`` into it, which it returns, the rules the scenarios cover, the references no rule
-    is given, the scenarios' source, the titles in the schemas and the rules given
-    ``RECORDING``. It returns too what the load warns of by name: what the source uses that
+    is given, the scenarios' source, and the titles in the schemas. It returns too what the load
+    warns of by name: what the source uses that
     nothing declares, the names close to a declaration, and the names the requirements'
     functions never read."""
     directory, requirements, scenarios = read.directory, read.requirements, read.scenarios
@@ -551,8 +548,7 @@ def _cross_checks(read: _Read, copied: Collection[str],
                              vars(read.scenarios_module))
     named = [*undeclared(directory, read.files, read.tools, read.records), *said,
              *read.misspelled_names, *requirements_checks.unread(read.sources)]
-    reasons += [*schema_checks.titles(read.records, read.tools, read.names), *briefing,
-                *requirements_checks.unheard(requirements, read.speaks, directory)]
+    reasons += [*schema_checks.titles(read.records, read.tools, read.names), *briefing]
     return adopted, named
 
 

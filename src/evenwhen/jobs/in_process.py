@@ -1,9 +1,8 @@
 """The services the jobs use (:class:`~evenwhen.jobs.services.Services`): the simulated user
 played by a model, the simulated caller of a spoken run on a live session, the judge whose models
 are reached through the job's clients, the estimate measured by the runs recorded beside the
-package, what a run's model calls cost, the budgets a run is held to, judging from an answers
-file, the pages a reader labels on, the library of standards and the record of a run's calls. Each
-keeps its record of a run in the run's own folder."""
+package, what a run's model calls cost, the library of standards and the record of a run's calls.
+Each keeps its record of a run in the run's own folder."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -23,10 +22,8 @@ from evenwhen.evaluation.judge_in_process import InProcessJudge
 from evenwhen.evaluation.library_in_process import InProcessLibrary
 from evenwhen.evaluation.logged_provider import Guarded
 from evenwhen.evaluation.run_records import RunRecords
-from evenwhen.jobs import grant_gate
 from evenwhen.jobs.direct_clients import DirectClients
 from evenwhen.jobs.models import (
-    AUDIO_JUDGE,
     BRIEF_CHECK,
     COUNTERPART,
     DEFAULT_COUNTERPART_TEMPERATURE,
@@ -72,8 +69,8 @@ def simulated_caller(clients: ModelClients, settings: Any) -> InProcessCaller:
 
 def judging(clients: ModelClients, settings: Judges, model: str, role: str, *,
             key_at_once: bool = True, second_pass: bool = False) -> Guarded:
-    """The judge (``role`` ``judge``), the brief check (``brief-check``) or the audio judge
-    (``audio-judge``); the second pass's model where ``second_pass``, in the judge's seat. The
+    """The judge (``role`` ``judge``) or the brief check (``brief_check``); the second pass's model
+    where ``second_pass``, in the judge's seat. The
     judge that asks it logs its calls. Where its key cannot be had, it is refused before
     anything is spent, or, without ``key_at_once``, as its first call is about to be sent, which
     is then not sent: a pass the answers kept for its run answer whole sends no call, and needs
@@ -105,7 +102,6 @@ def judge(asked: JudgeAsked) -> InProcessJudge:
         model_of(models.judge, JUDGE),
         brief_check=(model_of(models.brief_check, BRIEF_CHECK)
                      if models.brief_check is not None else None),
-        hearing=model_of(models.hearing, AUDIO_JUDGE) if models.hearing is not None else None,
         at_once=asked.at_once, records=RunRecords.beside(asked.run))
 
 
@@ -125,5 +121,5 @@ def services() -> Services:
     """Every service a job uses."""
     return Services(simulated_user=counterpart_source, judge=judge, estimates=estimates,
                     model_cost=model_cost, simulated_caller=simulated_caller,
-                    grants=grant_gate, library=InProcessLibrary(), call_record=call_record,
+                    library=InProcessLibrary(), call_record=call_record,
                     clients=DirectClients)

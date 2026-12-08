@@ -6,9 +6,8 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from evenwhen.authoring.conversation import CONVERSATION_SUBJECT
-from evenwhen.core.quotes import HEARD_WITHIN
 from evenwhen.package.outcomes import CODE
-from evenwhen.package.page_labels import CONVERSATION, RECORDING, TRANSCRIPT
+from evenwhen.package.page_labels import CONVERSATION, TRANSCRIPT
 from evenwhen.package.transcript import where_quoted
 
 #: The timing values a check reads that are moments of the conversation, by the field read.
@@ -45,8 +44,8 @@ def _moment(flag: Mapping[str, Any], shown: Sequence[Mapping[str, Any]]) -> floa
 def sits(flag: Mapping[str, Any], shown: Sequence[Mapping[str, Any]],
          items: Sequence[tuple[int, str]]) -> tuple[list[_Place], list[Mark]]:
     """Where one flag sits in a transcript: its places, and the words it marks. A check code made
-    sits at the first timing value it read. A quote of the conversation sits where its words are,
-    and a quote of a recording on the words heard in its span, or at the span's start. A flag on a
+    sits at the first timing value it read. A quote of the conversation sits where its words are. A
+    flag on a
     moment the rule's code found sits at each of its events, marking what each said. A quote of
     anything else, and an omission, sits nowhere."""
     if flag.get("decided_by") == CODE:
@@ -62,14 +61,6 @@ def sits(flag: Mapping[str, Any], shown: Sequence[Mapping[str, Any]],
     words, label = str(quote.get("words") or ""), quote.get("in")
     if label in (CONVERSATION, TRANSCRIPT):
         return where_quoted(words, shown, items)
-    if label == RECORDING and "from" in quote:
-        start, end = float(quote["from"]), float(quote["to"])
-        heard = [(at, str(one["text"])) for at, one in enumerate(shown)
-                 if "tool" not in one and one.get("started") is not None
-                 and str(one.get("text") or "").strip()
-                 and one["started"] <= end + HEARD_WITHIN and one["ended"] >= start - HEARD_WITHIN]
-        places, marks = where_quoted(words, shown, heard, calls=False)
-        return (places, marks) if places else ([("time", start)], [])
     return [], []
 
 

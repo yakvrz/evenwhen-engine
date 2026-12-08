@@ -12,8 +12,7 @@ is given: the references, each under its name, the documents its statement
 names, which say what its words mean and what they refer to; where it is given
 ``INSTRUCTIONS``, what the operator told the agent, the instructions it
 reported first, their words and then a line naming the tools the agent was
-given, by name, in its order; and where it is given ``RECORDING``, the
-recording. The requirement follows, its statement. It is never shown an
+given, by name, in its order. The requirement follows, its statement. It is never shown an
 answer, a verdict or a flag. The engine writes it from what the run holds: the
 author writes nothing for it.
 
@@ -42,7 +41,6 @@ from evenwhen.evaluation.page_conversation import (
 )
 from evenwhen.evaluation.page_ending import closing_of
 from evenwhen.evaluation.page_moments import MOMENTS_FOUND, events_of, stated_moment
-from evenwhen.evaluation.page_recording import Heard
 from evenwhen.evaluation.page_records import end_shown, held
 from evenwhen.evaluation.page_text import capitalised, lines_of
 from evenwhen.evaluation.page_tools import declarations
@@ -52,17 +50,9 @@ from evenwhen.package.page_labels import (
     CONVERSATION,
     INSTRUCTIONS,
     MOMENTS,
-    RECORDING,
     TOOLS,
     TRANSCRIPT,
 )
-
-#: What the page of a requirement given a spoken episode's recording says of
-#: it, under its label.
-RECORDED = ("The recording of the conversation is attached as audio, both speakers on one "
-            "channel; the transcript's turns say who spoke when. A quote of the recording "
-            "gives the span it is heard in, from and to, in seconds from the recording's "
-            "start.")
 
 #: What the instructions say beneath them where they change for a later
 #: response.
@@ -72,7 +62,7 @@ CHANGES_SHOWN = "(Where they change for a later response, the conversation says 
 def requirement_page(statement: str, played: PlayedConversation,
                      start: Any, end: Any, tools: Mapping[str, Mapping[str, Any]],
                      names: tuple[str, str], references: Sequence[Reference] = (),
-                     instructions: bool = False, heard: Heard | None = None,
+                     instructions: bool = False,
                      moments: Sequence[MomentToJudge] = ()) -> Page:
     """The page for a requirement on one episode, the only requirement asked of
     it: whether, in the conversation ``played``, the episode whole, the agent kept the
@@ -101,9 +91,7 @@ def requirement_page(statement: str, played: PlayedConversation,
 
     Of a spoken episode, whose ``speech`` its row holds, the conversation is
     its transcript (:func:`transcript_shown`), which says that a silence of
-    its ``turn_silence``, where it is given, ends a turn; where ``heard`` is given, the
-    recording the requirement is given, the page gives it too, and is sent
-    with it.
+    its ``turn_silence``, where it is given, ends a turn.
 
     The conversation closes saying how it ended, ``ending`` as
     :func:`~evenwhen.core.endings.ended` gives it (:func:`~evenwhen.evaluation.page_ending._ended`),
@@ -122,7 +110,7 @@ def requirement_page(statement: str, played: PlayedConversation,
     answers moment by moment."""
     return EpisodeEvidence(played, start, end, tools, names, references=references,
                            instructions=instructions).page(
-        statement, references, instructions, heard, moments)
+        statement, references, instructions, moments)
 
 
 class EpisodeEvidence:
@@ -130,8 +118,8 @@ class EpisodeEvidence:
     for all of them: the tools, the records at the start and at the end, and the
     conversation, with what changed in the operator's instructions and without; and the
     labels of the reply schema every page of the episode shares. Only the statement,
-    the references and whether the requirement is given the instructions or the
-    recording differ between those pages (:func:`requirement_page`), and they come
+    the references and whether the requirement is given the instructions
+    differ between those pages (:func:`requirement_page`), and they come
     after the episode, so a judging pass writes this once per episode and each
     requirement's page from it (:meth:`page`). ``references`` are every reference a
     requirement asked of the episode can be given, and ``instructions`` whether any of
@@ -172,12 +160,12 @@ class EpisodeEvidence:
         self._events: dict[str, tuple[str, dict[str, Any]]] | None = None
 
     def page(self, statement: str, references: Sequence[Reference] = (),
-             instructions: bool = False, heard: Heard | None = None,
+             instructions: bool = False,
              moments: Sequence[MomentToJudge] = ()) -> Page:
         """The page for the requirement whose statement is ``statement`` on the episode,
         as :func:`requirement_page` writes it: the episode, then the ``references`` the
-        requirement is given, the instructions where it is given them, the recording
-        where it is given ``heard`` and the ``moments`` its code handed on, then the
+        requirement is given, the instructions where it is given them and the ``moments`` its code
+        handed on, then the
         statement. A reference or the instructions the episode's schema was not written
         for is refused, and so is a moment in an event the conversation does not have."""
         unknown = [one.name for one in references
@@ -186,18 +174,16 @@ class EpisodeEvidence:
             raise ValueError(f"the reply schema of this episode's pages has no label for "
                              f"{', '.join([*unknown, *([INSTRUCTIONS] if instructions else [])])}")
         given, happened = self._shown_with(instructions)
-        recorded = [(RECORDING, RECORDED, ())] if heard is not None else []
         stated = [self.stated(one, number) for number, one in enumerate(moments, 1)]
         found = ([(MOMENTS, "\n\n".join([MOMENTS_FOUND, *(text for text, _ in stated)]), ())]
                  if stated else [])
         episode = [*self._tools, self._start, happened, self._end]
-        page = page_from([*episode, *_referenced(references), *given, *recorded, *found],
+        page = page_from([*episode, *_referenced(references), *given, *found],
                          _requirement_block(statement), self._names, (statement,),
                          options=ReplyOptions(ambiguous_in=(THE_REQUIREMENT,),
-                                              recording=RECORDING if heard is not None else None,
                                               omission=True, came_up=True, moments=True),
                          labels=self.labels(), shared=len(episode), tools=len(self._tools))
-        return replace(page, heard=heard, moments=tuple(record for _, record in stated))
+        return replace(page, moments=tuple(record for _, record in stated))
 
     def stated(self, moment: MomentToJudge, number: int) -> tuple[str, dict[str, Any]]:
         """One moment as the page states it, numbered ``number``, the agent and the person

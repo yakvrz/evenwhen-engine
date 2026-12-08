@@ -13,7 +13,7 @@ from evenwhen.package.host import Succeeded, value_from_json
 from evenwhen.package.library import CopyAsked, DryRunAsked, SyntheticRead, TakenDryRun
 from evenwhen.package.recorded import Recorded
 from evenwhen.package.running import can_reach_the_judge, fault_of
-from evenwhen.standards.catalog import CHANGES, STANDARDS, find
+from evenwhen.standards.catalog import STANDARDS, find
 from evenwhen.standards.copying import copied
 from evenwhen.standards.listed import ListedRule, ListedStandard, Listing
 from evenwhen.standards.patterns import PATTERNS
@@ -73,20 +73,19 @@ def _reading(asked: DryRunAsked) -> Callable[[SyntheticRead], Recorded]:
 
 def _listed(standard: Standard) -> ListedStandard:
     """``standard`` as plain data: each rule with whether its code can reach ``judge()``, where
-    its code is defined as a requirement's is, and its patterns; the fingerprints of its text and
-    its code; and what it changed from the version before it."""
+    its code is defined as a requirement's is, and its patterns; and the fingerprints of its text
+    and its code."""
     return ListedStandard(
         standard.name, standard.version,
         tuple((heading, tuple(_rule(one) for one in rules))
               for heading, rules in standard.sections),
-        standard.text_sha256, standard.code_sha256,
-        CHANGES.get((standard.name, standard.version), ""))
+        standard.text_sha256, standard.code_sha256)
 
 
 def _rule(one: Rule) -> ListedRule:
     function = bound(one, {})
     code = function.__code__
     return ListedRule(one.name, one.sentence, dict(one.parameters), one.instructions,
-                      one.recording, can_reach_the_judge(Requirement(one.name, "", function)),
+                      can_reach_the_judge(Requirement(one.name, "", function)),
                       Where(code.co_filename, code.co_firstlineno, code.co_firstlineno),
                       PATTERNS[one.name])

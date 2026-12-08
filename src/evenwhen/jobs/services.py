@@ -1,18 +1,15 @@
 """What the jobs that play, judge and estimate are given to do it: the simulated user and the
 simulated caller, the judge of each pass, the estimate and what a run's model calls cost, each built
-for the job from what it gives; what judging a set of reports took, the budgets a run is held to,
-judging from an answers file, the pages a reader labels on, the library of standards, the record of
-a run's calls and the model clients, as :func:`~evenwhen.jobs.in_process.services` builds them."""
+for the job from what it gives; the library of standards, the record of a run's calls and the model
+clients, as :func:`~evenwhen.jobs.in_process.services` builds them."""
 from __future__ import annotations
 
-import contextlib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
 from evenwhen.core.model_clients import ModelClients
-from evenwhen.core.observer import Observer
 from evenwhen.episodes.call_interface import SimulatedCaller
 from evenwhen.episodes.simulated_user import SimulatedUser
 from evenwhen.evaluation.estimate_interface import Estimating
@@ -50,24 +47,6 @@ JudgeOf = Callable[[JudgeAsked], Judging]
 EstimatesOf = Callable[[Path | None, Path], Estimating]
 
 
-class Grants(Protocol):
-    """What holds a paid command to a grant, before its first call and as it settles."""
-
-    def settling(self, observer: Observer) -> contextlib.AbstractContextManager[None]: ...
-
-    def gate(self, *, grant_path: str | None, out_dir: str | Path,
-             estimate_report: Mapping[str, Any], what: str, observer: Observer,
-             afresh: Callable[[], None] | None = None, standing: str | None = None) -> Any: ...
-
-    def close(self, reservation: Any, observer: Observer) -> None: ...
-
-    def standing_of(self, grant_path: str | None, out_dir: str | Path,
-                    estimate_report: Mapping[str, Any], *, what: str,
-                    afresh: bool) -> tuple[dict[str, Any], str] | None: ...
-
-    def bring_onto_the_bill(self, grant_path: str | None, out_dir: str | Path) -> None: ...
-
-
 @dataclass(frozen=True)
 class Services:
     """The simulated user, the judge and the estimate a job asks, what a run's model calls cost,
@@ -81,7 +60,6 @@ class Services:
     estimates: EstimatesOf
     model_cost: Callable[[Path], Mapping[str, Any]]
     simulated_caller: SimulatedCallerOf
-    grants: Grants
     library: Library
     call_record: CallRecordOf
     clients: Callable[[Callable[[], int]], ModelClients]

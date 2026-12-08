@@ -1,5 +1,4 @@
-"""A judging pass over a run's conversations, under its grant, and what
-it says when it is done."""
+"""A judging pass over a run's conversations, and what it says when it is done."""
 from __future__ import annotations
 
 import contextlib
@@ -19,18 +18,14 @@ from evenwhen.core.refusal import as_refusal
 from evenwhen.core.report_format import counted
 from evenwhen.episodes.deadline import Deadline
 from evenwhen.evaluation import judge_setup, report_readers, report_text, untested
-from evenwhen.evaluation.estimate_interface import PRICED_IN_ONE_SESSION
-from evenwhen.evaluation.judge_interface import SpendLimit
 from evenwhen.evaluation.judging import JudgingSettings, judge_run
-from evenwhen.evaluation.judging_stopped import SpendReached
-from evenwhen.evaluation.package_records import PackageRecords
 from evenwhen.evaluation.results_figures import answers_undecided, not_played_planned
 from evenwhen.evaluation.results_run import read_run, second_pass_held
 from evenwhen.jobs.models import (
     Judges,
     JudgingModels,
 )
-from evenwhen.jobs.services import Grants, JudgeAsked, Services
+from evenwhen.jobs.services import JudgeAsked, Services
 from evenwhen.package.citations import AGENTS_INSTRUCTIONS, not_in_the_instructions
 from evenwhen.package.loaded import Package
 from evenwhen.package.recorded import Recorded
@@ -41,72 +36,45 @@ from evenwhen.runs import lineage, lineage_schema
 @dataclass(frozen=True)
 class PassSetup:
     """What a judging pass works with: the models it names, the clients that reach them, where
-    it says what it does, where the package's records are kept, the table of readings its
-    answers go to among them, the folder of recorded runs its estimate learns from, None for
-    none, the grant it is reserved under,
-    None for none, how many calls it makes at a time, its deadline, the rules it judges, None
-    for every one, the sample it asks, None for none; and the services it uses
+    it says what it does, the folder of recorded runs its estimate learns from, None for none,
+    how many calls it makes at a time, its deadline, with what its caller asks to stop it
+    sooner, the rules it judges, None for every one; and the services it uses
     (:class:`~evenwhen.jobs.services.Services`)."""
 
     settings: Judges
     clients: ModelClients
     observer: Observer
-    records: PackageRecords
     recorded_runs: Path | None
-    grant: str | None
     at_once: int
     deadline: Deadline | None = None
     only: Sequence[str] | None = None
-    sample: str | None = None
     services: Services = field(kw_only=True)
-
-    @property
-    def grants(self) -> Grants:
-        """The budgets it is held to (:attr:`~evenwhen.jobs.services.Services.grants`)."""
-        return self.services.grants
 
 
 def what_the_report_states(run: str | Path, result: Mapping[str, Any]
                            ) -> tuple[dict[str, Any], untested.Untested | None]:
     """What a judged run's summary states of its report, the run at ``run``: everything not
-    decided, what the run did not test or detect (`evaluation/untested.py`), the approval of
-    the package version it was judged under, null where it is not approved, and, where its
-    agent is a mutant, where a requirement it breaks was flagged; nothing where the run was not
-    judged. Beside it, the list of what the run did not test or detect, None where it was not
+    decided and what the run did not test (`evaluation/untested.py`); nothing where the run was
+    not judged. Beside it, the list of what the run did not test, None where it was not
     judged."""
     if "not_decided" not in result:
         return {}, None
     left = untested.of_run(run, result)
-    return {"not_decided": result["not_decided"], "approval": result["approval"],
-            **left.as_json(), **({"mutant": result["mutant"]} if "mutant" in result else {})}, left
+    return {"not_decided": result["not_decided"], **left.as_json()}, left
 
 
 def say_what_the_report_states(rendered: Path, result: Mapping[str, Any],
                                left: untested.Untested, observer: Observer) -> None:
-    """Say, of a report written to ``rendered``: on how many conversations a requirement a
-    mutant breaks was flagged and how many things could hide a flag, where the run's agent is a
-    mutant; what the run did not test or detect, ``left`` (:func:`what_the_report_states`), each
-    with what deals with it; whether the package version it was judged under is approved; and how
-    many breaches it holds, how many answers it left undecided, as its summary counts them, and
-    how many planned conversations were not played, each named in ``rendered``."""
-    mutant = result.get("mutant")
+    """Say, of a report written to ``rendered``: what the run did not test, ``left``
+    (:func:`what_the_report_states`), each with what deals with it; and how many breaches it
+    holds, how many answers it left undecided, as its summary counts them, and how many planned
+    conversations were not played, each named in ``rendered``."""
     undecided = answers_undecided(result)
     unplayed = len(not_played_planned(result))
-    if mutant is not None:
-        flagged = (f"mutant {mutant['agent_version']}: flagged on "
-                   f"{len({one['conversation_id'] for one in mutant['flagged']})} of "
-                   f"{counted(mutant['played'], 'conversation')}")
-        undecided_here = (f". {len(mutant['not_decided'])} left undecided, each named in "
-                          f"{rendered}" if mutant["not_decided"] else "")
-        observer.status(f"{flagged}{undecided_here}", quotes=False,
-                        cli_statement=f"{flagged}. `evenwhen calibrate` says where the fault ran "
-                        f"and was detected{undecided_here}")
     observer.status(f"{untested.HEADING.lower()}:", quotes=False)
     for line in left.messages():
         observer.status(f"  {line.statement}", quotes=True, advice=line.advice,
                         cli_statement=f"  {line.cli_statement or line.statement}")
-    observer.status(f"package version {result['package']['sha256']}: "
-                    f"{report_text.approval_said(result['approval'])}", quotes=True)
     left = [f"{counted(undecided, 'answer')} undecided",
             *([f"{counted(unplayed, 'conversation')} not played"] if unplayed else [])]
     observer.status(f"report: {_flags_counted(rendered.parent, result)}; {' and '.join(left)}, "
@@ -136,71 +104,48 @@ def say_the_deadline_stopped_the_judging(command: str, seconds: float, run: str 
     observer.status(
         f"the {seconds:g}s deadline {stopped}. Judging the run again finishes the "
         f"judging, {paying}", quotes=False,
-        advice=f". `evenwhen judge --package {package} --run {run}` finishes the judging, {paying}",
-        cli_statement=f"{command}: the {seconds:g}s limit from --deadline-seconds {stopped}")
+        advice=f". `evenwhen judge --package {package} --run {run} --max-cost <usd>` finishes the "
+               f"judging, {paying}",
+        cli_statement=f"{command}: the {seconds:g}s deadline {stopped}")
 
 
 def judging_pass(setup: PassSetup, package: Package, run_path: Path, models: JudgingModels,
-                 estimate: Mapping[str, Any], selection: Mapping[str, Any] | None, *, what: str,
-                 second_pass: bool = False,
+                 estimate: Mapping[str, Any], selection: Mapping[str, Any] | None = None, *,
+                 readings: Path | None = None,
                  judged_rows: list[tuple[Mapping[str, Any], Recorded]] | None = None
                  ) -> dict[str, Any]:
-    """One judging pass by ``models``: reserved under its grant as ``what``, its run judged,
-    what it wrote recorded, and what it billed settled. A pass the deadline stops raises
-    :class:`~evenwhen.evaluation.judging_stopped.DeadlinePassed`; one its budget stops,
-    :class:`~evenwhen.evaluation.judging_stopped.SpendReached` with what the budget had left. A
-    judging again and a run's second pass (``second_pass``) judge by this alike. ``judged_rows``
+    """One judging pass by ``models``: its run judged and what it wrote recorded. A pass the
+    deadline stops raises :class:`~evenwhen.evaluation.judging_stopped.DeadlinePassed`; one its
+    caller stops, :class:`~evenwhen.episodes.deadline.Cancelled`. A judging again and a run's
+    second pass (``readings``, its table of readings) judge by this alike. ``judged_rows``
     are the run's episodes as its estimate built them
     (:func:`~evenwhen.evaluation.estimate_request.judged_rows_of`)."""
     settings, observer = setup.settings, setup.observer
     judge_model = models.judge
     judge = setup.services.judge(JudgeAsked(setup.clients, settings, models, run_path,
-                                            setup.at_once, second_pass=second_pass,
+                                            setup.at_once, second_pass=readings is not None,
                                             key_at_once=False))
-    reservation = setup.grants.gate(grant_path=setup.grant, out_dir=run_path,
-                                    estimate_report=estimate, what=what, observer=observer)
-    try:
-        with judging_recorded(run_path, judge_model, settings.judge_reasoning_effort,
-                              selection=setup.sample):
-            try:
-                result = judge_run(package=package, run_dir=run_path,
-                                   settings=JudgingSettings(
-                                       judge, records=setup.records,
-                                       deadline=setup.deadline,
-                                       spend=_spend_limit(reservation, estimate)),
-                                   only=setup.only, selection=selection,
-                                   second_pass=second_pass,
-                                   recorded_episodes={str(row["episode"]): recorded
-                                                      for row, recorded in judged_rows or ()},
-                                   observer=observer)
-            except ValueError as exc:
-                raise as_refusal(exc) from exc
-    except SpendReached:
-        setup.grants.close(reservation, observer)
-        raise SpendReached(reservation.left_usd) from None
+    chosen = selection["id"] if selection is not None else None
+    with judging_recorded(run_path, judge_model, settings.judge_reasoning_effort,
+                          selection=chosen):
+        try:
+            result = judge_run(package=package, run_dir=run_path,
+                               settings=JudgingSettings(judge, readings=readings,
+                                                        deadline=setup.deadline),
+                               only=setup.only, selection=selection,
+                               recorded_episodes={str(row["episode"]): recorded
+                                                  for row, recorded in judged_rows or ()},
+                               observer=observer)
+        except ValueError as exc:
+            raise as_refusal(exc) from exc
     lineage.record_artifacts(run_path, run_artifacts.run_files(run_path),
                              rewritten=run_artifacts.judging_files(
                                  run_path, judge_model, settings.judge_reasoning_effort,
-                                 selection=setup.sample))
+                                 selection=chosen))
     setup.services.estimates(setup.recorded_runs, run_path).passed(
         str(result["run"]["run_id"]), result["judgings"][-1]["judged_at"], estimate)
-    setup.grants.close(reservation, observer)
     say_where_no_reasoning_was_reported(result["cost"], observer)
     return result
-
-
-def _spend_limit(reservation: Any,
-                 estimate: Mapping[str, Any]) -> SpendLimit | None:
-    """The stop that holds a judging to what its grant has left, reserving for
-    each call in flight what the estimate reserves for a call of its stage;
-    none without a grant."""
-    if reservation is None:
-        return None
-    priced = estimate["estimate"]
-    return SpendLimit(reservation.left_usd,
-                     {stage: priced[block]["usd_reserved"] / priced[block]["calls"]
-                      for block, stage in PRICED_IN_ONE_SESSION
-                      if block in priced and priced[block]["calls"]})
 
 
 def say_judged(run_path: Path, result: Mapping[str, Any], observer: Observer,
@@ -218,7 +163,7 @@ def say_judged(run_path: Path, result: Mapping[str, Any], observer: Observer,
         observer.status(
             f"{beside}. What reads the run's report reads its latest one, this one; the earlier "
             f"one is {run_path / run_artifacts.REPORT}.", quotes=False,
-            advice=". Given the run's directory, `show`, `report`, `export` and `compare` read its "
+            advice=". Given the run's directory, `show`, `report` and `compare` read its "
             f"latest report, this one; give them {run_path / run_artifacts.REPORT} to read the "
             "earlier one. `recheck --package` checks the report judged under the package it's "
             "given.", cli_statement=beside)
@@ -289,8 +234,7 @@ def say_where_a_cited_passage_is_not_in_the_instructions(run_path: Path, package
 def judging_recorded(run: Path, judge_model: str, reasoning_effort: str, *,
                      selection: str | None = None) -> Iterator[None]:
     """Record what a judging pass wrote when it fails part way: the answers
-    it paid for or read from an answers file, and the judge's calls,
-    ``judge_model`` the judge or who answered, ``selection`` the selection that
+    it paid for, and the judge's calls, ``judge_model`` the judge, ``selection`` the selection that
     puts its report beside the run's own. The run then audits as what it holds,
     and the next pass is held to those files like every other. Where the run
     does not hold what it recorded, as when a pass died while it was

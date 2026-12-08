@@ -16,13 +16,12 @@ from evenwhen.authoring.words import Requirement
 from evenwhen.cli.run_dir import recorded_runs_of
 from evenwhen.core.call_log import CallLog, CallRequest, call_record
 from evenwhen.core.completion import ProviderCompletion
-from evenwhen.core.contracts import HEARING_STAGE, JUDGE_STAGE, LINEAGE_FILE
+from evenwhen.core.contracts import BRIEF_CHECK_STAGE, JUDGE_STAGE, LINEAGE_FILE
 from evenwhen.core.judge_protocol import PROTOCOL_VERSION
 from evenwhen.estimates import pages as estimate_pages
 from evenwhen.estimates import recorded_runs, token_priors
 from evenwhen.evaluation import judge_reply
 from evenwhen.evaluation.estimate_request import synthetic_conversations
-from evenwhen.evaluation.judge_reply import layout_versions
 from evenwhen.evaluation.page_asked_again import asked_again
 from evenwhen.evaluation.page_conversation import PlayedConversation
 from evenwhen.evaluation.page_requirement import requirement_page
@@ -39,8 +38,8 @@ MAX_TURNS = 8
 #: Every page a test logs is a page of its own unless it names one.
 _PAGES = itertools.count()
 
-#: The versions of the protocol's layout, as an estimate's basis names them.
-LAYOUT = " or ".join(layout_versions())
+#: The version of the protocol's layout, as an estimate's basis names it.
+LAYOUT = PROTOCOL_VERSION
 
 
 @pytest.fixture(scope="module")
@@ -164,7 +163,7 @@ def test_no_report_is_read_and_a_protocol_change_discards_the_measurement(
         2 * token_priors.blended(1, 2, _ceiling(package, tmp_path)))
     other = _runs(tmp_path / "other") / "judged"
     _played(other, 2)
-    _asked(other, JUDGE_STAGE, 2, version="evenwhen.prompt.judge.v1")
+    _asked(other, JUDGE_STAGE, 2, version="evenwhen.prompt.judge.v0")
     counted = _counted(package, tmp_path / "other")
     assert counted.calls == counted.upper_bound
 
@@ -199,25 +198,6 @@ def test_runs_holding_the_same_episodes_are_one_measurement(tmp_path, package):
     shutil.copytree(_runs(tmp_path) / "first", _runs(tmp_path) / "copy")
     _asked(_runs(tmp_path) / "copy", JUDGE_STAGE, 6)
     assert estimate_pages._pages_asked(_desk_runs(_runs(tmp_path) / "next"), JUDGE) == [(2, 26)]
-
-
-def test_a_version_of_the_layout_before_this_one_measures_and_episodes_judged_under_two_count_once(
-        tmp_path, monkeypatch):
-    """What calls under an earlier version of this protocol's layout measured
-    prices this version. Episodes judged again under this version are counted
-    under the version that asked the most pages of them alone: each version
-    asks an outcome on a page of its own, and pooled, an outcome would be
-    counted twice; a pass judging part of them asks fewer."""
-    earlier = "evenwhen.prompt.judge.earlier"
-    monkeypatch.setitem(judge_reply.LAYOUTS, earlier, judge_reply.PROTOCOL_LAYOUT)
-    out = _runs(tmp_path) / "next"
-    _played(_runs(tmp_path) / "earlier", 2)
-    _asked(_runs(tmp_path) / "earlier", JUDGE_STAGE, 40, version=earlier)
-    assert estimate_pages._pages_asked(_desk_runs(out), JUDGE) == [(2, 40)]
-    _asked(_runs(tmp_path) / "earlier", JUDGE_STAGE, 4)
-    assert estimate_pages._pages_asked(_desk_runs(out), JUDGE) == [(2, 40)]
-    _asked(_runs(tmp_path) / "earlier", JUDGE_STAGE, 40)
-    assert estimate_pages._pages_asked(_desk_runs(out), JUDGE) == [(2, 44)]
 
 
 def test_a_page_is_priced_on_the_dry_runs_episodes(tmp_path, package):
@@ -321,7 +301,7 @@ def test_the_share_of_pages_asked_again_is_measured_from_the_call_logs(tmp_path)
     assert share == token_priors.blended(1 / 10, 10, prior)
     assert "was asked 1 again of the 10 distinct prompts" in basis
     assert estimate_pages.asked_again_share(_desk_runs(out), ("acme/judge", "high"), JUDGE_STAGE)[0] == prior
-    assert estimate_pages.asked_again_share(_desk_runs(out), JUDGE, HEARING_STAGE)[0] == prior
+    assert estimate_pages.asked_again_share(_desk_runs(out), JUDGE, BRIEF_CHECK_STAGE)[0] == prior
 
 
 def test_the_share_asked_again_is_measured_under_an_earlier_prompt_version_too(tmp_path):
@@ -330,8 +310,7 @@ def test_the_share_asked_again_is_measured_under_an_earlier_prompt_version_too(t
     version measure it in place of the prior."""
     out = _runs(tmp_path) / "next"
     run = _runs(tmp_path) / "judged"
-    earlier = "evenwhen.prompt.judge.v1"
-    assert earlier not in layout_versions()
+    earlier = "evenwhen.prompt.judge.v0"
     _asked(run, JUDGE_STAGE, 9, version=earlier)
     page = asked_again(_page(), ())
     CallLog(run_artifacts.call_log(run, JUDGE_STAGE), truncate=False).record(call_record(

@@ -96,31 +96,33 @@ def say_the_connection_check_failed(out_dir: str, receipt: Mapping[str, Any], *,
     observer.status(
         f"{stopped} to the agent{ended}. Once the connection is fixed, resuming the run plays the "
         f"{left} left and any that failed before the agent replied{judged}.", quotes=True,
-        advice=": `evenwhen judge`, `cost` and `verify` can read it. Once that's fixed, "
-        f"`evenwhen run --resume --out-dir {out_dir}` plays the {left} left and any that failed "
+        advice=": `evenwhen judge`, `show` and `verify` can read it. Once that's fixed, "
+        f"`evenwhen run --resume --out-dir {out_dir} --max-cost <usd>` plays the {left} left and "
+        "any that failed "
         f"before the agent replied{judged}.",
         cli_statement=f"run: {stopped}, as `validate --connect` does{ended}")
 
 
 def say_no_span_reached_it(out_dir: str, package: str, endpoint: str,
                            receipt: Mapping[str, Any], observer: Observer) -> None:
-    """Why the run stopped after one conversation, what to set, and how to carry on without
-    spans. ``endpoint`` is where the run listened for them."""
+    """Why the run stopped after one conversation, and what to set. ``endpoint`` is where the
+    run listened for them."""
     stopped = (
         f"the run stopped after its first conversation because no span from the agent "
         f"reached it. {package} declares tools, and without spans every rule that reads a tool "
-        "call would say it did not come up, so it didn't play the other "
-        f"{receipt['no_spans']['not_played']} of the "
-        f"{counted(receipt['planned'], 'planned conversation')} and judged nothing")
+        "call would say it did not come up, so it judged nothing"
+        + (f" and didn't play the other {receipt['no_spans']['not_played']} of the "
+           f"{counted(receipt['planned'], 'planned conversation')}"
+           if receipt["no_spans"]["not_played"] else ""))
     observer.status(
         f"{stopped}. For a rule to read a tool call, the agent has to export its spans and join "
-        "the trace in each turn's traceparent header.", quotes=True,
+        "the trace in each turn's traceparent header, or report its calls in its replies.",
+        quotes=True,
         advice=f". Set OTEL_EXPORTER_OTLP_ENDPOINT={endpoint.removesuffix('/v1/traces')} in the "
         "agent's environment, have it join the trace in each turn's traceparent header, restart "
-        "it, and run this command again with --force, which moves this run aside. If the agent's "
-        "exporter sends late, raise --spans-wait-seconds. If you know your agent exports no "
-        "spans, pass --allow-no-spans: `evenwhen run --resume --allow-no-spans --out-dir "
-        f"{out_dir}` plays the rest of this run.", cli_statement=f"run: {stopped}")
+        f"it, and run this command again into a new --out-dir, since {out_dir} holds this run. If "
+        "the agent's exporter sends late, raise spans_wait_seconds under [tracing] in the "
+        "profile.", cli_statement=f"run: {stopped}")
 
 
 def say_the_deadline_stopped_it(out_dir: str, receipt: Mapping[str, Any], *, judges: bool,
@@ -137,10 +139,10 @@ def say_the_deadline_stopped_it(out_dir: str, receipt: Mapping[str, Any], *, jud
     observer.status(
         f"the run's {deadline['seconds']:g}s deadline {passed}. {charged} Resuming the run plays "
         f"the {left} left{judged}.", quotes=False,
-        advice=": `evenwhen judge`, `cost` and `verify` can read it. `evenwhen run --resume "
-        f"--out-dir {out_dir}` plays the {left} left, with a --deadline-seconds long enough for "
-        f"them{judged}. {charged}",
-        cli_statement=f"run: the {deadline['seconds']:g}s limit from --deadline-seconds {passed}")
+        advice=": `evenwhen judge`, `show` and `verify` can read it. `evenwhen run --resume "
+        f"--out-dir {out_dir} --max-cost <usd>` plays the {left} left, with a deadline_seconds "
+        f"under [limits] in the profile long enough for them{judged}. {charged}",
+        cli_statement=f"run: the {deadline['seconds']:g}s deadline {passed}")
 
 
 def say_it_was_cancelled(out_dir: str, receipt: Mapping[str, Any], observer: Observer) -> None:

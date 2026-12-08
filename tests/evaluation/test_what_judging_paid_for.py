@@ -19,10 +19,9 @@ from evenwhen.cli.printed import PRINTED
 from evenwhen.core.contracts import JUDGE_STAGE
 from evenwhen.core.data import read_jsonl
 from evenwhen.core.provider_errors import ProviderStatusError
-from evenwhen.evaluation.answered import kept_entries
 from evenwhen.evaluation.judge_in_process import InProcessJudge
 from evenwhen.evaluation.judging import JudgingSettings, judge_run
-from evenwhen.evaluation.package_records import PackageRecords
+from evenwhen.evaluation.kept_replies import kept_entries
 from evenwhen.evaluation.page import is_asked_again
 from evenwhen.evaluation.run_records import RunRecords
 from evenwhen.package.loader import load
@@ -32,8 +31,12 @@ from order_desk import Judge
 A = "cancels_only_an_order_still_processing"
 B = "cancels_only_once_the_customer_confirms"
 C = "tells_the_customer_whether_it_was_cancelled"
-# The scripted judge, named as it names itself, so a pass knows the report it rewrites.
-SCRIPTED = ("--judge-model", "scripted-judge", "--judge-reasoning-effort", "none")
+
+
+def _scripted(tmp_path) -> tuple[str, ...]:
+    """The scripted judge, named as it names itself, so a pass knows the report it rewrites."""
+    return ("--judge-model", "scripted-judge",
+            *desk.profiled(tmp_path, judge={"reasoning_effort": "none"}))
 
 
 @pytest.fixture(autouse=True)
@@ -70,16 +73,14 @@ def _played(tmp_path, name="r"):
     out = desk.runs_of(tmp_path) / name
     played = command(tmp_path, ["run", "--package", str(package_of(tmp_path)), "--out-dir",
                                 str(out), "--agent-version", "desk-v1", "--per-scenario", "4",
-                                "--max-parallelism", "1", "--otlp-port", "0",
-                                "--spans-wait-seconds", "0", "--no-judge"])
+                                "--max-parallelism", "1", "--no-judge"])
     assert desk.concluded(played), played["stderr"]
     return out
 
 
 def _judge(tmp_path, out, the_judge, *extra):
     return command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run",
-                              str(out), "--brief-check-model", "none", "--second-pass-model", "none", "--max-parallelism", "1",
-                              *extra], the_judge=the_judge)
+                              str(out), "--max-parallelism", "1", *extra], the_judge=the_judge)
 
 
 def test_each_answer_is_on_disk_as_it_is_given_so_a_kill_loses_none(tmp_path):
@@ -113,7 +114,8 @@ def test_the_runs_first_report_counts_a_failed_judging_pass(tmp_path):
     finishes it asks the rest, and its report counts every judging call the
     run billed."""
     out = desk.runs_of(tmp_path) / "r"
-    played = play(tmp_path, out, "--judging-max-parallelism", "1", the_judge=Charged(fails_at=5))
+    played = play(tmp_path, out, the_judge=Charged(fails_at=5),
+                  profile={"judge": {"max_parallelism": 1}})
     assert played["code"] == 1
     held = lineage_of(out)
     assert held["config"]["max_turns"] == 32
@@ -155,12 +157,12 @@ def test_a_page_asked_again_is_a_call_of_its_own_and_the_cost_counts_it(tmp_path
 def test_chained_partial_passes_keep_the_runs_whole_cost(tmp_path):
     out = _played(tmp_path)
     package = load(package_of(tmp_path))
-    whole = judge_run(observer=PRINTED, package=package, run_dir=out, settings=JudgingSettings(InProcessJudge(Charged(), at_once=1, records=RunRecords.beside(Path(out))), records=PackageRecords.beside(package.path)))["cost"]
+    whole = judge_run(observer=PRINTED, package=package, run_dir=out, settings=JudgingSettings(InProcessJudge(Charged(), at_once=1, records=RunRecords.beside(Path(out)))))["cost"]
     assert whole["usd"] > 0
     first = judge_run(observer=PRINTED, package=package, run_dir=out, only=[B],
-                      settings=JudgingSettings(InProcessJudge(Charged(), at_once=1, records=RunRecords.beside(Path(out))), records=PackageRecords.beside(package.path)))["cost"]
+                      settings=JudgingSettings(InProcessJudge(Charged(), at_once=1, records=RunRecords.beside(Path(out)))))["cost"]
     second = judge_run(observer=PRINTED, package=package, run_dir=out, only=[C],
-                       settings=JudgingSettings(InProcessJudge(Charged(), at_once=1, records=RunRecords.beside(Path(out))), records=PackageRecords.beside(package.path)))["cost"]
+                       settings=JudgingSettings(InProcessJudge(Charged(), at_once=1, records=RunRecords.beside(Path(out)))))["cost"]
     assert (first["earlier_usd"], first["earlier_calls"]) == (whole["usd"], whole["calls"])
     assert second["earlier_usd"] == pytest.approx(whole["usd"] + first["usd"])
     assert second["earlier_calls"] == whole["calls"] + first["calls"]
@@ -173,8 +175,8 @@ def test_judging_a_run_again_states_its_own_cost_beside_the_runs(tmp_path):
     though nothing ran."""
     out = _played(tmp_path)
     package = load(package_of(tmp_path))
-    whole = judge_run(observer=PRINTED, package=package, run_dir=out, settings=JudgingSettings(InProcessJudge(Charged(), at_once=1, records=RunRecords.beside(Path(out))), records=PackageRecords.beside(package.path)))["cost"]
-    again = judge_run(observer=PRINTED, package=package, run_dir=out, settings=JudgingSettings(InProcessJudge(Charged(), at_once=1, records=RunRecords.beside(Path(out))), records=PackageRecords.beside(package.path)))["cost"]
+    whole = judge_run(observer=PRINTED, package=package, run_dir=out, settings=JudgingSettings(InProcessJudge(Charged(), at_once=1, records=RunRecords.beside(Path(out)))))["cost"]
+    again = judge_run(observer=PRINTED, package=package, run_dir=out, settings=JudgingSettings(InProcessJudge(Charged(), at_once=1, records=RunRecords.beside(Path(out)))))["cost"]
     assert (again["earlier_usd"], again["earlier_calls"]) == (whole["usd"], whole["calls"])
 
 
@@ -225,14 +227,14 @@ def test_judging_named_requirements_on_a_run_with_no_report_judges_those_alone(t
     out = _played(tmp_path)
     package = load(package_of(tmp_path))
     first = judge_run(observer=PRINTED, package=package, run_dir=out, only=[C],
-                      settings=JudgingSettings(InProcessJudge(Charged(), at_once=1, records=RunRecords.beside(Path(out))), records=PackageRecords.beside(package.path)))
+                      settings=JudgingSettings(InProcessJudge(Charged(), at_once=1, records=RunRecords.beside(Path(out)))))
     assert [one["requirement"] for one in first["requirements"]] == [C]
     assert first["run_summary"]["requirements_in_scope"] == [C]
     assert {row["requirement"] for episode in first["conversations"]
             for row in episode["requirements"]} == {C}
     assert first["cost"]["partial"] == [C] and "earlier_usd" not in first["cost"]
     second = judge_run(observer=PRINTED, package=package, run_dir=out, only=[B],
-                       settings=JudgingSettings(InProcessJudge(Charged(), at_once=1, records=RunRecords.beside(Path(out))), records=PackageRecords.beside(package.path)))
+                       settings=JudgingSettings(InProcessJudge(Charged(), at_once=1, records=RunRecords.beside(Path(out)))))
     assert [one["requirement"] for one in second["requirements"]] == [B, C]
     assert second["run_summary"]["requirements_in_scope"] == [B, C]
 
@@ -248,11 +250,11 @@ def test_judging_part_of_a_run_under_a_changed_package_says_what_it_set_aside(tm
                        "scripted-customer=0.2,0.02,0.9;scripted-judge=0.2,0.02,1.2")
     out = _played(tmp_path)
     package_dir = package_of(tmp_path)
-    whole = _judge(tmp_path, out, Charged(), *SCRIPTED)
+    whole = _judge(tmp_path, out, Charged(), *_scripted(tmp_path))
     assert desk.concluded(whole), whole["stderr"]
     with (package_dir / "agent.py").open("a") as agent:
         agent.write("\n# The first change.\n")
-    first = _judge(tmp_path, out, Charged(), *SCRIPTED, "--requirements", B)
+    first = _judge(tmp_path, out, Charged(), *_scripted(tmp_path), "--requirements", B)
     assert desk.concluded(first), first["stderr"]
     assert "its rows are not kept" not in first["stderr"]
     [beside] = out.glob("report.*.json")
@@ -260,7 +262,7 @@ def test_judging_part_of_a_run_under_a_changed_package_says_what_it_set_aside(tm
     began = json.loads(was[0])["judgings"][-1]["judged_at"]
     with (package_dir / "agent.py").open("a") as agent:
         agent.write("\n# The second change.\n")
-    judged = _judge(tmp_path, out, Charged(), *SCRIPTED, "--requirements", C)
+    judged = _judge(tmp_path, out, Charged(), *_scripted(tmp_path), "--requirements", C)
     assert desk.concluded(judged), judged["stderr"]
     kept = out / run_artifacts.set_aside_name(beside.name, began)
     assert (f"note: --requirements replaces rows only in a report judged under this version of "
@@ -275,7 +277,7 @@ def test_judging_part_of_a_run_under_a_changed_package_says_what_it_set_aside(tm
     assert sorted(held["run_summary"]["requirements_in_scope"]) == [A, B, C]
     assert {row["requirement"] for episode in held["conversations"]
             for row in episode["requirements"]} == {A, B, C}
-    again = _judge(tmp_path, out, Charged(), *SCRIPTED, "--requirements", B)
+    again = _judge(tmp_path, out, Charged(), *_scripted(tmp_path), "--requirements", B)
     assert desk.concluded(again), again["stderr"]
     assert "its rows are not kept" not in again["stderr"]
     assert sorted(json.loads(beside.read_text(encoding="utf-8"))["run_summary"][
@@ -290,17 +292,17 @@ def test_a_judging_lists_what_changed_from_the_report_it_writes_beside(tmp_path,
                        "scripted-customer=0.2,0.02,0.9;scripted-judge=0.2,0.02,1.2")
     out = _played(tmp_path)
     package_dir = package_of(tmp_path)
-    assert desk.concluded(_judge(tmp_path, out, Charged(), *SCRIPTED))
+    assert desk.concluded(_judge(tmp_path, out, Charged(), *_scripted(tmp_path)))
     whole = json.loads((out / run_artifacts.REPORT).read_text(encoding="utf-8"))
     assert "changed" not in whole
-    again = _judge(tmp_path, out, Charged(), *SCRIPTED)
+    again = _judge(tmp_path, out, Charged(), *_scripted(tmp_path))
     assert desk.concluded(again), again["stderr"]
     assert json.loads((out / run_artifacts.REPORT).read_text(encoding="utf-8"))["changed"] == {
         "from": run_artifacts.REPORT, "outcomes": []}
     requirements = package_dir / "requirements.py"
     requirements.write_text(requirements.read_text(encoding="utf-8").replace(
         'order["status"] == "processing"', 'order["status"] != "processing"'), encoding="utf-8")
-    flipped = _judge(tmp_path, out, Charged(), *SCRIPTED, "--requirements", A)
+    flipped = _judge(tmp_path, out, Charged(), *_scripted(tmp_path), "--requirements", A)
     assert desk.concluded(flipped), flipped["stderr"]
     [beside] = out.glob("report.*.json")
     changed = json.loads(beside.read_text(encoding="utf-8"))["changed"]
@@ -324,17 +326,17 @@ def test_a_judging_its_kept_answers_answer_whole_needs_no_key(tmp_path, monkeypa
     with no call logged."""
     out = _played(tmp_path)
     monkeypatch.setenv("JUDGE_KEY", "never sent")
-    assert desk.concluded(_judge(tmp_path, out, Keyed(), *SCRIPTED))
+    assert desk.concluded(_judge(tmp_path, out, Keyed(), *_scripted(tmp_path)))
     monkeypatch.delenv("JUDGE_KEY")
     asked = Keyed()
-    again = _judge(tmp_path, out, asked, *SCRIPTED)
+    again = _judge(tmp_path, out, asked, *_scripted(tmp_path))
     assert desk.concluded(again), again["stderr"]
     assert asked.pages == [] and asked.tried == []
     fresh = _played(tmp_path, "fresh")
-    refused = _judge(tmp_path, fresh, Keyed(), *SCRIPTED)
+    refused = _judge(tmp_path, fresh, Keyed(), *_scripted(tmp_path))
     assert refused["code"] == 1
-    assert ("--judge-api-key-env names JUDGE_KEY, but JUDGE_KEY isn't set in the environment: "
-            "set it, or load it with --env-file") in refused["stderr"]
+    assert ("the judge's key is read from JUDGE_KEY, which isn't set: set it in the environment "
+            "or in .env, or name another variable with [judge].api_key_env") in refused["stderr"]
     log = run_artifacts.call_log(fresh, JUDGE_STAGE)
     assert not log.is_file() or not log.read_text(encoding="utf-8").strip()
 

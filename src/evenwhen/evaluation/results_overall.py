@@ -70,10 +70,7 @@ def _overall(ran: Run, labels: Labels) -> list[Any]:
                             lambda one: f"{one.rejected:,}")] if two_passes else []),
             *([_overall_row("First-pass flags not re-read", ran,
                             lambda one: f"{one.not_re_read:,}")]
-              if ran.now.not_re_read or (ran.was and ran.was.not_re_read) else []),
-            *([_overall_row("Flags from the audio judge, experimental and not counted", ran,
-                            lambda one: f"{one.experimental:,}")]
-              if ran.now.experimental or (ran.was and ran.was.experimental) else [])]
+              if ran.now.not_re_read or (ran.was and ran.was.not_re_read) else [])]
     marked = nearly_every(ran)
     if marked:
         rows.append(_overall_row("Flags on rules that apply to nearly every conversation", ran,
@@ -250,9 +247,6 @@ def results(ran: Run, labels: Labels) -> list[Any]:
                 if ran.comparison is not None else "")
     found_by = ("a code check or from the LLM judge" if judge_answered(ran.report)
                 else "a code check")
-    if any(one.experimental for one in ran.flags):
-        found_by += (", or from the audio judge, whose flags are experimental and counted apart "
-                     "from the others")
     return [labels.heading("Results"),
             Para("A flag means a rule looks broken in a conversation. It comes from "
                  f"{found_by}.{second} A flag rate is a share of the conversations "

@@ -9,27 +9,22 @@
 #     agent on the scenarios listed in the file EVENWHEN_SCENARIOS names (every scenario
 #     if there's none), re-reads its flags, and lists the flags the baseline doesn't have.
 #
-# Neither starts a run its budget doesn't cover. Nothing the check finds fails the job unless
-# you set FAIL_ON_REGRESSION under its env. Re-reading the flags is on by default and is never
-# required: if it wouldn't fit the budget it calls no model and warns, and the list shows the
-# run's flags as not re-read. To leave it out, set SECOND_PASS_MODEL to none under env.
+# Each Evenwhen command is given --max-cost: it doesn't start if its estimate's upper bound
+# is above that, and stops once it has spent that much. Nothing the check finds fails the job
+# unless you set FAIL_ON_REGRESSION under its env. Re-reading the flags is on by default and
+# never fails a job: if it stops partway it warns, and the flags it didn't re-read count. To
+# leave it out, set SECOND_PASS_MODEL to none under env.
 #
 # It needs, in the repository's settings:
 #   - the secret OPENROUTER_API_KEY, the key Evenwhen's models are called with;
-#   - the variable EVENWHEN_BUDGET_LIMIT_USD, the most one job may spend on its Evenwhen
-#     run, on judging the baseline and on re-reading flags, in dollars; the nightly run
-#     plays the most, so size it for that. Or, in its place, the variable EVENWHEN_BUDGET,
-#     the path of a budget file in the repository (written with `evenwhen budget`), which
-#     every job uses;
+#   - the variable EVENWHEN_MAX_COST_USD, in dollars, the most each Evenwhen command in a
+#     job may spend: the nightly run plays the most, so size it for that run's estimate;
 #   - optionally, the variable EVENWHEN_SCENARIOS, the path of a file in the repository
 #     listing the scenarios a pull request plays, one name per line;
 #   - each credential your package's registration.json names, as a secret: as
 #     `evenwhen init` writes it, HOOKS_TOKEN, and STAGING_TOKEN, which the mocks read;
-#   - for a package reached on a call, the secret OPENAI_API_KEY, the key of a
-#     spoken run's simulated user, named under env; and if a rule is given RECORDING,
-#     as a rule of your own may be, or one from Spoken conversation 10 or earlier,
-#     --audio-judge-model <an audio model> on each
-#     `evenwhen run` and `evenwhen judge` line below, since it has no default.
+#   - for a package reached on a call, the secret OPENAI_API_KEY, the key of a spoken
+#     run's simulated user, named under env.
 # Set PACKAGE to your package's directory; name your package's own credentials
 # under env; and replace "Start the staging API", "Start the test hooks" and "Start
 # the agent under test" in both jobs with how your staging systems and your agent start,
@@ -56,8 +51,7 @@ defaults:
 env:
   PACKAGE: evals
   AGENT_VERSION: ${{ github.sha }}
-  BUDGET_LIMIT_USD: ${{ vars.EVENWHEN_BUDGET_LIMIT_USD }}
-  BUDGET: ${{ vars.EVENWHEN_BUDGET }}
+  MAX_COST_USD: ${{ vars.EVENWHEN_MAX_COST_USD }}
   # The model that re-reads the run's flags, and how hard it reasons. Set to none to
   # leave the second pass out; the list then shows every flag from the LLM judge.
   SECOND_PASS_MODEL: openai/gpt-6.1-terra
@@ -118,23 +112,18 @@ jobs:
 
       - name: Estimate the run
         run: |
-          if [ -z "${BUDGET:-}" ]; then
-            : "${BUDGET_LIMIT_USD:?set the repository variable EVENWHEN_BUDGET_LIMIT_USD, in dollars, or EVENWHEN_BUDGET}"
-            evenwhen budget --out "$RUNNER_TEMP/budget.json" --approved-usd "$BUDGET_LIMIT_USD" \
-              --scope "The nightly baseline of $GITHUB_REPOSITORY at $AGENT_VERSION. CI run $GITHUB_RUN_ID"
-          fi
+          : "${MAX_COST_USD:?set the repository variable EVENWHEN_MAX_COST_USD, in dollars}"
+          printf '[second_pass]\nmodel = "%s"\nreasoning_effort = "%s"\n\n[limits]\ndeadline_seconds = 7200\n' \
+            "$SECOND_PASS_MODEL" "$SECOND_PASS_EFFORT" > "$RUNNER_TEMP/profile.toml"
           evenwhen run --package "$PACKAGE" --agent-version "$AGENT_VERSION" --out-dir "$RUN_DIR" \
-            --per-scenario 4 --budget "${BUDGET:-$RUNNER_TEMP/budget.json}" \
-            --second-pass-model "$SECOND_PASS_MODEL" --second-pass-reasoning-effort "$SECOND_PASS_EFFORT" \
+            --per-scenario 4 --profile "$RUNNER_TEMP/profile.toml" --max-cost "$MAX_COST_USD" \
             --estimate 2>&1 > /dev/null | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Play every scenario
         run: |
           status=0
           evenwhen run --package "$PACKAGE" --agent-version "$AGENT_VERSION" --out-dir "$RUN_DIR" \
-            --per-scenario 4 --budget "${BUDGET:-$RUNNER_TEMP/budget.json}" \
-            --second-pass-model "$SECOND_PASS_MODEL" --second-pass-reasoning-effort "$SECOND_PASS_EFFORT" \
-            --deadline-seconds 7200 \
+            --per-scenario 4 --profile "$RUNNER_TEMP/profile.toml" --max-cost "$MAX_COST_USD" \
             2>&1 > "$RUNNER_TEMP/summary.json" | tee "$RUNNER_TEMP/run.log" || status=$?
           sed -n 's/^warning: /::warning::/p' "$RUNNER_TEMP/run.log"
           sed -n 's/^warning: //p' "$RUNNER_TEMP/run.log" >> "$GITHUB_STEP_SUMMARY"
@@ -259,16 +248,13 @@ jobs:
 
       - name: Estimate the run
         run: |
-          if [ -z "${BUDGET:-}" ]; then
-            : "${BUDGET_LIMIT_USD:?set the repository variable EVENWHEN_BUDGET_LIMIT_USD, in dollars, or EVENWHEN_BUDGET}"
-            evenwhen budget --out "$RUNNER_TEMP/budget.json" --approved-usd "$BUDGET_LIMIT_USD" \
-              --scope "Does version $AGENT_VERSION of $GITHUB_REPOSITORY meet its requirements? CI run $GITHUB_RUN_ID"
-          fi
+          : "${MAX_COST_USD:?set the repository variable EVENWHEN_MAX_COST_USD, in dollars}"
+          printf '[second_pass]\nmodel = "%s"\nreasoning_effort = "%s"\n\n[limits]\ndeadline_seconds = 3600\n' \
+            "$SECOND_PASS_MODEL" "$SECOND_PASS_EFFORT" > "$RUNNER_TEMP/profile.toml"
           scenarios=()
           while IFS= read -r one; do scenarios+=("$one"); done < "$RUNNER_TEMP/scenarios.txt"
           evenwhen run --package "$PACKAGE" --agent-version "$AGENT_VERSION" --out-dir "$RUN_DIR" \
-            --budget "${BUDGET:-$RUNNER_TEMP/budget.json}" \
-            --second-pass-model "$SECOND_PASS_MODEL" --second-pass-reasoning-effort "$SECOND_PASS_EFFORT" \
+            --profile "$RUNNER_TEMP/profile.toml" --max-cost "$MAX_COST_USD" \
             ${scenarios[@]:+--scenarios "${scenarios[@]}"} \
             --estimate 2>&1 > /dev/null | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -276,8 +262,7 @@ jobs:
         run: |
           status=0
           evenwhen judge --package "$PACKAGE" --run "$BASELINE" \
-            --budget "${BUDGET:-$RUNNER_TEMP/budget.json}" \
-            --second-pass-model "$SECOND_PASS_MODEL" --second-pass-reasoning-effort "$SECOND_PASS_EFFORT" \
+            --profile "$RUNNER_TEMP/profile.toml" --max-cost "$MAX_COST_USD" \
             2>&1 > /dev/null | tee "$RUNNER_TEMP/judge.log" || status=$?
           if [ "$status" -ne 0 ]; then
             echo "::error::Evenwhen could not judge the baseline under this package (exit $status): the log above says why."
@@ -297,10 +282,8 @@ jobs:
           scenarios=()
           while IFS= read -r one; do scenarios+=("$one"); done < "$RUNNER_TEMP/scenarios.txt"
           evenwhen run --package "$PACKAGE" --agent-version "$AGENT_VERSION" --out-dir "$RUN_DIR" \
-            --budget "${BUDGET:-$RUNNER_TEMP/budget.json}" \
-            --second-pass-model "$SECOND_PASS_MODEL" --second-pass-reasoning-effort "$SECOND_PASS_EFFORT" \
+            --profile "$RUNNER_TEMP/profile.toml" --max-cost "$MAX_COST_USD" \
             ${scenarios[@]:+--scenarios "${scenarios[@]}"} \
-            --deadline-seconds 3600 \
             2>&1 > "$RUNNER_TEMP/summary.json" | tee "$RUNNER_TEMP/run.log" || status=$?
           sed -n 's/^warning: /::warning::/p' "$RUNNER_TEMP/run.log"
           sed -n 's/^warning: //p' "$RUNNER_TEMP/run.log" >> "$GITHUB_STEP_SUMMARY"

@@ -1,5 +1,5 @@
-"""A run's showing as text: its summary, one conversation's transcript, and its quality metrics
-(:mod:`~evenwhen.jobs.show`)."""
+"""What ``show`` shows, as text: the runs found, a run's summary, one conversation's transcript,
+and its quality metrics (:mod:`~evenwhen.jobs.show`)."""
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -8,18 +8,27 @@ from typing import Any
 
 from evenwhen.core.report_format import counted
 from evenwhen.evaluation import untested
-from evenwhen.evaluation.fault_score_text import flags_by_rule_lines
 from evenwhen.package.metrics import section
 from evenwhen.package.transcript_text import render_transcript
 from evenwhen.runs import code_revision_text
 from evenwhen.runs.lineage_text import the_lineage_line
 
 
-def summary_text(summary: Mapping[str, Any], left: untested.Untested | None,
-                 read_again: Mapping[str, Any] | None) -> str:
+def runs_text(rows: Sequence[Mapping[str, Any]], root: str) -> str:
+    """The runs found, a table of a row each, or a line saying there are none."""
+    if not rows:
+        return f"no runs under {Path(root).resolve()}\n"
+    columns = ("name", "package", "judged", "finished", "dir")
+    shown = [{one: str(row[one]) for one in columns} for row in rows]
+    widths = {one: max(len(one), *(len(row[one]) for row in shown)) for one in columns}
+    return _text(["  ".join(one.ljust(widths[one]) for one in columns).rstrip(),
+                  *("  ".join(row[one].ljust(widths[one]) for one in columns).rstrip()
+                    for row in shown)])
+
+
+def summary_text(summary: Mapping[str, Any], left: untested.Untested | None) -> str:
     """A run's summary as lines: what it is, whether it was judged, the models it ran on, how far
-    its lineage verifies, what it did not test or detect, its conversations and its flags by rule
-    read again."""
+    its lineage verifies, what it did not test, and its conversations."""
     unfinished = summary.get("unfinished_publishing")
     lineage_line = (
         f"unfinished: the last pass stopped while publishing {counted(unfinished, 'file')}"
@@ -48,8 +57,6 @@ def summary_text(summary: Mapping[str, Any], left: untested.Untested | None,
     lines += [f"  {'conversations' if at == 0 else '':<14} {episode['conversation_id']} "
               f"({episode['scenario']}, {episode['status']}, {episode['stop_reason']})"
               for at, episode in enumerate(summary["conversations"])]
-    if read_again is not None:
-        lines += ["", "\n".join(flags_by_rule_lines(read_again, "This run")).rstrip()]
     return _text(lines)
 
 

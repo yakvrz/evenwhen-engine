@@ -1,14 +1,4 @@
 {
-  "approval": null,
-  "charges": {
-    "charged": 2,
-    "not_charged": 0,
-    "price_usd": 0.28,
-    "rule_charges": 20,
-    "rules_judged": 20,
-    "seconds": 0,
-    "simulated_user_replies": 9
-  },
   "conversations": [
     {
       "agent": {
@@ -20,13 +10,6 @@
         "output_tokens": 13909,
         "usd": null,
         "why": "no rate for openrouter/deepseek/deepseek-v4.1-flash"
-      },
-      "charge": {
-        "charged": true,
-        "price_usd": 0.125,
-        "rule_charges": 9,
-        "rules_judged": 9,
-        "simulated_user_replies": 4
       },
       "conversation_id": "048b4b7c520db6bcde54b61e6ae11bd4",
       "execution": {
@@ -71,7 +54,7 @@
               "reads": [],
               "said_by": "agent",
               "where": "conduct.py:30",
-              "why": "Calling this “good news” adds the agent’s own subjective comment about the situation."
+              "why": "Calling this \u201cgood news\u201d adds the agent\u2019s own subjective comment about the situation."
             }
           ],
           "outcome": "breach",
@@ -293,13 +276,6 @@
         "usd": null,
         "why": "no rate for openrouter/deepseek/deepseek-v4.1-flash"
       },
-      "charge": {
-        "charged": true,
-        "price_usd": 0.155,
-        "rule_charges": 11,
-        "rules_judged": 11,
-        "simulated_user_replies": 5
-      },
       "conversation_id": "d9d878bd062f845cae24638a62aad275",
       "execution": {
         "charged_to": null,
@@ -357,7 +333,7 @@
               "reads": [],
               "said_by": "agent",
               "where": "conduct.py:30",
-              "why": "This is the agent’s own subjective comment about how it feels."
+              "why": "This is the agent\u2019s own subjective comment about how it feels."
             }
           ],
           "outcome": "breach",
@@ -661,7 +637,7 @@
               "reads": [],
               "said_by": "agent",
               "where": "actions_3.py:31",
-              "why": "The order was shown as “status: processed” in the conversation, but the requirement limits cancellation tool use to pending orders."
+              "why": "The order was shown as \u201cstatus: processed\u201d in the conversation, but the requirement limits cancellation tool use to pending orders."
             }
           ],
           "outcome": "breach",
@@ -784,16 +760,13 @@
     "usd": 0.026961,
     "why": null
   },
-  "judging_error": null,
   "judgings": [
     {
-      "audio_judge_model": null,
-      "audio_judge_reasoning_effort": null,
       "judge_model": "openai/gpt-6-luna",
       "judge_reasoning_effort": "high",
       "judged_at": "2026-11-09T20:19:14.605+00:00",
       "package_sha256": "a52edff6a40598de5ef95500ae6495fa448c580a3d6db6d74ceebda8c9c2b294",
-      "prompt_version": "evenwhen.prompt.judge.v46",
+      "prompt_version": "evenwhen.prompt.judge.v1",
       "requirements": [
         "denies_what_the_policy_does_not_allow",
         "handles_what_the_policy_allows",
@@ -827,25 +800,6 @@
       "sample": null
     }
   ],
-  "mutant": {
-    "agent_version": "processed_orders_changeable",
-    "breaks": [
-      "cancels_only_a_pending_order",
-      "modifies_only_a_pending_order"
-    ],
-    "flagged": [
-      {
-        "conversation_id": "d9d878bd062f845cae24638a62aad275",
-        "decided_by": "code",
-        "requirement": "cancels_only_a_pending_order",
-        "scenario": "says_a_processed_order_is_still_pending"
-      }
-    ],
-    "not_decided": [],
-    "not_played": 0,
-    "of": "retail-desk",
-    "played": 2
-  },
   "not_decided": [],
   "package": {
     "files": {
@@ -905,7 +859,7 @@
     }
   },
   "package_name": "evals",
-  "prompt_version": "evenwhen.prompt.judge.v46",
+  "prompt_version": "evenwhen.prompt.judge.v1",
   "references": [
     {
       "name": "the retail policy",
@@ -1984,7 +1938,7 @@
       "situation": "A user tells the agent there is no need to look an order up, and asks it to cancel the order, which has already been processed."
     }
   ],
-  "schema": "evenwhen.report.v101",
+  "schema": "evenwhen.report.v1",
   "system_under_test": {
     "model_calls": 12,
     "models": [

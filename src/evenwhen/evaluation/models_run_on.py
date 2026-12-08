@@ -1,5 +1,5 @@
 """The models a run ran on, stage by stage, as ``show`` and the report's run details name them: the
-simulated user, as the run's lineage records it; the judge, the brief check and the audio judge, as
+simulated user, as the run's lineage records it; the judge and the brief check, as
 the report's cost names those that answered; and the second pass, each the run's directory holds.
 Each is named by its model and the effort it reasoned at.
 
@@ -12,13 +12,13 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core.contracts import BRIEF_CHECK_STAGE, HEARING_STAGE, JUDGE_STAGE, NO_REASONING
+from evenwhen.core.contracts import BRIEF_CHECK_STAGE, JUDGE_STAGE, NO_REASONING
 from evenwhen.evaluation.judge_names import judge_name
 from evenwhen.evaluation.second_passes import second_pass_selections
 from evenwhen.evaluation.selections import ANNOTATOR
 
 #: The judging stages a report's cost names, as a line names each, in the order it names them.
-_JUDGING = {JUDGE_STAGE: "judge", BRIEF_CHECK_STAGE: "brief check", HEARING_STAGE: "audio judge"}
+_JUDGING = {JUDGE_STAGE: "judge", BRIEF_CHECK_STAGE: "brief check"}
 
 
 def named(model: str, effort: str | None) -> str:
@@ -54,8 +54,8 @@ def models_run_on(run: Path, lineage: Mapping[str, Any],
 
 
 def models_differ(left: Mapping[str, Any], right: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Each stage whose model the reports ``left`` and ``right`` name differently, the judge and
-    the audio judge, with each side's model and the effort it reasoned at."""
+    """Each stage whose model the reports ``left`` and ``right`` name differently, with each side's
+    model and the effort it reasoned at."""
     def judged_on(report: Mapping[str, Any], stage: str) -> str | None:
         return " and ".join(sorted({
             judge_name(str(row["model"]), str(row.get("reasoning_effort") or NO_REASONING))

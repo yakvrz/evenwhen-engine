@@ -46,12 +46,6 @@ class CallRecord(Protocol):
         """The call's timing read again from its recording with ``turn_silence``."""
         ...
 
-    def read_again(self, run: str, row: Mapping[str, Any], turn_silence: float
-                   ) -> dict[str, Any]:
-        """The row of a call recorded under an earlier episode schema, its timing read again
-        from its recording with ``turn_silence``."""
-        ...
-
     def readings(self, run: str, speech: Mapping[str, Any], turn_silence: float | None,
                  cut_off: Mapping[str, Any] | None) -> CallReadings:
         """What a rule's code reads from the call's recording, ``speech`` as its row holds it,

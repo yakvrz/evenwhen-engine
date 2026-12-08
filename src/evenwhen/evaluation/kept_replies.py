@@ -11,14 +11,39 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core.contracts import ANSWERS_SCHEMA
-from evenwhen.core.data import write_json_object
+from evenwhen.core import logged_calls
+from evenwhen.core.contracts import ANSWERS_SCHEMA, JUDGE_STAGE
+from evenwhen.core.data import read_json_object_or_none, write_json_object
 from evenwhen.core.json_contracts import sha256_text
-from evenwhen.evaluation.answered import kept_entries
 from evenwhen.evaluation.asking import Replies
 from evenwhen.evaluation.judge_reply import protocol_of
 from evenwhen.evaluation.page import parts_of, whole_of
 from evenwhen.runs import artifacts as run_artifacts
+
+
+def kept_entries(run: str | Path) -> list[dict[str, Any]]:
+    """Every reply kept beside the run: those :data:`~evenwhen.runs.artifacts.ANSWERS` holds
+    and those a pass wrote down as it was given them and has not yet written into it, one entry
+    for each stage, model, protocol and page, the later standing. A line a kill cut short is
+    passed over."""
+    run = Path(run)
+    held = read_json_object_or_none(run / run_artifacts.ANSWERS) or {}
+    entries = list(held.get("answers") or ()) if held.get("schema") == ANSWERS_SCHEMA else []
+    for line in logged_calls.logged_rows(run / run_artifacts.ANSWERS_GIVEN):
+        if line.get("schema") == ANSWERS_SCHEMA:
+            entries.append({key: value for key, value in line.items() if key != "schema"})
+    by_key = {(one.get("stage"), one.get("decided_by"), one.get("judge_protocol"),
+               one.get("page_sha256")): one for one in entries}
+    return list(by_key.values())
+
+
+def kept_answers(run_dir: str | Path, judge: str, protocol: str,
+                 stage: str = JUDGE_STAGE) -> dict[str, dict[str, Any]]:
+    """The replies kept beside a run, by the fingerprint of the page each answers: those
+    ``judge`` gave under ``protocol`` in ``stage``."""
+    return {one["page_sha256"]: one for one in kept_entries(run_dir)
+            if (one.get("stage"), one.get("decided_by"), one.get("judge_protocol"))
+            == (stage, judge, protocol)}
 
 
 class _Given(Replies):
@@ -38,22 +63,17 @@ class Kept:
     """The replies kept beside a run: in each stage of ``judging``, ``{stage:
     name}``, those of the model it names under this protocol, by the page
     each answers, whole, and every other stage's, model's and protocol's,
-    kept as they are. Where ``read`` is false, the named models' are not
-    read: what this pass is given replaces those it answers again, and the
-    rest are kept as they are.
+    kept as they are.
 
     Each reply this pass is given is written down beside the run as it is
     given (:data:`~evenwhen.runs.artifacts.ANSWERS_GIVEN`), so a pass
     stopped or killed part way keeps every one it paid for; :meth:`write`
     writes them all into the answers file. Each reply kept says which
     judging asked it, ``asked_in``, when that judging began: this pass's,
-    ``asked_in``, for each it is given, and its own for each kept before it,
-    null for one kept under an answers schema that did not say
-    (:data:`~evenwhen.core.contracts.READABLE_ANSWERS_SCHEMAS`). When each
+    ``asked_in``, for each it is given, and its own for each kept before it. When each
     page this pass met was asked is :meth:`asked_in_of`."""
 
-    def __init__(self, path: Path, judging: Mapping[str, str], *, read: bool = True,
-                 asked_in: str) -> None:
+    def __init__(self, path: Path, judging: Mapping[str, str], *, asked_in: str) -> None:
         self.path = path
         self.given = path.parent / run_artifacts.ANSWERS_GIVEN
         self.judging = dict(judging)
@@ -68,9 +88,8 @@ class Kept:
         self._lock = threading.Lock()
         self.answers = {stage: _Given(
             ((whole_of(one["page"]), {"model": one["model"], "reply": one["reply"]})
-             for one in (held_here if read else ())), self._keeping(stage))
+             for one in held_here), self._keeping(stage))
             for stage, held_here in theirs.items()}
-        self._unread = {stage: [] if read else held_here for stage, held_here in theirs.items()}
         #: In each stage, the fingerprint of each page a reply of its model's
         #: under this protocol was kept for before this pass, and which
         #: judging asked it.
@@ -80,13 +99,13 @@ class Kept:
         #: In each stage, which judging asked the reply each page holds, by
         #: the page, whole.
         self._asked_in = {stage: {whole_of(one["page"]): one.get("asked_in")
-                                  for one in (held_here if read else ())}
+                                  for one in held_here}
                           for stage, held_here in theirs.items()}
 
     def asked_in_of(self, stage: str, page: str) -> str | None:
         """When the judging began that asked the reply the page of fingerprint ``page`` was
-        answered by in ``stage``: this pass's for a page no reply kept before it answered there,
-        of a model or of an answers file; null where the reply was kept before any judging that
+        answered by in ``stage``: this pass's for a page no reply kept before it answered there;
+        null where the reply was kept before any judging that
         says when."""
         return self.before[stage].get(page) if page in self.before[stage] else self.asked_in
 
@@ -117,14 +136,10 @@ class Kept:
         """Write every reply into the answers file, in one order whatever
         order they were given in: by stage, by who answered, by protocol and
         by page."""
-        mine, unread = [], []
-        for stage in self.judging:
-            answers = self.answers[stage]
-            mine += [self._entry(stage, page, answer) for page, answer in answers.held()]
-            unread += [one for one in self._unread[stage]
-                       if whole_of(one["page"]) not in answers]
+        mine = [self._entry(stage, page, answer) for stage in self.judging
+                for page, answer in self.answers[stage].held()]
         every = sorted([*({**one, "asked_in": one.get("asked_in")}
-                          for one in (*self.others, *unread)), *mine], key=lambda one: tuple(
+                          for one in self.others), *mine], key=lambda one: tuple(
             str(one.get(field) or "") for field in
             ("stage", "decided_by", "judge_protocol", "page_sha256")))
         with self._lock:

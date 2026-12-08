@@ -78,14 +78,6 @@ Each such span is one call, ``{"model", "input_tokens", "output_tokens",
 prices in, each field present only where the span gives it: a count the span
 does not give is not known, never zero.
 
-A mutant, a copy of the agent with a fault injected on purpose, says where
-its changed code ran by setting the attribute :data:`FAULT_RAN` names on the
-span current there or on a span of its own: ``true`` for every rule the
-run's ``--breaks`` declares, or a list of rule names for those the change
-touches. Its values are kept as the spans carry them
-(:func:`fault_marks_of`), and read where the run is scored
-(`evaluation/fault_triggers.py`).
-
 Every span comes under a resource, the process that sent it, whose
 attributes the span keeps: OpenTelemetry's resource conventions name the
 service in ``service.name`` and its version in ``service.version``.
@@ -104,6 +96,8 @@ import zlib
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
+
+from evenwhen.core.json_contracts import nonblank
 
 #: A span's status code for an error, in both of OTLP's forms.
 _STATUS_ERROR = (2, "STATUS_CODE_ERROR")
@@ -212,29 +206,10 @@ def services_of(spans: Sequence[Span]) -> list[dict[str, Any]]:
     where a resource does not give it; none from a resource that gives
     neither."""
     ordered = sorted(spans, key=lambda span: span.start)
-    named = dict.fromkeys((_text(span.resource.get("service.name")),
-                           _text(span.resource.get("service.version"))) for span in ordered)
+    named = dict.fromkeys((nonblank(span.resource.get("service.name")),
+                           nonblank(span.resource.get("service.version"))) for span in ordered)
     return [{"name": name, "version": version} for name, version in named
             if name is not None or version is not None]
-
-
-#: The span attribute a mutant sets where its changed code runs.
-FAULT_RAN = "evenwhen.fault_ran"
-
-
-def fault_marks_of(spans: Sequence[Span]) -> list[Any]:
-    """The values of :data:`FAULT_RAN` the spans carry: each distinct value
-    once, in the order its spans started; none where no span carries it."""
-    ordered = sorted(spans, key=lambda span: span.start)
-    held = [span.attributes[FAULT_RAN] for span in ordered if FAULT_RAN in span.attributes]
-    return list({json.dumps(value, sort_keys=True, default=str): value
-                 for value in held}.values())
-
-
-def _text(held: Any) -> str | None:
-    """A resource's attribute as a text: itself, where it is a text that is
-    not blank; None otherwise."""
-    return held if isinstance(held, str) and held.strip() else None
 
 
 def model_calls_of(spans: Sequence[Span]) -> list[dict[str, Any]]:

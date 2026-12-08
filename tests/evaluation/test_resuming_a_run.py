@@ -12,7 +12,6 @@ import pytest
 
 import order_desk_run as desk
 from deadline_run import (
-    Billed,
     Interrupted,
     Reasoned,
     Routed,
@@ -23,7 +22,6 @@ from deadline_run import (
     resume,
     stopped_by_its_deadline,
 )
-from evenwhen.core import grants
 from evenwhen.core.data import read_jsonl
 from evenwhen.evaluation.estimate_interface import RunToEstimate
 from evenwhen.jobs import play as play_job
@@ -105,8 +103,6 @@ def test_resume_refuses_a_flag_that_changes_the_run_and_a_changed_package(tmp_pa
     assert "--max-turns 6 isn't what it was played with, 32" in turns["stderr"]
     unjudged = resume(tmp_path, out, "--no-judge")
     assert "--no-judge would change it" in unjudged["stderr"]
-    forced = resume(tmp_path, out, "--force")
-    assert "drop one of them" in forced["stderr"]
     # A flag that names the value the run was played with is no change.
     same = resume(tmp_path, out, "--max-turns", "32", "--agent-version", "desk-v1", "--estimate")
     assert desk.concluded(same), same["stderr"]
@@ -142,41 +138,6 @@ def test_a_run_whose_package_has_moved_resumes_under_it_where_package_names_it(t
     assert json.loads(named["stdout"])["estimate"]["conversations"] == 2
 
 
-def test_resuming_under_a_grant_carries_what_the_run_has_billed(tmp_path):
-    out = desk.runs_of(tmp_path) / "granted"
-    stopped_by_its_deadline(tmp_path, out, "--no-judge", customer=Billed(hold=CONVERSATIONS[2][0]))
-    billed = json.loads(command(tmp_path, ["cost", str(out)])["stdout"])["total_usd"]
-    assert billed > 0.01
-    estimated = json.loads(resume(tmp_path, out, "--estimate")["stdout"])
-    left = estimated["estimate"]["cost_usd"]["usd_reserved"]
-
-    def grant(name: str, usd: float) -> str:
-        path = tmp_path / name
-        made = command(tmp_path, ["budget", "--out", str(path), "--approved-usd", f"{usd:.4f}",
-                                "--scope", "the order desk's run", "--approved-on", "2026-10-01"])
-        assert desk.concluded(made), made["stderr"]
-        return str(path)
-
-    # Enough for the episodes left, and not for what the run billed beside them:
-    # its ledger takes that on, and refuses.
-    short_grant = grant("short.budget.json", left + billed / 2)
-    short = resume(tmp_path, out, "--budget", short_grant, customer=Billed(CONVERSATIONS[2:]))
-    assert short["code"] != 0
-    assert "No provider call was made" in short["stderr"]
-    assert f"(${billed:.4f} billed so far)" in short["stderr"]
-    assert len(list(read_jsonl(out / "episodes.jsonl"))) == 2
-    # What the short grant billed no other grant bills again: one covering the
-    # episodes left runs them, and the two bills together hold the run's spend.
-    covering = resume(tmp_path, out, "--budget", grant("covering.budget.json", left + 0.01),
-                        customer=Billed(CONVERSATIONS[2:]))
-    assert desk.concluded(covering), covering["stderr"]
-    assert len(list(read_jsonl(out / "episodes.jsonl"))) == 4
-    measured = lineage_of(out)["grant"]["reconciliation"]["measured_usd"]
-    total = json.loads(command(tmp_path, ["cost", str(out)])["stdout"])["total_usd"]
-    assert grants.billed_usd(short_grant) + measured == pytest.approx(total, abs=1e-4)
-    assert verification.verify_run(out)["lineage"] == verification.VERIFIED
-
-
 def test_an_interrupted_resume_leaves_the_earlier_pass_as_it_recorded_it(tmp_path):
     out = desk.runs_of(tmp_path) / "interrupted"
     stopped_by_its_deadline(tmp_path, out)
@@ -190,7 +151,7 @@ def test_an_interrupted_resume_leaves_the_earlier_pass_as_it_recorded_it(tmp_pat
     assert (out / log["path"]).stat().st_size > log["bytes"]
     assert len(list(read_jsonl(out / "episodes.jsonl"))) == 2
     judged = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run", str(out),
-                              "--brief-check-model", "none", "--second-pass-model", "none", "--max-parallelism", "1"])
+                              "--max-parallelism", "1"])
     assert desk.concluded(judged), judged["stderr"]
     resumed = resume(tmp_path, out, customer=Customer(CONVERSATIONS[2:]))
     assert desk.concluded(resumed), resumed["stderr"]
@@ -205,7 +166,7 @@ def test_resume_removes_the_reports_judged_before_it(tmp_path):
     out = desk.runs_of(tmp_path) / "stale"
     stopped_by_its_deadline(tmp_path, out, "--no-judge")
     judged = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run", str(out),
-                              "--brief-check-model", "none", "--second-pass-model", "none", "--max-parallelism", "1"])
+                              "--max-parallelism", "1"])
     assert desk.concluded(judged) and len(desk.report(out)["conversations"]) == 2
     # A report a pass judging part of the run set aside, kept as such a pass
     # keeps it, goes with the run's reports.
@@ -222,7 +183,7 @@ def test_resume_removes_the_reports_judged_before_it(tmp_path):
     assert verification.verify_run(out)["lineage"] == verification.VERIFIED
     the_judge = desk.judge()
     again = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run", str(out),
-                             "--brief-check-model", "none", "--second-pass-model", "none", "--max-parallelism", "1"],
+                             "--max-parallelism", "1"],
                   the_judge=the_judge)
     assert desk.concluded(again), again["stderr"]
     assert len(desk.report(out)["conversations"]) == 4
@@ -237,23 +198,20 @@ def test_resume_refuses_another_route_to_the_counterpart_or_other_code(tmp_path)
     assert routed["code"] != 0
     assert "called the simulated user's model through https://scripted.invalid/v1" in (
         routed["stderr"])
-    same = resume(tmp_path, out, "--estimate",
-                    "--simulated-user-api-base-url", "https://scripted.invalid/v1")
+    same = resume(tmp_path, out, "--estimate", profile={"simulated_user": {"api_base_url": "https://scripted.invalid/v1"}})
     assert desk.concluded(same), same["stderr"]
     # Run from a source tree, another git revision is other code; whether the
     # working tree has changes is not compared.
     played = lineage_of(out)["code_revision"]
     other = {"vcs": "git", "git_sha": "0" * 40, "dirty": False}
     with mock.patch.object(code_revision, "capture_code_revision", lambda: other):
-        moved = resume(tmp_path, out, "--estimate",
-                       "--simulated-user-api-base-url", "https://scripted.invalid/v1")
+        moved = resume(tmp_path, out, "--estimate", profile={"simulated_user": {"api_base_url": "https://scripted.invalid/v1"}})
     assert moved["code"] != 0
     assert (f"was played by Evenwhen's source tree at {played['git_sha']}, and this is "
             f"its source tree at {'0' * 40}") in moved["stderr"]
     dirtied = {**played, "dirty": not played.get("dirty")}
     with mock.patch.object(code_revision, "capture_code_revision", lambda: dirtied):
-        same = resume(tmp_path, out, "--estimate",
-                      "--simulated-user-api-base-url", "https://scripted.invalid/v1")
+        same = resume(tmp_path, out, "--estimate", profile={"simulated_user": {"api_base_url": "https://scripted.invalid/v1"}})
     assert desk.concluded(same), same["stderr"]
 
 
@@ -299,59 +257,18 @@ def test_resume_takes_back_the_counterparts_effort_and_a_run_recording_none_play
     reasoned = desk.runs_of(tmp_path) / "reasoned"
     stopped_by_its_deadline(tmp_path, reasoned, customer=Reasoned(hold=CONVERSATIONS[2][0]))
     assert resumed_at(reasoned) == "medium"
-    other = resume(tmp_path, reasoned, "--estimate", "--simulated-user-reasoning-effort", "low")
+    other = resume(tmp_path, reasoned, "--estimate",
+                   profile={"simulated_user": {"reasoning_effort": "low"}})
     assert other["code"] != 0
-    assert ("--simulated-user-reasoning-effort low isn't what it was played with, medium"
+    assert ("[simulated_user] reasoning_effort low isn't what it was played with, medium"
             in other["stderr"])
 
     recorded_none = desk.runs_of(tmp_path) / "recorded_none"
     stopped_by_its_deadline(tmp_path, recorded_none)
     assert "reasoning_effort" not in lineage_of(recorded_none)["config"]["counterpart"]["provider"]
     assert resumed_at(recorded_none) == "none"
-    other = resume(tmp_path, recorded_none, "--estimate", "--simulated-user-reasoning-effort", "low")
+    other = resume(tmp_path, recorded_none, "--estimate",
+                   profile={"simulated_user": {"reasoning_effort": "low"}})
     assert other["code"] != 0
-    assert ("--simulated-user-reasoning-effort low isn't what it was played with, none"
+    assert ("[simulated_user] reasoning_effort low isn't what it was played with, none"
             in other["stderr"])
-
-
-def test_resume_judges_with_the_audio_judge_the_run_was_played_with(tmp_path):
-    """A run played with an audio judge records it, and resumed it judges with that one; another
-    named on the command line is refused."""
-    out = desk.runs_of(tmp_path) / "heard"
-    stopped_by_its_deadline(tmp_path, out, "--audio-judge-model", "scripted-judge")
-    assert lineage_of(out)["config"]["hearing_model"] == "scripted-judge"
-    with mock.patch.object(play_job, "RunToEstimate", wraps=play_job.RunToEstimate) as priced:
-        estimated = resume(tmp_path, out, "--estimate")
-    assert desk.concluded(estimated), estimated["stderr"]
-    hearing = _asked(priced).judges.hearing
-    assert (hearing.model, hearing.reasoning_effort) == (
-        "scripted-judge", lineage_of(out)["config"]["hearing_reasoning_effort"])
-    other = resume(tmp_path, out, "--estimate", "--audio-judge-model", "another-judge")
-    assert other["code"] != 0
-    assert ("--audio-judge-model another-judge isn't what it was played with, scripted-judge"
-            in other["stderr"])
-
-
-def test_the_backup_a_forced_run_leaves_is_a_recovery_point_that_verifies_resumes_and_judges(
-        tmp_path):
-    """A run its deadline stopped, forced over: the backup of what stood
-    there, moved back, is the run as it was, and it verifies, resumes and
-    judges as that run would have."""
-    import shutil
-
-    from deadline_run import play
-
-    out = desk.runs_of(tmp_path) / "forced"
-    stopped_by_its_deadline(tmp_path, out)
-    assert desk.concluded(play(tmp_path, out, "--force"))
-    backup = out.parent / f".{out.name}.backup"
-    shutil.move(str(out), str(tmp_path / "newer"))
-    shutil.move(str(backup), str(out))
-    assert verification.verify_run(out)["lineage"] == verification.VERIFIED
-    resumed = resume(tmp_path, out, customer=Customer(CONVERSATIONS[2:]))
-    assert desk.concluded(resumed), resumed["stderr"]
-    assert verification.verify_run(out)["lineage"] == verification.VERIFIED
-    judged = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run",
-                                str(out), "--brief-check-model",
-                                "none", "--second-pass-model", "none", "--max-parallelism", "1"])
-    assert desk.concluded(judged), judged["stderr"]

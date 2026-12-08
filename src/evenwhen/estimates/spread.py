@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from evenwhen.core import contracts, token_prior_survey
-from evenwhen.core.contracts import READABLE_CALL_RECORD_SCHEMAS
+from evenwhen.core.contracts import CALL_RECORD_SCHEMA
 from evenwhen.core.logged_calls import logged_rows
 from evenwhen.core.model_rates import UnpricedModelError, call_usd, rate_for_model
 from evenwhen.core.stats import nearest_rank
@@ -76,7 +76,7 @@ def _billed_by_session(log: Path, sessions: set[str],
         return billed
     for row in rows(log):
         session, model = row.get("routing_session"), row.get("model")
-        if session not in sessions or row.get("schema") not in READABLE_CALL_RECORD_SCHEMAS:
+        if session not in sessions or row.get("schema") != CALL_RECORD_SCHEMA:
             continue
         if isinstance(model, str) and model and model not in rates:
             try:
@@ -93,8 +93,8 @@ def _billed_by_session(log: Path, sessions: set[str],
 
 def spread_multiplier(token_priors: Mapping[str, Any] | None, stage: str
                       ) -> tuple[float, str]:
-    """What a stage's projection is raised by to the figure the grant gate
-    reserves, ``usd_reserved``, and what it stands on: the
+    """What a stage's projection is raised by to its high figure,
+    ``usd_reserved``, and what it stands on: the
     :data:`SPREAD_PERCENTILE` th percentile of billed over projected
     (``stats.nearest_rank``), measured on this package's recorded passes of
     the stage where at least :data:`SPREAD_PASSES` are recorded, else on
@@ -137,5 +137,4 @@ def spread_multiplier(token_priors: Mapping[str, Any] | None, stage: str
 #: How a spread's basis names each stage.
 _STAGE_NAMED = {contracts.JUDGE_STAGE: "the judge",
                 contracts.BRIEF_CHECK_STAGE: "the brief check",
-                contracts.HEARING_STAGE: "the audio judge",
                 contracts.COUNTERPART_STAGE: "the simulated user's model"}

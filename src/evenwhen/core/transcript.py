@@ -51,7 +51,7 @@ def placed(words: Sequence[Mapping[str, Any]],
 
 
 def around_calls(words: Sequence[Mapping[str, Any]],
-                 made_at: "Sequence[float | None]") -> list[list[Mapping[str, Any]]]:
+                 made_at: Sequence[float | None]) -> list[list[Mapping[str, Any]]]:
     """An utterance's ``words`` split around the calls made during it, ``made_at`` the time each
     call was made, in the order made: the words that started before the first call, then those
     that started before the second, and so on, and last the words after the last call. There is

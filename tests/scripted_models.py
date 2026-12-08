@@ -3,7 +3,7 @@
 ``judging_models(choose)`` has the command line's model clients give, for every judging model,
 what ``choose(asked, model, role)`` returns: ``asked`` with the ``second_pass_model`` it is, where
 it is the second pass's, and its ``judge_reasoning_effort``; ``model`` its name; and ``role`` the
-prefix of its flags. The simulated user's model is reached as it is.
+prefix of its settings. The simulated user's model is reached as it is.
 """
 from __future__ import annotations
 
@@ -13,15 +13,14 @@ from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
-from evenwhen.core.contracts import BRIEF_CHECK_STAGE, COUNTERPART_STAGE, HEARING_STAGE, JUDGE_STAGE
+from evenwhen.core.contracts import BRIEF_CHECK_STAGE, COUNTERPART_STAGE, JUDGE_STAGE
 from evenwhen.core.model_clients import SECOND_PASS_STAGE, TextModel
 from evenwhen.evaluation.page_moments import MOMENT_HEADING
 from evenwhen.jobs.direct_clients import DirectClients
-from evenwhen.jobs.models import AUDIO_JUDGE, BRIEF_CHECK, JUDGE
+from evenwhen.jobs.models import BRIEF_CHECK, JUDGE
 from evenwhen.package.page_labels import MOMENTS
 
-ROLE = {JUDGE_STAGE: JUDGE, SECOND_PASS_STAGE: JUDGE, BRIEF_CHECK_STAGE: BRIEF_CHECK,
-        HEARING_STAGE: AUDIO_JUDGE}
+ROLE = {JUDGE_STAGE: JUDGE, SECOND_PASS_STAGE: JUDGE, BRIEF_CHECK_STAGE: BRIEF_CHECK}
 
 _DIRECT = DirectClients.text
 

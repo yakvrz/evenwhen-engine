@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from evenwhen.core.contracts import EXPERIMENTAL_MEANS
 from evenwhen.core.report_format import counted, listed
 from evenwhen.evaluation.comparison_stats import rules_that_rose
 from evenwhen.evaluation.comparison_text import flags_counted
@@ -74,16 +73,6 @@ def _flag_row_lines(rows: Sequence[Mapping[str, Any]]) -> list[str]:
                      + (" Not re-read by the second pass." if row.get("not_re_read") else ""))
         lines += [f"  - {one}" for one in flags_said(row["flags"])]
     return [*lines, ""] if lines else []
-
-
-def _experimental_new_said(experimental: Mapping[str, int]) -> list[str]:
-    """The line ``compare --new`` prints of each version's flags from the audio judge, which are
-    in no list or rate here; nothing where neither has one."""
-    if not any(experimental.values()):
-        return []
-    return [f"Flags from the audio judge are experimental, so they aren't listed or counted here: "
-            f"{experimental['candidate']} on this version, {experimental['baseline']} on the "
-            f"earlier version. {EXPERIMENTAL_MEANS}", ""]
 
 
 def _second_pass_said(held: Mapping[str, Any]) -> list[str]:
@@ -273,7 +262,6 @@ def render_new_flags(comparison: Mapping[str, Any]) -> str:
              "",
              *(_second_pass_said(comparison["second_pass"]) if "second_pass" in comparison
                else (flags_counted(None), "")),
-             *_experimental_new_said(comparison["experimental"]),
              *_behind_said(baseline["conversations"]),
              *_agent_lines(comparison["agent_changes"]),
              *_cited_lines(comparison["citations_changed"]),

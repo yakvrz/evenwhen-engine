@@ -8,14 +8,11 @@ import shutil
 
 import pytest
 
-from conftest import OTHER_LAYOUT
 from evenwhen.cli.run_dir import recorded_runs_of
 from evenwhen.core import contracts, model_rates
 from evenwhen.core.contracts import (
     CALL_RECORD_SCHEMA,
     STATUS_REJECTED,
-    UNMARKED_CALL_RECORD_SCHEMA,
-    UNPREFIXED_CALL_RECORD_SCHEMA,
 )
 from evenwhen.core.judge_protocol import PROTOCOL_VERSION
 from evenwhen.estimates import recorded_runs, token_priors
@@ -59,11 +56,11 @@ def test_a_role_is_measured_call_weighted_over_the_logs_its_runs_left(tmp_path):
     assert (own["calls"], own["runs"], own["turns"]) == (4, 2, 32.0)
 
 
-def test_a_call_copied_into_another_run_is_measured_once(tmp_path, layouts):
+def test_a_call_copied_into_another_run_is_measured_once(tmp_path):
     """A run that re-judges another's episodes starts from a copy of its call
     logs. The copied calls were paid for once and measure once."""
     logged_calls(_runs(tmp_path) / "t" / "played", JUDGE, 5, prompt_tokens=1_000,
-                 output_tokens=50, version=OTHER_LAYOUT)
+                 output_tokens=50, version="evenwhen.prompt.judge.v0")
     shutil.copytree(_runs(tmp_path) / "t" / "played", _runs(tmp_path) / "t" / "rejudged")
     logged_calls(_runs(tmp_path) / "t" / "rejudged", JUDGE, 2, prompt_tokens=4_000,
                  output_tokens=50)
@@ -272,7 +269,7 @@ def test_without_a_runs_root_nothing_is_measured(tmp_path):
 
 @pytest.mark.parametrize("bad", [
     "not json", json.dumps([1, 2]), json.dumps({"schema": "evenwhen.call_record.v1"}),
-    json.dumps({"schema": UNMARKED_CALL_RECORD_SCHEMA, "stage": JUDGE, "model": SMALL,
+    json.dumps({"schema": "evenwhen.call_record.v0", "stage": JUDGE, "model": SMALL,
                 "input_tokens": 1, "output_tokens": 3}),
     json.dumps({"schema": CALL_RECORD_SCHEMA, "stage": JUDGE, "model": SMALL}),
     json.dumps({"schema": CALL_RECORD_SCHEMA, "stage": JUDGE, "model": SMALL,
@@ -294,19 +291,6 @@ def test_a_row_that_cannot_be_read_as_a_call_is_passed_over_and_the_rest_kept(tm
     first, second, third, fourth = log.read_text().splitlines()
     log.write_text("\n".join([first, second, bad, third, fourth, bad]))
     assert _measured(tmp_path)[JUDGE]["own"]["calls"] == 4
-
-
-def test_a_record_without_the_requirement_and_the_prefix_measures_as_the_record_does(tmp_path):
-    """The record before ``requirement`` and ``prefix_sha256`` names neither,
-    and measures every figure the record measures: a call on no prefix it
-    names is warm."""
-    log = _runs(tmp_path) / "t" / "r" / contracts.CALL_LOGS_DIR / "judge.jsonl"
-    logged_calls(log.parent.parent, JUDGE, 2, prompt_tokens=100, output_tokens=10, hit=40)
-    log.write_text("".join(json.dumps({**json.loads(line), "schema": UNPREFIXED_CALL_RECORD_SCHEMA})
-                           + "\n" for line in log.read_text().splitlines()))
-    own = _measured(tmp_path)[JUDGE]["own"]
-    assert (own["calls"], own["hit_share"]) == (2, pytest.approx(0.4))
-    assert own["layout"]["cold_hit_share"] is None
 
 
 def test_a_call_whose_ids_are_not_strings_or_numbers_still_measures(tmp_path):

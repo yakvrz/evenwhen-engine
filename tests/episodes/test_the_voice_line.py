@@ -910,13 +910,9 @@ def test_each_span_is_put_on_the_agents_utterance_it_started_in():
                  attributes={"gen_ai.operation.name": "chat", "gen_ai.request.model": "m"})
     tool = Span(trace_id="t", name="execute_tool get_orders", start=0,
                 attributes={"gen_ai.operation.name": "execute_tool"})
-    marked = Span(trace_id="t", name="changed code", start=0,
-                  attributes={"evenwhen.fault_ran": True})
-    spanned(turns, [(4.8, model), (5.2, tool), (22.0, model), (23.5, marked), (30.0, tool)],
-             "00-t-s-01")
+    spanned(turns, [(4.8, model), (5.2, tool), (22.0, model), (30.0, tool)], "00-t-s-01")
     assert [(turn["spans"], len(turn["model_calls"])) for turn in turns[1:]] == [
-        (2, 1), (3, 1)]
-    assert [turn.get("fault_ran") for turn in turns[1:]] == [None, [True]]
+        (2, 1), (2, 1)]
 
 
 class _Played:

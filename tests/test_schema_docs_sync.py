@@ -57,11 +57,3 @@ def test_the_field_name_scan_fires_on_a_name_the_code_does_not_spell():
     row = "| `evenwhen.example.v1` | carries `kept_key` and `dropped_key` | `checks` |"
     source = 'doc["kept_key"] = 1  # written by the checks stage'
     assert stale_field_names([row], source) == [("evenwhen.example.v1", "dropped_key")]
-
-
-def test_the_judge_protocols_layouts_are_documented_as_the_code_records_them():
-    from evenwhen.evaluation.judge_reply import LAYOUTS
-
-    rows = re.findall(r"^\| `(evenwhen\.prompt\.judge\.v[0-9]+)` \| ([0-9]+) \|$",
-                      DOCS.read_text(encoding="utf-8"), re.MULTILINE)
-    assert {version: int(layout) for version, layout in rows} == LAYOUTS

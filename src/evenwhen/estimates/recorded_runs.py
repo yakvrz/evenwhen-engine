@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from evenwhen.core import contracts
-from evenwhen.core.call_log import MEASURED_CALL_RECORD_SCHEMAS
+from evenwhen.core.contracts import CALL_RECORD_SCHEMA
 from evenwhen.core.logged_calls import count_of
 
 #: The turn limit a run is taken to have run under where its lineage records
@@ -79,8 +79,7 @@ def package_runs(runs_root: Path | None, package: Mapping[str, Any]) -> list[Pat
     wherever it sits there, in the order of their paths; none where
     ``runs_root`` is None. A run is the package's by what it
     recorded, never by where it is kept: ``runs/<package>/<run>/`` and
-    ``runs/<run>/`` are found alike. A pass a forced run replaced keeps a
-    copy of its run's lineage beside its call logs, and is found with them."""
+    ``runs/<run>/`` are found alike."""
     if runs_root is None:
         return []
     return sorted(lineage.parent for lineage in runs_root.rglob(contracts.LINEAGE_FILE)
@@ -122,13 +121,12 @@ def recorded_calls(runs_root: Path, package: Mapping[str, Any],
         run = run_dir.relative_to(runs_root).as_posix()
         for row in rows(path):
             stage, model = row.get("stage"), row.get("model")
-            if (row.get("schema") not in MEASURED_CALL_RECORD_SCHEMAS or row.get("trial")
+            if (row.get("schema") != CALL_RECORD_SCHEMA or row.get("trial")
                     or not isinstance(stage, str)
                     or not stage or not isinstance(model, str) or not model
                     or not count_of(row.get("input_tokens"))
                     or not count_of(row.get("output_tokens"))):
                 continue
-            stage = contracts.live_stage_name(stage)
             call = tuple(value if isinstance(value, (str, int)) else None
                          for value in (row.get("recorded_at"), row.get("prompt_sha256"),
                                        row.get("unit_id"), row.get("attempt")))

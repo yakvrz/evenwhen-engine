@@ -1,7 +1,7 @@
 """Shared argparse plumbing for the CLI: the argument groups that recur across commands (the
-run selector, the env-file and JSON flags), the settings a command's options name, the services
-its caller supplies, a stage's anticipated refusal said in one line, and how long a run past its
-deadline has to stop. The flags of the commands that play and judge are in ``cli.model_args``.
+run selector and the JSON flag), the services its caller supplies, a stage's anticipated refusal
+said in one line, and how long a run past its deadline has to stop. The options ``run`` and
+``judge`` share are in ``cli.model_args``.
 
 Defining each group once keeps a flag identical across the commands that take it, and makes a
 new command take it correctly by construction rather than by copy-paste. The vocabulary rules
@@ -17,8 +17,7 @@ these helpers exist to enforce:
 from __future__ import annotations
 
 import argparse
-import dataclasses
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from evenwhen.core.refusal import cli_text_of
 
@@ -45,40 +44,10 @@ def add_root_arg(parser: argparse.ArgumentParser, *, help: str | None = None) ->
     )
 
 
-#: What the variables an env file holds are for, by what a command does.
-ENVIRONMENT_VARIABLES = "the variables environment.py uses"
-
-
-def add_env_file_arg(parser: argparse.ArgumentParser, *, holding: str,
-                     otherwise: str = ".env") -> None:
-    parser.add_argument("--env-file", action="append", default=None, metavar="PATH",
-                        help=f"File of KEY=VALUE variables to load instead of .env: {holding}. "
-                             "Repeat to load several, such as your application's file and the "
-                             "package's; a later file overrides an earlier one. Without it, "
-                             f"{otherwise} is loaded. A real environment variable always overrides "
-                             "every file, and nothing from a file is printed")
-
-def env_files_from_argv(argv: list[str], otherwise: str = ".env") -> list[str]:
-    """The env files an invocation loads, earliest first: those its
-    ``--env-file`` flags name, else ``otherwise``."""
-    pre = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
-    pre.add_argument("--env-file", action="append", default=None)
-    known, _ = pre.parse_known_args(argv)
-    return known.env_file or [otherwise]
-
-
 def add_json_arg(parser: argparse.ArgumentParser, *, what: str = "the report") -> None:
     parser.add_argument(
         "--json", action="store_true", help=f"Print {what} as JSON instead of text"
     )
-
-
-def settings_from(args: argparse.Namespace, kind: type, **given: Any) -> Any:
-    """The settings of ``kind``, a dataclass, that ``args`` name, each field by the option of its
-    name, with ``given`` beside them; a field no option names keeps its default."""
-    named = {field.name: getattr(args, field.name) for field in dataclasses.fields(kind)
-             if hasattr(args, field.name)}
-    return kind(**{**named, **given})
 
 
 def services_of(args: argparse.Namespace) -> Services:

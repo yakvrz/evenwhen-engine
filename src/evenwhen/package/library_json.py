@@ -2,8 +2,8 @@
 library that answers in another process.
 
 The listing is ``{"standards": [...]}``, each standard ``{"name", "version", "sections",
-"text_sha256", "code_sha256", "changed"}``, each section ``{"heading", "rules"}`` and each rule
-``{"name", "sentence", "parameters", "instructions", "recording", "reaches_judge", "where",
+"text_sha256", "code_sha256"}``, each section ``{"heading", "rules"}`` and each rule
+``{"name", "sentence", "parameters", "instructions", "reaches_judge", "where",
 "pattern"}``, its parameters ``[[name, kind], ...]`` with each kind by its name
 (:data:`~evenwhen.standards.kinds.KINDS`). A rule written out is ``{"copied": {"name",
 "imports", "helpers", "rule"}}``, or ``{"not_copied": <why>}`` where it can't be. A dry run's
@@ -32,7 +32,7 @@ def listing_as_json(listing: Listing) -> str:
     """``listing`` as JSON text."""
     return _text({"standards": [
         {"name": one.name, "version": one.version, "text_sha256": one.text_sha256,
-         "code_sha256": one.code_sha256, "changed": one.changed,
+         "code_sha256": one.code_sha256,
          "sections": [{"heading": heading, "rules": [_rule_as_plain(rule) for rule in rules]}
                       for heading, rules in one.sections]}
         for one in listing.standards]})
@@ -41,7 +41,7 @@ def listing_as_json(listing: Listing) -> str:
 def _rule_as_plain(rule: ListedRule) -> dict[str, Any]:
     return {"name": rule.name, "sentence": rule.sentence,
             "parameters": [[name, kind.name] for name, kind in rule.parameters.items()],
-            "instructions": rule.instructions, "recording": rule.recording,
+            "instructions": rule.instructions,
             "reaches_judge": rule.reaches_judge, "where": list(rule.where),
             "pattern": as_plain(rule.pattern)}
 
@@ -55,7 +55,7 @@ def listing_from_json(text: str) -> Listing:
                        tuple((str(section["heading"]),
                               tuple(_rule_from_plain(rule) for rule in section["rules"]))
                              for section in one["sections"]),
-                       str(one["text_sha256"]), str(one["code_sha256"]), str(one["changed"]))
+                       str(one["text_sha256"]), str(one["code_sha256"]))
         for one in held["standards"]))
 
 
@@ -66,7 +66,7 @@ def _rule_from_plain(held: Mapping[str, Any]) -> ListedRule:
                          f"know: {unknown}")
     return ListedRule(str(held["name"]), str(held["sentence"]),
                       {str(name): KINDS[kind] for name, kind in held["parameters"]},
-                      bool(held["instructions"]), bool(held["recording"]),
+                      bool(held["instructions"]),
                       bool(held["reaches_judge"]), Where(*held["where"]),
                       from_plain(Pattern, held["pattern"], f"the patterns of {held['name']}"))
 

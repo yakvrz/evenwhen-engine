@@ -45,27 +45,28 @@ class _ReadsTheBriefs(Judge):
                                               session=session, cached_prefix=cached_prefix)
 
 
-def _cut_off(tmp_path, name: str, *brief_check: str) -> tuple:
+def _cut_off(tmp_path, name: str, brief_check: dict) -> tuple:
     """The four conversations, the turn limit cutting each off after the
     desk's first answer, judged by :class:`_ReadsTheBriefs` and read by the
-    brief check ``brief_check`` names: the run's directory, what it printed,
-    and the judge and brief check."""
+    brief check the profile's ``brief_check`` section names: the run's directory, what it
+    printed, and the judge and brief check. The conversation in which the desk calls a tool is
+    played first, since a run of a package that declares tools stops after a first conversation
+    that reached no call."""
     out = desk.runs_of(tmp_path) / name
     reads = _ReadsTheBriefs()
     ran = command(tmp_path, ["run", "--package", str(package_of(tmp_path)), "--out-dir",
                              str(out), "--agent-version", "desk-v1", "--per-scenario", "4",
-                             "--max-parallelism", "1", "--otlp-port", "0",
-                             "--spans-wait-seconds", "0", "--allow-no-spans", "--max-turns", "2",
-                             "--judge-model", "scripted-judge", "--judge-reasoning-effort",
-                             "none", "--second-pass-model", "none", *brief_check],
-                  customer=Customer([(line,) for line in CUT_OFF]),
-                  the_judge=reads)
+                             "--max-parallelism", "1", "--max-turns", "2",
+                             "--judge-model", "scripted-judge"],
+                  customer=Customer([(line,) for line in (CUT_OFF[1], CUT_OFF[0], *CUT_OFF[2:])]),
+                  the_judge=reads,
+                  profile={"judge": {"reasoning_effort": "none"}, "brief_check": brief_check})
     return out, ran, reads
 
 
 def test_the_brief_check_is_told_the_turn_limit_stopped_each_conversation(tmp_path):
-    out, ran, reads = _cut_off(tmp_path, "read", "--brief-check-model", "scripted-judge",
-                               "--brief-check-reasoning-effort", "none")
+    out, ran, reads = _cut_off(tmp_path, "read", {"model": "scripted-judge",
+                                                  "reasoning_effort": "none"})
     assert desk.concluded(ran), ran["stderr"]
     assert len(reads.briefs) == 4 and all(
         "The test stopped the conversation here, before it ended; the stop is not the desk's "

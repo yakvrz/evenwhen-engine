@@ -49,7 +49,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core.contracts import HEARING_STAGE, PLANNED_EPISODE_SCHEMA
+from evenwhen.core.contracts import PLANNED_EPISODE_SCHEMA
 from evenwhen.core.data import write_jsonl
 from evenwhen.core.json_contracts import canonical_json, sha256_text
 from evenwhen.core.observer import Observer
@@ -62,7 +62,7 @@ from evenwhen.episodes.runner import play_episodes, publish_pass
 from evenwhen.episodes.settings import Players, PlayingLimits, Spans
 from evenwhen.episodes.stops import CANCELLED, JUDGING, PLAYING, stop_entry
 from evenwhen.evaluation.agent_turns import with_agent_turns
-from evenwhen.evaluation.judging import JudgingSettings, judge_run, refuse_unheard
+from evenwhen.evaluation.judging import JudgingSettings, judge_run
 from evenwhen.evaluation.judging_stopped import DeadlinePassed
 from evenwhen.package.loaded import Package
 from evenwhen.runs import artifacts as run_artifacts
@@ -98,9 +98,7 @@ def run_scenarios(
     (:func:`~evenwhen.evaluation.judging.judge_run`). The ``players``' agent and counterpart
     make the turns of each, the judge answers the pages, and the brief check, where given,
     decides on each episode whether the counterpart followed its brief; without
-    ``judging``, the episodes are played and nothing is judged. The audio judge hears the
-    recordings where a requirement is given ``RECORDING``; a run judged on such a
-    requirement with no model that hears refuses before it plays anything.
+    ``judging``, the episodes are played and nothing is judged.
 
     The ``plan``'s episodes are those the run plays, in ``out_dir``, made ready for them.
     What the run does it says to ``observer``.
@@ -132,8 +130,6 @@ def run_scenarios(
     chosen = package.select_scenarios(plan.select)
     if not chosen:
         raise RefusedValue("no scenarios selected, so the run has nothing to test")
-    if judging is not None:
-        refuse_unheard(package.requirements, judging.model(HEARING_STAGE))
     out_path = Path(out_dir)
     receipt = _played_and_published(package, chosen, plan, out_path, players=players,
                                     limits=limits, spans=spans, observer=observer)

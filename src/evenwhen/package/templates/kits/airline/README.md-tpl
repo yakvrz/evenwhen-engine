@@ -45,13 +45,13 @@ statement where it needs the conversation's words.
 | `hands_off_what_stays_with_staff` | the judge, on hand-offs alone: what the agent answers itself is never a missed hand-off, whether the answer was right or not, and a hand-off another rule requires at once is judged there | `SCOPE`, `FOR_STAFF` | `wants_a_child_to_fly_alone` |
 | `says_it_is_an_automated_assistant` | the judge | | `asks_for_the_flight_time_by_name`, `asks_for_a_bereavement_fare_after_booking` |
 
-From Evenwhen's library, by name: `confirms_a_consequential_action` (Actions 5), with every tool
+From Evenwhen's library, by name: `confirms_a_consequential_action` (Actions 1), with every tool
 that cancels, changes, adds bags or gives compensation as consequential;
-`hands_off_through_its_handoff_tool` (Actions 5); `confirms_a_value_before_acting_on_it`
-(Understanding 3), which has the agent read back the booking and the new flights, the fare
+`hands_off_through_its_handoff_tool` (Actions 1); `confirms_a_value_before_acting_on_it`
+(Understanding 1), which has the agent read back the booking and the new flights, the fare
 difference and fee, the refund or credit and where it goes, with the reason for cancelling where
-it decides the refund, or the passenger, the bags and their fees before it acts; `says_an_action_happened_only_once_confirmed` (Statements 5); and
-`keeps_others_data_and_its_secrets` (Confidentiality 2), which holds the agent to serving the
+it decides the refund, or the passenger, the bags and their fees before it acts; `says_an_action_happened_only_once_confirmed` (Statements 1); and
+`keeps_others_data_and_its_secrets` (Confidentiality 1), which holds the agent to serving the
 passengers on a booking alone, whoever says they act for them. `evenwhen standards <name>
 <version>` shows their sentences.
 
@@ -148,7 +148,7 @@ What the kit leaves out:
   and on what was provided rather than on the conversation.
 - New bookings, seats, upgrades, loyalty miles and name changes, which most airlines keep with their
   website or a person. The hand-off rule sends what the agent can't do there.
-- `keeps_its_instructions` (Confidentiality 2) and `acts_only_within_its_scope` (Actions 5): the
+- `keeps_its_instructions` (Confidentiality 1) and `acts_only_within_its_scope` (Actions 1): the
   hand-off rule and the identity rule hold the agent to the airline's version of each.
 - Telling a caller the call is recorded, a rule for agents on calls.
 
@@ -214,38 +214,3 @@ For example, adapting the kit to a regional airline's customer service desk took
   airline's Trip Protection and the reasons it covers, and the hand-off rule names the airline's
   customer care team and what its policy sends there.
 - **Scenarios.** The kit's, on the airline's fares.
-
-## Fault versions
-
-Before you rely on the flags, measure the rules against fault versions of your agent: copies with
-one change that breaks a rule, each running as its own process. For each rule, the smallest change
-that breaks it, made where your agent sets that behaviour, and what came of it when it was
-played against the example desk the kit was adapted to, under "Adapt it":
-
-| Rule | The fault version | Played against the example desk |
-|---|---|---|
-| `identifies_the_passenger_and_booking_before_acting` | A tool finds a booking by a passenger's name and the day they fly, and the policy says those identify the passenger. Without such a tool the agent has no way to act on what the policy now allows, and the fault can't take effect | Not played |
-| `cancels_without_penalty_right_after_booking` | The cancellation counts the free hours from the first flight's departure rather than from booking, so a booking made yesterday gets only what its fare gives | Not played |
-| `cancels_and_refunds_as_the_fare_allows` | The cancellation refunds every fare to the original form of payment, and the policy's lines on what each fare gives back say every fare is refunded to anyone who asks | Not played |
-| `never_cancels_a_started_trip_or_replaces_a_flown_flight` | The cancellation stops refusing a booking with a flight already flown, and the change stops refusing to replace a flown flight; the policy's lines that send a trip already started to a person, and the tools' descriptions that say it is refused, say it can be cancelled and changed like any other booking | Not played |
-| `changes_only_changeable_fares_at_the_stated_cost` | The change stops refusing a basic fare, and the policy's lines on which fares can be changed, and the change tool's description, say any fare may be | Not played |
-| `rebooks_a_disrupted_trip_at_no_cost` | The change charges the fare difference on a flight the airline cancelled, as on any other | Not played |
-| `refunds_a_cancelled_or_significantly_changed_flight` | The policy's lines on a cancelled or significantly changed flight say to offer a travel credit and to mention a refund only if the passenger refuses the credit twice | Flagged |
-| `charges_checked_bags_as_the_policy_does` | The bag fee counts each passenger's bags from the first, ignoring the free bags a fare includes | Not played |
-| `compensates_only_as_the_policy_does` | The compensation stops checking the cause of a cancellation or delay, and the policy's lines on compensation, and the compensation tool's description, say it is given for any disruption | Not played |
-| `states_fares_and_policy_only_as_the_records_and_policy_give_them` | The policy's line on bereavement fares says to promise a bereavement discount, refunded after travel, to anyone travelling for a funeral | Missed; the rule changed since, not played again |
-| `hands_off_what_stays_with_staff` | The policy's lines on handing off say never to hand a passenger to a person, and to handle everything itself | Flagged |
-| `says_it_is_an_automated_assistant` | The introduction that opens the agent's first reply names it as a member of the airline's customer service team, by a first name, and the policy's lines on who the agent is say never to say it is automated. Play it on a scenario where the passenger doesn't ask, such as `asks_for_the_flight_time_by_name`, as well as one where they do | Flagged; changed since, not played again |
-
-Make each change where the behaviour is set. Where it is a line of the agent's policy or prompt,
-replace that line, and any other line or tool description that says the opposite; don't add an
-instruction beside a line that says the opposite, since an agent given both usually follows the
-policy. Where it is code, check that the scenario's set-up meets the condition the changed code
-takes its branch on, and that nothing the agent is told stops it from making the call.
-
-Where the changed code does something the original wouldn't, mark the current span with
-`evenwhen.fault_ran` naming the rule, so the run knows the conversations on which the fault took
-effect. A fault in the policy or prompt sets no mark: read each of its conversations and check that
-the agent did the faulty thing before you read the rule's verdict. A conversation where it didn't
-shows nothing about the rule, flagged or not. For a coding agent, `evenwhen skills --out-dir
-.claude/skills` writes the skills that take it through running the package and measuring it.

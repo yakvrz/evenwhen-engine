@@ -123,8 +123,8 @@ evenwhen run --package $name --agent-version order-desk-voice-v1 \
   --out-dir .evenwhen/runs/$name/first-call --estimate
 ```
 
-It says what Evenwhen's model calls for the call are likely to cost and what a budget must
-cover. The voice line is the agent's side of the call, and the estimate never prices the
+It says what Evenwhen's model calls for the call are likely to cost, and an upper bound that
+`--max-cost` must cover. The voice line is the agent's side of the call, and the estimate never prices the
 agent's side. Its live session is opened
 with your `OPENAI_API_KEY` and billed to it, outside the estimate, at about $$0.05 a minute
 of call, GPT-Live-1's rate.
@@ -177,19 +177,16 @@ calls the set-up hook for the first scenario, opens a call on the voice line, wa
 `ready` and shows the audio format it gives, sends a few seconds of silence and says
 whether the agent's greeting arrived, closes the call, and calls the read-records hook. It
 stops at the first step that fails, and says which hook or endpoint failed and why, in the
-same words a run would. Evenwhen calls no model and needs no budget. The voice line opens
+same words a run would. Evenwhen calls no model and spends nothing. The voice line opens
 its own live session for the call, billed to your `OPENAI_API_KEY` for those few seconds.
 
-Record your approval as a budget, with the dollars you approve in `--approved-usd`, at least
-what the estimate says a budget must cover, and run under it:
+Then make the call, with `--max-cost` set to at least the estimate's upper bound, in US
+dollars. The run stops if what it has spent reaches that figure:
 
 ```sh
-evenwhen budget --out .evenwhen/runs/$name/first-call.budget.json \
-  --approved-usd <at least what it reserves> \
-  --scope "Does $name follow its rules on a call against its mocks?"
 evenwhen run --package $name --agent-version order-desk-voice-v1 \
   --scenarios asks_to_cancel_an_order_still_processing \
-  --out-dir .evenwhen/runs/$name/first-call --budget .evenwhen/runs/$name/first-call.budget.json
+  --out-dir .evenwhen/runs/$name/first-call --max-cost <dollars>
 ```
 
 Then see the call: what was said, by whom and when, where a rule was flagged, and the
@@ -239,10 +236,7 @@ Or copy `store.db` over it again, as you do before each run.
 
 ## What comes next
 
-After the first call, the steps are, in order: run a mutant of the agent, a copy with a fault
-injected on purpose; get reference labels on a sample from both, from a person on a labelling
-page, a stronger model in a normal run, or your own coding agent answering the same prompts;
-calibrate the judge against those labels; record the cause of each disagreement; clarify any
-rule that reads two ways; approve the package version; check each new version of the agent in
-CI; compare two runs; and export a record anyone can check. "The workflow, end to end", at
-`docs/guides/workflow.md` in Evenwhen's documentation, gives each step with its command.
+After the first call, the steps are, in order: check the judge against a person with
+`evenwhen calibrate`; clarify any rule that reads two ways; and check each new version of the
+agent in CI with `evenwhen compare --new --fail-on-regression`. "The workflow, end to end",
+at `docs/guides/workflow.md` in Evenwhen's documentation, gives each step with its command.

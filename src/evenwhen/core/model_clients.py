@@ -66,10 +66,9 @@ class TextClient(Protocol):
     def complete_with_metadata(self, prompt: str, *, system: str,
                                schema: Mapping[str, Any] | None = None,
                                session: str | None = None, cached_prefix: int = 0,
-                               earlier_breakpoints: Sequence[int] = (),
-                               audio: bytes | None = None) -> ProviderCompletion:
+                               earlier_breakpoints: Sequence[int] = ()) -> ProviderCompletion:
         """One call: ``system`` and ``prompt``, a reply in ``schema`` where one is given, sent
-        under the routing ``session``, with ``audio`` where the model hears a recording."""
+        under the routing ``session``."""
 
 
 class LiveSession(Protocol):
@@ -131,8 +130,7 @@ class ModelClients(Protocol):
 
     def text(self, stage: str, model: TextModel) -> TextClient:
         """The client of ``model`` for ``stage``: the judge, the second pass
-        (:data:`SECOND_PASS_STAGE`), the brief check, the simulated user of a written run or the
-        audio judge."""
+        (:data:`SECOND_PASS_STAGE`), the brief check or the simulated user of a written run."""
 
     def live_caller(self, model: SpeechModel) -> LiveCaller:
         """The live simulated caller of a spoken run."""

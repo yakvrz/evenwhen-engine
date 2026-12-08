@@ -12,12 +12,8 @@ from pathlib import Path
 from urllib.parse import quote
 
 from evenwhen.core.contracts import (
-    BILLED_FILE,
     BRIEF_CHECK_STAGE,
     CALL_LOGS_DIR,
-    COSTS_FILE,
-    EARLIER_LABEL_FILES,
-    HEARING_STAGE,
     JUDGE_STAGE,
     LINEAGE_FILE,
     NO_REASONING,
@@ -25,21 +21,10 @@ from evenwhen.core.contracts import (
     READINGS_FILE,
     REPORT_FILE,
     SELECTIONS_FILE,
-    label_file,
 )
 from evenwhen.core.contracts import run_reports as reports
 
-#: A run exported as a record anyone can check (`cli/export.py`): the
-#: export's schema, its manifest, and the folder beside it that holds the
-#: run's files, a copy of the run.
-EXPORT_SCHEMA = "evenwhen.export.v9"
-#: The export manifests ``ls`` tells a copy of a run by: this one and the ones before it.
-READABLE_EXPORT_SCHEMAS = (EXPORT_SCHEMA, "evenwhen.export.v8", "evenwhen.export.v7",
-                           "evenwhen.export.v6")
-EXPORT_MANIFEST = "manifest.json"
-EXPORTED_RUN = "run"
-
-#: What the run was made of: the package, the models, the grant, the run summary,
+#: What the run was made of: the package, the models, the run summary,
 #: and the path and sha256 of every artifact it read and wrote.
 LINEAGE = LINEAGE_FILE
 #: The run judged, and the identity signal for "this run has been judged".
@@ -103,22 +88,14 @@ ANSWERS = "answers.json"
 #: pass writes them into :data:`ANSWERS`: a pass stopped or killed part way
 #: keeps every answer it paid for.
 ANSWERS_GIVEN = ".answers.jsonl"
-#: The pages a judging pass from an answers file met that the file does not
-#: answer yet, each once: there only while one is pending.
-PAGES = "prompts.jsonl"
 
 
 def evenwhens_own(path: str) -> bool:
     """Whether the file at ``path`` in a run is one the judge and the simulated user keep for
-    themselves: the record of each model call, with its prompt, the judge's saved answers and the
-    prompts an answers file left unanswered."""
-    return path.startswith(f"{CALL_LOGS_DIR}/") or path in (ANSWERS, ANSWERS_GIVEN, PAGES)
+    themselves: the record of each model call, with its prompt, and the judge's saved answers."""
+    return path.startswith(f"{CALL_LOGS_DIR}/") or path in (ANSWERS, ANSWERS_GIVEN)
 
 
-#: What each grant has billed of the run, a line each time one bills it: the
-#: grant's file, the run's id and the dollars, so a grant cited later bills only
-#: what the run's call logs record beyond what every grant has billed.
-BILLED = BILLED_FILE
 #: Each pass's projection of each stage whose calls went under one routing
 #: session, and the session, a line as each pass completes, so a later
 #: estimate measures billed over projected.
@@ -127,10 +104,6 @@ PASS_ESTIMATES = PASS_ESTIMATES_FILE
 #: second pass: the label table and the samples beside it.
 READINGS = READINGS_FILE
 SELECTIONS = SELECTIONS_FILE
-#: What the run's calls cost, by model.
-COSTS = COSTS_FILE
-#: The same costs, rendered.
-COSTS_RENDERED = "costs.md"
 
 #: Where a judging pass keeps the report it set aside at its destination, one
 #: of another report schema, prompt version or package, and its rendering,
@@ -145,10 +118,10 @@ SET_ASIDE_DIR = "set_aside"
 #: not evidence, and judging a run again never changes these.
 EVIDENCE = (PLANNED_EPISODES, EPISODES, SNAPSHOTS, FAILED_TO_RUN, PACKAGE_SNAPSHOT, REGISTRATION)
 
-__all__ = ["ANSWERS", "ANSWERS_GIVEN", "BILLED", "CALL_LOGS_DIR", "CONNECTION_POOL_LOG", "EPISODES",
-           "EPISODES_SUMMARY", "EPISODES_SUMMARY_RENDERED", "COSTS", "COSTS_RENDERED",
+__all__ = ["ANSWERS", "ANSWERS_GIVEN", "CALL_LOGS_DIR", "CONNECTION_POOL_LOG", "EPISODES",
+           "EPISODES_SUMMARY", "EPISODES_SUMMARY_RENDERED",
            "PASS_ESTIMATES", "EVIDENCE", "FAILED_TO_RUN", "LINEAGE", "LINEAGE_LOCK",
-           "PACKAGE_SNAPSHOT", "PAGES", "READABLE_EXPORT_SCHEMAS",
+           "PACKAGE_SNAPSHOT",
            "PLANNED_EPISODES", "READINGS", "REGISTRATION", "SELECTIONS", "STAGED_DIR", "REPORT",
            "REPORT_RENDERED", "MODEL_FIDELITY",
            "RUN_LOCK", "SET_ASIDE_DIR", "SNAPSHOTS", "SNAPSHOTS_DIR", "RECORDINGS_DIR",
@@ -207,9 +180,8 @@ def run_files(run: str | Path) -> dict[str, Path]:
     rendering, the answers the judge gave, the label table and the samples a second
     pass keeps in the run, and every stage's call log. All of them,
     so ``verify`` audits the run rather than one file of it: the logs are
-    what a grant's settlement is measured from, and the episodes are what
-    every report judges. A file the run has not written is left for the
-    lineage to skip."""
+    what its cost is measured from, and the episodes are what every report judges. A file the
+    run has not written is left for the lineage to skip."""
     root = Path(run)
     named: dict[str, Path] = {
         "report": root / REPORT,
@@ -225,8 +197,8 @@ def run_files(run: str | Path) -> dict[str, Path]:
         "model_fidelity": root / MODEL_FIDELITY,
         "connection_pool_log": root / CONNECTION_POOL_LOG,
         "answers": root / ANSWERS,
-        "readings": label_file(root, READINGS),
-        "selections": label_file(root, SELECTIONS),
+        "readings": root / READINGS,
+        "selections": root / SELECTIONS,
     }
     for attempt in sorted((root / SNAPSHOTS_DIR).glob("*.jsonl")):
         named[f"{SNAPSHOTS_DIR}/{attempt.name}"] = attempt
@@ -275,8 +247,7 @@ def appended(relative: str) -> bool:
     a call log, the connection pool's log, the label table or the samples beside
     it. Rows appended after the run recorded it are what a later pass or an
     annotator added, and the bytes it recorded stand as they were."""
-    return (relative in (CONNECTION_POOL_LOG, READINGS, SELECTIONS,
-                         *EARLIER_LABEL_FILES.values())
+    return (relative in (CONNECTION_POOL_LOG, READINGS, SELECTIONS)
             or relative.startswith(f"{CALL_LOGS_DIR}/"))
 
 
@@ -296,10 +267,9 @@ def judging_files(run: str | Path, judge: str, reasoning_effort: str = NO_REASON
             Path(beside).stem + "_rendered": root / beside_rendered,
             f"{JUDGE_STAGE}_calls": call_log(root, JUDGE_STAGE),
             f"{BRIEF_CHECK_STAGE}_calls": call_log(root, BRIEF_CHECK_STAGE),
-            f"{HEARING_STAGE}_calls": call_log(root, HEARING_STAGE),
             "answers": root / ANSWERS,
-            "readings": label_file(root, READINGS),
-            "selections": label_file(root, SELECTIONS)}
+            "readings": root / READINGS,
+            "selections": root / SELECTIONS}
 
 
 def evidence_files(run: str | Path) -> list[Path]:

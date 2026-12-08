@@ -1,12 +1,11 @@
-"""The files that make a package version: those its fingerprint covers, and none of the records
-kept beside it, nor the files that change no fingerprint."""
+"""The files that make a package version: those its fingerprint covers, and none of the files
+that change no fingerprint."""
 from __future__ import annotations
 
 import json
 
 from evenwhen.core.data import sha256_file
 from evenwhen.core.json_contracts import canonical_json, sha256_text
-from evenwhen.evaluation.package_records import PackageRecords
 from evenwhen.jobs.validate import ValidateRequest, validate
 from evenwhen.package.loader import CHILD_PROCESS, PackageLoading, load
 from four_files import variant
@@ -22,10 +21,10 @@ GIVEN = ('@requirement(statement="The desk cancels an order only while it is sti
          'as the cancellation policy says.", given=(POLICY,))')
 
 
-def _with_records(tmp_path):
-    """The order desk with a helper module and a reference, and every kind of record kept beside
-    it: its labels, approvals, causes and judging error, the editor's stub, a cache, a file of
-    metrics, citations, notes and a script nothing imports."""
+def _with_other_files(tmp_path):
+    """The order desk with a helper module and a reference, and files beside it that are not
+    part of it: the editor's stub, a cache, a file of metrics, citations, notes and a script
+    nothing imports."""
     package = variant(tmp_path, files={"helpers.py": HELPER})
     (package / "docs").mkdir()
     (package / "docs" / "policy.md").write_text("Orders that shipped can't be cancelled.\n")
@@ -33,9 +32,6 @@ def _with_records(tmp_path):
     text = requirements.read_text().replace(*GIVEN)
     first = text.index("\n\n") + 1
     requirements.write_text(text[:first] + REFERENCE + text[first:])
-    records = PackageRecords.beside(package)
-    for one in (records.readings, records.approvals, records.causes, records.judging_error):
-        one.write_text("{}\n")
     validate(ValidateRequest(package=str(package), variables={}.get, write_stub=True))
     (package / "__pycache__").mkdir(exist_ok=True)
     (package / "__pycache__" / "agent.cpython-313.pyc").write_bytes(b"cache")
@@ -46,8 +42,8 @@ def _with_records(tmp_path):
     return package
 
 
-def test_the_version_files_are_those_the_fingerprint_covers_and_no_record(tmp_path):
-    package = _with_records(tmp_path / "desk")
+def test_the_version_files_are_those_the_fingerprint_covers(tmp_path):
+    package = _with_other_files(tmp_path / "desk")
     (package / "metrics.py").unlink()
     (package / "citations.json").unlink()
     loaded = load(package, with_dry_run=False)
@@ -57,11 +53,10 @@ def test_the_version_files_are_those_the_fingerprint_covers_and_no_record(tmp_pa
     assert {name: sha256_file(package / name) for name in files} == files
     assert sha256_text(canonical_json({
         "name": package.name, "files": files, "tools": loaded.tool_shas()})) == loaded.sha256()
-    records = {path.relative_to(package).as_posix() for path in package.rglob("*")
-               if path.is_file()} - set(files)
-    assert {"labels.jsonl", "approvals.json", "causes.json", "NOTES.md", "scratch.py",
-            "__pycache__/agent.cpython-313.pyc"} <= records
-    assert any(one.startswith("typings/") for one in records)
+    others = {path.relative_to(package).as_posix() for path in package.rglob("*")
+              if path.is_file()} - set(files)
+    assert {"NOTES.md", "scratch.py", "__pycache__/agent.cpython-313.pyc"} <= others
+    assert any(one.startswith("typings/") for one in others)
 
 
 def test_a_child_process_finds_the_same_files(tmp_path):

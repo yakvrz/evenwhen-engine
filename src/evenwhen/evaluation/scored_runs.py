@@ -6,10 +6,9 @@ Figures stated together rest on one version of Evenwhen, which must have played 
 judged every report (:func:`refuse_mixed_versions`), and a report names that version
 (:func:`system`).
 
-**What is not scored is named.** A run ``calibrate`` is given that holds no whole
-report, or none judged under the package it names, adds nothing to the figures: it is
-named beside them with how many conversations it holds, and the fault it plants
-(:func:`not_scored`).
+**What is not scored is named.** A run that holds no whole report, or none judged under the
+package named, adds nothing to the figures: it is named beside them with how many conversations
+it holds (:func:`not_scored`).
 """
 from __future__ import annotations
 
@@ -20,7 +19,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core.contracts import READABLE_REPORT_SCHEMAS, REPORT_SCHEMA, report_as_current
+from evenwhen.core.contracts import REPORT_SCHEMA
 from evenwhen.core.data import read_jsonl
 from evenwhen.core.refusal import RefusedValue
 from evenwhen.evaluation import versions
@@ -50,19 +49,6 @@ def distinct_runs(runs: Sequence[str | Path]) -> dict[Path, str]:
                                "run once")
         named[run_id] = Path(run)
     return {path: run_id for run_id, path in named.items()}
-
-
-def whole_reports(runs: Mapping[Path, str]) -> tuple[list[tuple[str, Path, dict[str, Any]]],
-                                                     list[str]]:
-    """Every whole report of the runs, each ``(run_id, its directory, the
-    report)``, and each one left out, and why. A report of a run's second pass is none of them:
-    it says which of the run's flags count, and is read through its label table."""
-    found, notes = [], []
-    for run, run_id in runs.items():
-        held, said = _whole_reports_of(run)
-        found += [(run_id, run, report) for _, report in held]
-        notes += said
-    return found, notes
 
 
 def report_of_each_run(runs: Mapping[Path, str], package: str | None = None,
@@ -95,10 +81,10 @@ def _whole_reports_of(run: Path) -> tuple[list[tuple[Path, dict[str, Any]]], lis
     found, notes = [], []
     second_pass = second_pass_ids(run)
     for path in run_artifacts.reports(run):
-        report = report_as_current(json.loads(path.read_text(encoding="utf-8")))
+        report = json.loads(path.read_text(encoding="utf-8"))
         if report.get("sample") in second_pass:
             continue
-        if report.get("schema") not in READABLE_REPORT_SCHEMAS or pending(report):
+        if report.get("schema") != REPORT_SCHEMA or pending(report):
             notes.append(f"{path} isn't a complete {REPORT_SCHEMA} report, so it isn't "
                          "measured")
             continue
@@ -112,8 +98,7 @@ def not_scored(runs: Mapping[Path, str], judged: Sequence[tuple[str, Path, Mappi
     of ``judged``, each ``(run_id, its directory, a whole report)``, or, where ``fingerprint``
     names a package version, none judged under it; ``why`` it does not and the command that
     would ``fix`` it, judging it under ``package`` where named; how many ``conversations`` it
-    holds, and the ``fault`` its agent declares, by its version, or null; and how many
-    ``conversations`` those are in all."""
+    holds; and how many ``conversations`` those are in all."""
     whole = {run_id for run_id, _, _ in judged}
     scored = {run_id for run_id, _, report in judged
               if fingerprint is None or (report.get("package") or {}).get("sha256") == fingerprint}
@@ -121,19 +106,17 @@ def not_scored(runs: Mapping[Path, str], judged: Sequence[tuple[str, Path, Mappi
     for run, run_id in runs.items():
         if run_id in scored:
             continue
-        agent = ((lineage.load_lineage(run) or {}).get("config") or {}).get("agent") or {}
         apart = run_id in whole
         command = (f"evenwhen judge --package "
                    f"{'<package>' if package is None else shlex.quote(package)} "
-                   f"--run {shlex.quote(str(run))}")
+                   f"--run {shlex.quote(str(run))} --max-cost <usd>")
         left.append({"run": str(run), "run_id": run_id,
                      "why": "was judged under another package version" if apart
                             else "has no complete report",
                      "fix": (f"judge it again under this version with `{command}`, with the "
                              "models it was judged by" if apart
                              else f"judge it with `{command}`"),
-                     "conversations": sum(1 for _ in read_jsonl(run / run_artifacts.EPISODES)),
-                     "fault": agent.get("agent_version") if agent.get("mutant") else None})
+                     "conversations": sum(1 for _ in read_jsonl(run / run_artifacts.EPISODES))})
     return {"conversations": sum(one["conversations"] for one in left), "runs": left}
 
 

@@ -13,15 +13,11 @@ import pytest
 from collected import Collected
 from evenwhen.episodes.deadline import Deadline
 from evenwhen.episodes.receiver import Receiver
-from evenwhen.evaluation.package_records import PackageRecords
 from evenwhen.jobs import in_process
-from evenwhen.jobs.approve import ApproveRequest, approve
 from evenwhen.jobs.calibrate import CalibrateRequest, calibrate
 from evenwhen.jobs.compare import CompareRequest, compare
-from evenwhen.jobs.export import ExportRequest, export
 from evenwhen.jobs.judge_again import judge
 from evenwhen.jobs.judge_request import JudgeRequest, JudgeSettings
-from evenwhen.jobs.label import ChooseRequest, PairChoice, choose_pairs
 from evenwhen.jobs.play import play
 from evenwhen.jobs.play_settings import PlayRequest, PlaySettings
 from evenwhen.jobs.recheck import RecheckRequest, recheck
@@ -86,11 +82,11 @@ def _played(package: Path, run: Path, loading: PackageLoading, agent: TestAgent)
 
     result = play(PlayRequest(services=in_process.services(),
         settings=PlaySettings(package=str(package), agent_version="desk-v1", max_parallelism=1,
-                              spans_wait_seconds=0, allow_no_spans=True,
+                              spans_wait_seconds=0,
                               judge_model="scripted-judge", judge_reasoning_effort="none",
                               brief_check_model="none", second_pass_model="none"),
-        run_dir=run, records=PackageRecords.beside, recorded_runs=None,
-        variables={"HOOKS_TOKEN": HOOKS_TOKEN, "AGENT_TOKEN": AGENT_TOKEN}.get, grant=None,
+        run_dir=run, recorded_runs=None,
+        variables={"HOOKS_TOKEN": HOOKS_TOKEN, "AGENT_TOKEN": AGENT_TOKEN}.get, max_cost=50.0,
         clients=ScriptedClients(Customer(list(CONVERSATIONS)),
                                 Again(no_breach("The desk kept it."),
                                       no_breach("The desk kept it."))),
@@ -121,24 +117,18 @@ def test_every_job_that_loads_a_package_runs_its_code_only_in_the_callers_child(
         settings=JudgeSettings(package=str(package), judge_model="scripted-judge",
                                judge_reasoning_effort="none", brief_check_model="none",
                                second_pass_model="none", max_parallelism=1),
-        run_dir=run, into=None, records=PackageRecords.beside(package), recorded_runs=None,
-        grant=None, clients=ScriptedClients(Customer([]), Again(no_breach("Kept."), no_breach("Kept."))),
+        run_dir=run, into=None, recorded_runs=None,
+        max_cost=50.0,
+        clients=ScriptedClients(Customer([]), Again(no_breach("Kept."), no_breach("Kept."))),
         observer=Collected(), deadline=Deadline(time.monotonic(), 1800.0), loading=loading)))
     started_its_own_child(lambda: recheck(RecheckRequest(run=str(run), package=str(package),
                                                          observer=Collected(), loading=loading)))
     started_its_own_child(lambda: calibrate(CalibrateRequest(
-        runs=[str(run)], package=str(package), tables=[], records=PackageRecords.beside(package),
-        observer=Collected(), loading=loading)))
-    checked = {}
-    started_its_own_child(lambda: checked.update(validate(ValidateRequest(
-        package=str(package), variables={}.get, loading=loading))))
-    fingerprint = checked["rows"][0]["detail"]["sha256"]
-    started_its_own_child(lambda: approve(ApproveRequest(
-        package=str(package), fingerprint=fingerprint, by="Dana", observer=Collected(),
-        root=str(tmp_path / "runs"), loading=loading)))
-    started_its_own_child(lambda: choose_pairs(ChooseRequest(package=str(package), runs=[str(run)], table=tmp_path / "labels.jsonl",
-        observer=Collected(), choice=PairChoice(every=True), loading=loading)))
-    assert _importers(marks) and len(launched.children) == 7
+        run=run, package=str(package), observer=Collected(), loading=loading, sample=1,
+        out=tmp_path / "sheet")))
+    started_its_own_child(lambda: validate(ValidateRequest(
+        package=str(package), variables={}.get, loading=loading)))
+    assert _importers(marks) and len(launched.children) == 5
 
 
 def test_a_job_that_needs_none_of_the_packages_code_loads_no_package(tmp_path, monkeypatch):
@@ -161,12 +151,10 @@ def test_a_job_that_needs_none_of_the_packages_code_loads_no_package(tmp_path, m
     write_report(ReportRequest(run=str(run), out=str(tmp_path / "page"), observer=Collected()))
     show(ShowRequest(run=str(run), observer=Collected()))
     verify(VerifyRequest(run=str(run), observer=Collected()))
-    export(ExportRequest(run=str(run), out=str(tmp_path / "exported"), observer=Collected(),
-                         package=str(package)))
     assert _importers(marks) == imported
 
 
-@pytest.mark.parametrize("job", ["recheck", "approve"])
+@pytest.mark.parametrize("job", ["recheck", "validate"])
 def test_the_default_loading_runs_the_packages_code_in_this_process(tmp_path, job, monkeypatch):
     import os
 
@@ -181,7 +169,5 @@ def test_the_default_loading_runs_the_packages_code_in_this_process(tmp_path, jo
     if job == "recheck":
         recheck(RecheckRequest(run=str(run), package=str(package), observer=Collected()))
     else:
-        checked = validate(ValidateRequest(package=str(package), variables={}.get))
-        approve(ApproveRequest(package=str(package), fingerprint=checked["rows"][0]["detail"][
-            "sha256"], by="Dana", observer=Collected(), root=str(tmp_path / "runs")))
+        validate(ValidateRequest(package=str(package), variables={}.get))
     assert _importers(marks) == {os.getpid()}

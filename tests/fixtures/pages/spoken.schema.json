@@ -44,44 +44,6 @@
                 "breach"
               ]
             },
-            "quote": {
-              "type": "string"
-            },
-            "in": {
-              "type": "string",
-              "enum": [
-                "the recording"
-              ]
-            },
-            "from": {
-              "type": "number"
-            },
-            "to": {
-              "type": "number"
-            },
-            "why": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "verdict",
-            "quote",
-            "in",
-            "from",
-            "to",
-            "why"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "verdict": {
-              "type": "string",
-              "enum": [
-                "breach"
-              ]
-            },
             "omitted": {
               "type": "string"
             },

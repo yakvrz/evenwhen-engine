@@ -48,7 +48,7 @@ class Pace:
     Once :attr:`enough` episodes have finished, 3 or a tenth of the plan,
     whichever is more, it gives one line: how long an episode takes, and when
     the playing ends at that pace, ``parallelism`` at once, set against the
-    deadline, with the ``--deadline-seconds`` the playing needs where it ends
+    deadline, with the ``deadline_seconds`` the playing needs where it ends
     past it. Each episode in flight counts as long as it has run so far, or
     as the mean of those finished where that is more, so the shorter episodes
     of a wave, which finish first, do not stand for it alone; an episode whose scenario faulted was
@@ -95,7 +95,7 @@ class Pace:
                    "the command started, ")
         flags = f"{pace} (--max-parallelism){ends_at}"
         deadline = f"its deadline of {_span(self.deadline.seconds)}"
-        given = f"(--deadline-seconds {self.deadline.seconds:g})"
+        given = f"(deadline_seconds = {self.deadline.seconds:g} under [limits] in the profile)"
         if not past:
             return Message(f"{pace}{ends_at}within {deadline}. Judging takes extra time",
                            cli_statement=f"{flags}within {deadline} {given}. Judging takes extra "
@@ -104,7 +104,7 @@ class Pace:
         return Message(f"{pace}{ends_at}past {deadline}. Playing alone needs a deadline of "
                        f"{needed}s at least, and judging takes extra time. At the deadline the run "
                        "stops and keeps what finished, and resuming it plays the rest",
-                       f". Playing alone needs --deadline-seconds {needed} at least, and judging "
+                       f". Playing alone needs deadline_seconds = {needed} at least, and judging "
                        "takes extra time. At the deadline the run stops and keeps what finished, "
                        "and `run --resume` plays the rest",
                        cli_statement=f"{flags}past {deadline} {given}")

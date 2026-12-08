@@ -2,7 +2,7 @@
 episode of a run where it stands and its digest, and one as a page a person reads shows it."""
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -57,16 +57,3 @@ def shown(held: Held) -> dict[str, Any]:
     records = list(held.snapshots)
     return {"turns": transcript(held.row.get("turns") or ()),
             "records": [records[0], records[-1]] if records else []}
-
-
-def episode_shown(runs: Mapping[str, Path]) -> Callable[[str, str], dict[str, Any]]:
-    """What shows an episode of ``runs``, each directory by its run's id, by the run's id and
-    the episode's (:func:`shown`)."""
-    held: dict[str, dict[str, Held]] = {}
-
-    def show(run_id: str, episode: str) -> dict[str, Any]:
-        if run_id not in held:
-            held[run_id] = conversations_of(Path(runs[run_id]))
-        return shown(held[run_id][episode])
-
-    return show

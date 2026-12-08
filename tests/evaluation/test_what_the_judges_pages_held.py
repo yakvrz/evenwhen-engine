@@ -39,7 +39,7 @@ def test_each_page_counts_once_by_label_and_no_page_asked_again_or_of_the_trial(
         _logged(log, page)
     _logged(log, asked_again(long, ()))
     _logged(log, _page("Trial."), trial=True)
-    _logged(log, _page("Another protocol."), version="evenwhen.prompt.judge.v1")
+    _logged(log, _page("Another protocol."), version="evenwhen.prompt.judge.v0")
     held = pages_held(log)
     assert held["prompts"] == 2
     labels = [one["label"] for one in held["given"]]

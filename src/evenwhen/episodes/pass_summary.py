@@ -76,7 +76,8 @@ def calls_summary(rows: Sequence[Mapping[str, Any]], package: Package,
                      "conversation's spans were read")
         observer.status(
             f"{discarded}, later than the run waits for an agent's spans.", quotes=False,
-            advice=": raise --spans-wait-seconds above the agent exporter's batch delay.",
+            advice=": raise spans_wait_seconds under [tracing] in the profile above the agent "
+            "exporter's batch delay.",
             cli_statement=discarded)
     if never and rows:
         observer.status(

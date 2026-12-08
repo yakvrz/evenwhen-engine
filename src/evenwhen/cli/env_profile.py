@@ -1,247 +1,186 @@
-"""Declarative run profile: pin the provider + measurement-model split once, in a
-file, instead of repeating ~8 environment exports or a dozen flags on every stage
-command.
+"""The run profile: a TOML file that sets how each model a run calls is reached and called, once,
+for ``run`` and ``judge`` to read with ``--profile``.
 
-A profile is a thin, validated materialization of the ``EVENWHEN_*`` environment
-resolution the commands already honor (``provider_defaults._env_default`` and the
-``*_MODEL`` lookups ``resolve_model`` makes). Loading a profile sets those
-env vars before the parser is built, so every command picks it up unchanged. This is
-deliberately not a new resolution path: it feeds the existing one so there is a single
-source of truth.
+Its sections:
 
-Precedence, from strongest to weakest:
+- ``[provider]``: ``api_base_url`` and ``api_key_env``, the route and the key variable of every
+  model whose own section doesn't name them, and ``env_file``, the env file to load in place of
+  ``.env``.
+- ``[simulated_user]``, ``[judge]`` and ``[brief_check]``: each model's ``model``,
+  ``api_base_url``, ``api_key_env``, ``temperature``, ``max_tokens``, ``reasoning_effort`` and
+  ``timeout_seconds``. ``[judge]`` also takes ``max_parallelism``, the judging calls a run makes
+  at once.
+- ``[second_pass]``: ``model`` and ``reasoning_effort``.
+- ``[transcriber]``: ``model``, ``api_base_url`` and ``api_key_env``.
+- ``[tracing]``: ``otlp_port`` and ``spans_wait_seconds``.
+- ``[limits]``: ``deadline_seconds``.
+- ``[rates]``: a model's rates, USD per 1M tokens, for a model the built-in table doesn't price.
 
-    explicit CLI flag  >  profile  >  ambient EVENWHEN_* env  >  hardcoded fallback
-
-The profile overrides an ambient ``EVENWHEN_*`` value on purpose: declaring a
-value in a profile is an intentional act, and a stale shell export silently beating
-it is exactly the class of trap the profile exists to remove — an ambient
-``EVENWHEN_API_BASE_URL`` puts a live run on the wrong provider without saying
-so. An explicit CLI flag still wins,
-because it is checked before the environment in every stage's resolution.
-
-A profile names nothing of the agent's: that is the thing being measured, and
-its version name stays explicit on the command so a run can never inherit a
-silent one.
-
-This module lives in `cli/`, not `core/`, same reasoning as `cli/provider_defaults`:
-its consumers are CLI entry points. It resolves a profile file into `EVENWHEN_*`
-env vars before the argparse parser is built, which is a CLI-startup concern end to
-end.
+A setting a section names counts as chosen, as a flag does: a resumed run refuses one that
+differs from what it recorded. The route and key ``[provider]`` give are defaults, and a spoken
+run's simulated user keeps its own unless ``[simulated_user]`` names them. A setting no profile
+names takes the engine's default.
 """
 from __future__ import annotations
 
-import json
 import os
-from collections.abc import Mapping
+import tomllib
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from evenwhen.cli import args as cli_args
-from evenwhen.cli.dotenv import load_dotenvs
 from evenwhen.core import model_rates
+from evenwhen.core.json_contracts import nonblank
+from evenwhen.core.reasoning_effort import REASONING_EFFORTS
 from evenwhen.core.refusal import RefusedValue
-
-# (section, key) -> EVENWHEN_* env var the existing resolution reads. Every
-# profile value that is materialized to the environment is listed here exactly
-# once; anything not here is the env file (below) or an error.
-_ENV_MAP: dict[tuple[str, str], str] = {
-    ("provider", "api_base_url"): "EVENWHEN_API_BASE_URL",
-    ("provider", "api_key_env"): "EVENWHEN_API_KEY_ENV",
-    ("models", "simulated_user"): "EVENWHEN_SIMULATED_USER_MODEL",
-    ("models", "judge"): "EVENWHEN_JUDGE_MODEL",
-    ("models", "brief_check"): "EVENWHEN_BRIEF_CHECK_MODEL",
-}
-
-# Keys the profile accepts but does not push to the environment: ``env_file`` is a
-# preload input (which .env to load).
-_NON_ENV_KEYS: set[tuple[str, str]] = {
-    ("provider", "env_file"),
-}
-
-#: ``[rates]`` is keyed by model id, so it is validated as a table of its own
-#: below rather than through ``_ENV_MAP``; it materializes to
-#: ``model_rates.MODEL_RATES_ENV`` as one ``MODEL=in,hit,out[,write];...`` string.
-_SECTIONS = {"provider", "models", "rates"}
 
 
 class ProfileError(RefusedValue):
-    """A profile file is malformed, has an unknown section/key, or a bad value.
+    """A profile that can't be read: malformed, or with an unknown section or key, or a value of
+    the wrong kind."""
 
-    Raised at load time so a typo fails before a single model call — not after the
-    run has already spent on the wrong provider."""
+
+def _number(value: Any) -> float | None:
+    return (float(value) if isinstance(value, (int, float)) and not isinstance(value, bool)
+            and value >= 0 else None)
+
+
+def _whole(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+
+
+def _effort(value: Any) -> str | None:
+    return value if value in REASONING_EFFORTS else None
+
+
+#: What each kind of value must be, as a refusal says it, and how it is read: None where the
+#: value isn't of that kind.
+_KINDS: dict[str, tuple[str, Callable[[Any], Any]]] = {
+    "text": ("a non-empty string", nonblank),
+    "number": ("a number of zero or more", _number),
+    "whole": ("a whole number above zero", _whole),
+    "effort": (f"one of {', '.join(REASONING_EFFORTS)}", _effort)}
+
+_MODEL_KEYS = {"model": "text", "api_base_url": "text", "api_key_env": "text",
+               "temperature": "number", "max_tokens": "whole", "reasoning_effort": "effort",
+               "timeout_seconds": "number"}
+
+#: Each section's keys, each with its kind and the setting it sets.
+_SECTIONS: dict[str, dict[str, tuple[str, str]]] = {
+    "provider": {"api_base_url": ("text", "api_base_url"), "api_key_env": ("text", "api_key_env"),
+                 "env_file": ("text", "env_file")},
+    "simulated_user": {key: (kind, f"counterpart_{key}") for key, kind in _MODEL_KEYS.items()},
+    "judge": {**{key: (kind, f"judge_{key}") for key, kind in _MODEL_KEYS.items()},
+              "max_parallelism": ("whole", "judging_max_parallelism")},
+    "brief_check": {key: (kind, f"brief_check_{key}") for key, kind in _MODEL_KEYS.items()},
+    "second_pass": {"model": ("text", "second_pass_model"),
+                    "reasoning_effort": ("effort", "second_pass_reasoning_effort")},
+    "transcriber": {key: ("text", f"transcriber_{key}")
+                    for key in ("model", "api_base_url", "api_key_env")},
+    "tracing": {"otlp_port": ("whole", "otlp_port"),
+                "spans_wait_seconds": ("number", "spans_wait_seconds")},
+    "limits": {"deadline_seconds": ("number", "deadline_seconds")},
+}
+
+#: The settings ``[provider]`` gives a default for, each by the roles that take it.
+_ROUTED = ("counterpart", "judge", "brief_check", "transcriber")
 
 
 @dataclass(frozen=True)
 class Profile:
-    """A loaded, validated run profile.
+    """A profile as read: each setting its sections name, by the setting's name; the route and
+    key variable ``[provider]`` gives every model, by setting, where its own section names
+    none; the env file to load, None for ``.env``; and the rates it declares."""
 
-    ``env_overrides`` is the ``EVENWHEN_*`` mapping ready to apply to the
-    environment. ``env_file`` (if set) is the default ``.env`` to preload."""
-
-    env_overrides: Mapping[str, str] = field(default_factory=dict)
+    settings: Mapping[str, Any] = field(default_factory=dict)
+    defaults: Mapping[str, str] = field(default_factory=dict)
     env_file: str | None = None
+    rates: Mapping[str, tuple[float, ...]] = field(default_factory=dict)
 
-def _parse_document(path: Path) -> Mapping[str, Any]:
-    text = path.read_text(encoding="utf-8")
-    if path.suffix == ".json":
-        try:
-            data = json.loads(text)
-        except json.JSONDecodeError as exc:
-            raise ProfileError(f"profile {path}: invalid JSON — {exc}") from exc
-    else:
-        # TOML is the canonical, human-authored form; tomllib is read-only stdlib.
-        import tomllib
+    @property
+    def chosen(self) -> frozenset[str]:
+        """The settings this profile chooses, as a flag on the command line would."""
+        return frozenset(self.settings)
 
-        try:
-            data = tomllib.loads(text)
-        except tomllib.TOMLDecodeError as exc:
-            raise ProfileError(f"profile {path}: invalid TOML — {exc}") from exc
-    if not isinstance(data, Mapping):
-        raise ProfileError(f"profile {path}: top level must be a table/object")
-    return data
+
+#: A profile that names nothing.
+NO_PROFILE = Profile()
 
 
 def load_profile(path: str | Path) -> Profile:
-    """Load and validate a profile from TOML (``.toml``) or JSON (``.json``).
-
-    Fails loudly on an unknown section, unknown key, or wrong value type — the whole
-    point is that a mistake surfaces before spend, not as a silent wrong-provider
-    run."""
-    p = Path(path)
-    if not p.is_file():
-        raise ProfileError(f"profile not found: {p}")
-    data = _parse_document(p)
-
-    env_overrides: dict[str, str] = {}
-    env_file: str | None = None
-
+    """The profile at ``path``, refused where it isn't a readable TOML file, names a section or
+    a key it doesn't take, or gives a value of the wrong kind: a mistake is found before any
+    model is called."""
+    where = Path(path)
+    if not where.is_file():
+        raise ProfileError(f"profile not found: {where}")
+    try:
+        data = tomllib.loads(where.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as exc:
+        raise ProfileError(f"profile {where}: invalid TOML: {exc}") from exc
+    settings: dict[str, Any] = {}
+    rates: dict[str, tuple[float, ...]] = {}
     for section, body in data.items():
-        if section not in _SECTIONS:
-            raise ProfileError(
-                f"profile {p}: unknown section [{section}] "
-                f"(expected one of {sorted(_SECTIONS)})"
-            )
+        if section != "rates" and section not in _SECTIONS:
+            raise ProfileError(f"profile {where}: unknown section [{section}] (expected one of "
+                               f"{', '.join(sorted([*_SECTIONS, 'rates']))})")
         if not isinstance(body, Mapping):
-            raise ProfileError(f"profile {p}: section [{section}] must be a table")
+            raise ProfileError(f"profile {where}: [{section}] must be a table")
         if section == "rates":
-            env_overrides[model_rates.MODEL_RATES_ENV] = _rates_env(p, body)
+            rates = _rates(where, body)
             continue
         for key, value in body.items():
-            spec = (section, key)
-            if spec not in _ENV_MAP and spec not in _NON_ENV_KEYS:
-                known = sorted(
-                    k for (s, k) in list(_ENV_MAP) + list(_NON_ENV_KEYS) if s == section
-                )
-                raise ProfileError(
-                    f"profile {p}: unknown key '{key}' in [{section}] "
-                    f"(known keys: {known})"
-                )
-            if not isinstance(value, str) or not value.strip():
-                raise ProfileError(
-                    f"profile {p}: [{section}].{key} must be a non-empty string"
-                )
-            if spec == ("provider", "env_file"):
-                env_file = value
-            else:
-                env_overrides[_ENV_MAP[spec]] = str(value)
+            if key not in _SECTIONS[section]:
+                raise ProfileError(f"profile {where}: unknown key '{key}' in [{section}] (known "
+                                   f"keys: {', '.join(sorted(_SECTIONS[section]))})")
+            kind, setting = _SECTIONS[section][key]
+            said, read = _KINDS[kind]
+            if read(value) is None:
+                raise ProfileError(f"profile {where}: [{section}].{key} must be {said}")
+            settings[setting] = read(value)
+    route = {key: settings.pop(key) for key in ("api_base_url", "api_key_env") if key in settings}
+    env_file = settings.pop("env_file", None)
+    defaults = {f"{role}_{key}": value for key, value in route.items() for role in _ROUTED}
+    return Profile(settings, defaults, env_file, rates)
 
-    return Profile(env_overrides=env_overrides, env_file=env_file)
+
+def _rates(where: Path, body: Mapping[str, Any]) -> dict[str, tuple[float, ...]]:
+    """A ``[rates]`` table, ``"model/id" = [in, hit, out]``, with a cache write and an audio
+    rate where the provider bills them, USD per 1M tokens and, for audio, per second."""
+    if not body:
+        raise ProfileError(f"profile {where}: [rates] is empty: remove the table or declare a "
+                           "model")
+    rates: dict[str, tuple[float, ...]] = {}
+    for model, rate in body.items():
+        if (not isinstance(rate, list) or len(rate) not in (3, 4, 5)
+                or any(_number(one) is None for one in rate)):
+            raise ProfileError(
+                f"profile {where}: [rates].{model} must be three, four or five non-negative "
+                "numbers [cache-miss input, cache-hit input, output, cache write, audio], USD per "
+                "1M tokens and, for audio, per second. Without a cache write, written tokens are "
+                "billed at the input rate")
+        rates[model] = tuple(float(one) for one in rate)
+    return rates
+
+
+def profile_named(path: str | None) -> Profile:
+    """The profile ``--profile`` names, :data:`NO_PROFILE` where it names none."""
+    return NO_PROFILE if path is None else load_profile(path)
 
 
 def declared_rates() -> dict[str, tuple[float, ...]]:
-    """The operator's declared rate card, read from ``MODEL_RATES_ENV`` as it is asked (never
-    once at the start: a profile is applied after the command begins). Empty when nothing is
-    declared; a malformed entry raises rather than pricing silently at nothing."""
+    """The rate card declared for this command, read from ``MODEL_RATES_ENV`` as each price is
+    worked out; empty where nothing is declared."""
     raw = os.environ.get(model_rates.MODEL_RATES_ENV, "").strip()
     if not raw:
         return {}
-    try:
-        return model_rates.parse_rate_specs(part for part in raw.split(";") if part.strip())
-    except ValueError as exc:
-        raise RefusedValue(f"{model_rates.MODEL_RATES_ENV}: {exc}") from exc
+    return model_rates.parse_rate_specs(part for part in raw.split(";") if part.strip())
 
 
-def _rates_env(p: Path, body: Mapping[str, Any]) -> str:
-    """A ``[rates]`` table — ``"model/id" = [in, hit, out]``, ``[in, hit, out,
-    write]`` or ``[in, hit, out, write, audio]``, USD per 1M tokens and, for
-    audio, USD per second — as the ``MODEL=in,hit,out[,write[,audio]];...`` string
-    :func:`declared_rates` reads. Validated here so a bad entry
-    fails at load, before any spend."""
-    parts: list[str] = []
-    for model, rate in body.items():
-        if (not isinstance(model, str) or not model.strip() or ";" in model or "=" in model):
-            raise ProfileError(f"profile {p}: [rates] key {model!r} must be a model id")
-        if (
-            not isinstance(rate, (list, tuple))
-            or len(rate) not in (3, 4, 5)
-            or any(
-                isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0
-                for v in rate
-            )
-        ):
-            raise ProfileError(
-                f"profile {p}: [rates].{model} must be three, four or five non-negative numbers "
-                "[cache-miss input, cache-hit input, output, cache write, audio], USD per 1M "
-                "tokens and, for audio, per second. Without a cache write, written tokens are "
-                "billed at the input rate"
-            )
-        parts.append(f"{model}={','.join(str(v) for v in rate)}")
-    if not parts:
-        raise ProfileError(f"profile {p}: [rates] is empty: remove the table or declare a model")
-    return ";".join(parts)
-
-
-def apply_profile(profile: Profile) -> None:
-    """Materialize the profile's ``EVENWHEN_*`` overrides into the environment.
-
-    Overrides ambient values on purpose (see the module docstring): the profile is
-    the declared intent for this run and must beat a stale shell export. CLI flags,
-    checked before the environment in every stage's resolution, still win."""
-    os.environ.update(profile.env_overrides)
-
-
-def profile_path_from_argv(argv: list[str]) -> str | None:
-    """Extract ``--profile PATH`` (or ``--profile=PATH``) from argv without building
-    the full parser — mirrors how ``--env-file`` is preloaded so the profile is
-    applied before parser-construction-time defaults are computed."""
-    for i, tok in enumerate(argv):
-        if tok == "--profile":
-            return argv[i + 1] if i + 1 < len(argv) else None
-        if tok.startswith("--profile="):
-            return tok.split("=", 1)[1]
-    return None
-
-
-def env_files_from_argv(argv: list[str], profile: Profile | None = None) -> list[str]:
-    """The env files an invocation loads, earliest first: those its
-    ``--env-file`` flags name, else ``profile``'s env file, else ``.env``."""
-    return cli_args.env_files_from_argv(argv, (profile.env_file if profile else None) or ".env")
-
-
-def preload_from_argv(argv: list[str]) -> bool:
-    """Load an invocation's profile and env file before parser defaults resolve.
-
-    The CLI's provider defaults are read while its parser is built, so they
-    are loaded first, by one precedence rule: the env files the flags name, a
-    later one over an earlier one, else the profile's env file, else
-    ``.env``; after secrets load, the declared profile overrides ambient
-    ``EVENWHEN_*`` configuration. The return value tells the caller whether
-    this invocation deliberately set the provider URL through its profile, for
-    the ambient-provider refusal.
-    """
-    profile = None
-    profile_path = profile_path_from_argv(argv)
-    if profile_path is not None:
-        try:
-            profile = load_profile(profile_path)
-        except ProfileError as exc:
-            raise SystemExit(f"error: {exc.cli_text}") from exc
-
-    load_dotenvs(env_files_from_argv(argv, profile))
-
-    if profile is not None:
-        apply_profile(profile)
-
-    return profile is not None and "EVENWHEN_API_BASE_URL" in profile.env_overrides
+def declare_rates(profile: Profile) -> None:
+    """Declare ``profile``'s rates for the rest of the command."""
+    if profile.rates:
+        os.environ[model_rates.MODEL_RATES_ENV] = ";".join(
+            f"{model}={','.join(str(one) for one in rate)}"
+            for model, rate in profile.rates.items())

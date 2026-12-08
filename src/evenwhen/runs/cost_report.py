@@ -15,7 +15,7 @@ the provider stamps on every call. Rate precedence: an explicit ``model_rates``
 override, then the operator's declared rate card, beats the curated
 ``BUILTIN_MODEL_RATES`` table. The default models (``google/gemini-3.8-flash``
 and ``openai/gpt-6-luna``) always clear the curated tier, so an ordinary run's
-internal cost check (:mod:`evenwhen.jobs.grant_gate`) never needs a rate stated. A call log that
+``--max-cost`` check never needs a rate stated. A call log that
 carries a model no rate prices, billed from the rate table,
 raises ``UnpricedModelError`` naming it, rather than pricing it at another
 model's rate or at a guess. Every published rate names where it came from
@@ -35,8 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from evenwhen.core import contracts
-from evenwhen.core.contracts import NO_REASONING, STATUS_ERROR, UNITEMIZED_CALL_RECORD_SCHEMA
+from evenwhen.core.contracts import NO_REASONING, STATUS_ERROR
 from evenwhen.core.data import read_jsonl
 
 # The rate table and pricing arithmetic live in core: the pre-spend estimate and this
@@ -56,21 +55,14 @@ from evenwhen.core.model_rates import (
     table_usd,
 )
 from evenwhen.runs import artifacts as run_artifacts
-from evenwhen.runs.call_health import (
-    discover_call_records,
-    discover_replaced_records,
-)
+from evenwhen.runs.call_records import discover_call_records
 from evenwhen.runs.cost_figures import (
     AGENT_SIDE_STAGES,
     METERING_MEASURED,
     METERING_UNMETERED,
-    REPLACED_PASS_SUFFIX,
     CostReport,
     StageCost,
 )
-from evenwhen.runs.evidence import status_of
-
-_live_stage_name = contracts.live_stage_name
 
 # Where each model's rate came from, for every model seen — never only the
 # exceptions, so a run priced entirely from the curated table still names the origin
@@ -139,8 +131,7 @@ def _optimization(stages: tuple[StageCost, ...],
     An unmetered stage has no tokens and no cache to raise, and its USD reads
     ``UNKNOWN`` everywhere else; a row for it here would print the $0.0000 the
     report refuses to print, so it is left out."""
-    stages = tuple(s for s in stages if s.metering != METERING_UNMETERED
-                   and not s.stage.endswith(REPLACED_PASS_SUFFIX))
+    stages = tuple(s for s in stages if s.metering != METERING_UNMETERED)
     total = sum(s.usd for s in stages) or 1.0
     by_stage: list[dict[str, Any]] = []
     recoverable_total = 0.0
@@ -210,19 +201,12 @@ def _has_lineage(run_dir: Path) -> bool:
 _NO_RATE = (0.0, 0.0, 0.0)
 
 
-def _call_records(run_dir: str | Path, replaced: bool
+def _call_records(run_dir: str | Path
                   ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
-    """The call-log rows under ``run_dir`` by stage, with ``replaced`` the passes a
-    forced run replaced beside them, and the stages among them that are priced, each
-    of whose rows carries the usage split the rate card prices."""
+    """The call-log rows under ``run_dir`` by stage, and the stages among them that are priced,
+    each of whose rows carries the usage split the rate card prices."""
     grouped = discover_call_records(run_dir)
-    # A replaced pass's calls were billed too: priced beside the live stages
-    # under a name that says what they are, so a run directory's spend is all
-    # it was billed, every pass a forced run replaced included.
-    for stage, rows in (discover_replaced_records(run_dir) if replaced else {}).items():
-        grouped.setdefault(f"{stage}{REPLACED_PASS_SUFFIX}", []).extend(rows)
-    priced = {stage: rows for stage, rows in grouped.items()
-              if _live_stage_name(stage) not in AGENT_SIDE_STAGES}
+    priced = {stage: rows for stage, rows in grouped.items() if stage not in AGENT_SIDE_STAGES}
     for rows in priced.values():
         for row in rows:
             _require_pricing_usage(row)
@@ -239,8 +223,8 @@ def _rate_table(priced: Mapping[str, list[dict[str, Any]]],
     # table: one that reported usage and holds no charge of the provider's, or
     # whose abandoned attempts are billed. A row carrying no usage field is
     # unmetered, and there is nothing to price on it — so a label such a row
-    # carries is never demanded a rate, and never stops a cost report or a
-    # grant reconciliation. The agent's turns are never priced.
+    # carries is never demanded a rate, and never stops a cost report. The agent's turns
+    # are never priced.
     tabled_models = {
         row["model"] for rows in priced.values() for row in rows
         if row.get("model") and _needs_rate(row)
@@ -264,7 +248,7 @@ def _rate_table(priced: Mapping[str, list[dict[str, Any]]],
         )
         raise UnpricedModelError(
             f"no rate for {named}",
-            ": pass cost --rate MODEL=in,hit,out for it, or declare it in the profile's [rates]")
+            ": declare its rate in the profile's [rates]")
     return overrides, rate_table
 
 
@@ -302,10 +286,8 @@ class _StageTally:
     errored: int = 0
     charged_calls: int = 0
     tabled_calls: int = 0
-    unitemized_calls: int = 0
     charged_usd: float = 0.0
     tabled_usd: float = 0.0
-    unitemized_usd: float = 0.0
     reasoning: int | None = None
     usd: float = 0.0
     miss_usd: float = 0.0
@@ -322,7 +304,7 @@ def _stage_cost(stage: str, rows: Iterable[dict[str, Any]], client_side: bool,
     tally = _StageTally()
     for row in rows:
         tally.calls += 1
-        if status_of(row) == STATUS_ERROR:
+        if row.get("status") == STATUS_ERROR:
             tally.errored += 1
         lat = row.get("latency_ms")
         if isinstance(lat, (int, float)):
@@ -365,8 +347,6 @@ def _stage_cost(stage: str, rows: Iterable[dict[str, Any]], client_side: bool,
         charged_usd=tally.charged_usd,
         tabled_calls=tally.tabled_calls,
         tabled_usd=tally.tabled_usd,
-        unitemized_calls=tally.unitemized_calls,
-        unitemized_usd=tally.unitemized_usd,
     )
 
 
@@ -440,19 +420,13 @@ def _count_charge(tally: _StageTally, run: _RunTally, row: dict[str, Any],
     this_miss_usd, this_hit_usd = shares
     tally.charged_calls += 1
     tally.charged_usd += row_usd
-    unitemized = row.get("schema") == UNITEMIZED_CALL_RECORD_SCHEMA
-    if unitemized:
-        tally.unitemized_calls += 1
-        tally.unitemized_usd += row_usd
     # The input's share of the bill, at the share of the table's
     # figure the provider charged, so the parts stay parts of it.
     tabled = table_usd(as_logged, rate)
     this_miss_usd, this_hit_usd = (
         (this_miss_usd * row_usd / tabled, this_hit_usd * row_usd / tabled)
         if tabled else (0.0, 0.0))
-    # A unitemized charge says nothing of the rate: it may
-    # hold the upstream's cost twice.
-    if model in rate_table and not unitemized and reports_usage(row):
+    if model in rate_table and reports_usage(row):
         check = run.charge_check.setdefault(model, [0, 0.0, 0.0])
         check[0] += 1
         check[1] += row_usd
@@ -462,21 +436,19 @@ def _count_charge(tally: _StageTally, run: _RunTally, row: dict[str, Any],
 
 def _count_intensity(run: _RunTally, stage: str, row: dict[str, Any],
                      this_miss: int, this_hit: int, row_out: int) -> None:
-    """Add a row's tokens to its pricing class's intensity. A replaced pass's tokens
-    are a fair prior for the live stage's calls — the same stage over the same
-    package. A call that got no response reported no tokens, and says nothing of what
-    a call spends."""
-    if status_of(row) == STATUS_ERROR:
+    """Add a row's tokens to its pricing class's intensity. A call that got no response
+    reported no tokens, and says nothing of what a call spends."""
+    if row.get("status") == STATUS_ERROR:
         return
-    acc = run.intensity_sums.setdefault(_live_stage_name(stage), [0.0, 0.0, 0.0, 0.0])
+    acc = run.intensity_sums.setdefault(stage, [0.0, 0.0, 0.0, 0.0])
     acc[0] += this_miss
     acc[1] += this_hit
     acc[2] += row_out
     acc[3] += 1
     if row.get("template_version"):
-        run.asked_in.setdefault(_live_stage_name(stage), set()).add(
+        run.asked_in.setdefault(stage, set()).add(
             str(row["template_version"]))
-    run.reasoned_at.setdefault(_live_stage_name(stage), set()).add(
+    run.reasoned_at.setdefault(stage, set()).add(
         str(row.get("reasoning_effort") or NO_REASONING))
 
 
@@ -515,11 +487,9 @@ def analyze_cost(
     run_dir: str | Path,
     *,
     model_rates: dict[str, tuple[float, ...]] | None = None,
-    replaced: bool = True,
 ) -> CostReport:
-    """What the call logs under ``run_dir`` billed, stage by stage; with
-    ``replaced``, the passes a forced run replaced beside them."""
-    grouped, priced = _call_records(run_dir, replaced)
+    """What the call logs under ``run_dir`` billed, stage by stage."""
+    grouped, priced = _call_records(run_dir)
     overrides, rate_table = _rate_table(priced, model_rates)
     run = _RunTally()
     stages_tuple = tuple(_stage_cost(stage, grouped[stage], stage not in priced, rate_table, run)

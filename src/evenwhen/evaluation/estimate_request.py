@@ -98,8 +98,7 @@ def conversations_put(package: Package, rows: Sequence[tuple[Mapping[str, Any], 
         put.append(conversation_to_judge(
             row, recorded.snapshots, recorded, rules,
             brief=bool(row.get("brief")),
-            situation=situation_of(package, str(row["scenario"])),
-            given_recording=tuple(one.recording for one in rules)))
+            situation=situation_of(package, str(row["scenario"]))))
     return tuple(put)
 
 

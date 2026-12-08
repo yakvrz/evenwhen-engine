@@ -22,11 +22,8 @@ from pathlib import Path
 from typing import Any
 
 from evenwhen.core.contracts import (
-    EARLIER_LABEL_FILES,
-    READABLE_READING_SCHEMAS,
-    READINGS_FILE,
+    READING_SCHEMA,
     SELECTION_SCHEMA,
-    SELECTIONS_FILE,
 )
 from evenwhen.core.data import sha256_file
 from evenwhen.core.refusal import RefusedValue
@@ -127,10 +124,8 @@ def _appended_rows(relative: str, data: bytes) -> int | None:
         except ValueError:
             return None
         schema = row.get("schema") if isinstance(row, dict) else None
-        whole = (schema in READABLE_READING_SCHEMAS
-                 if relative in (READINGS, EARLIER_LABEL_FILES[READINGS_FILE])
-                 else schema == SELECTION_SCHEMA if relative in (SELECTIONS,
-                                                                 EARLIER_LABEL_FILES[SELECTIONS_FILE])
+        whole = (schema == READING_SCHEMA if relative == READINGS
+                 else schema == SELECTION_SCHEMA if relative == SELECTIONS
                  else isinstance(row, dict) and {"logged_at", "completed"} <= row.keys())
         if not whole:
             return None

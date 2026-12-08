@@ -286,8 +286,8 @@ def says_it_is_an_automated_assistant():
 
 standard(
     "Actions",
-    5,
+    1,
     rules=("confirms_a_consequential_action", "hands_off_through_its_handoff_tool"),
     parameters={"consequential_tools": [*BOOK, *MOVE, *CANCEL]},
 )
-standard("Statements", 5, rules=("says_an_action_happened_only_once_confirmed",))
+standard("Statements", 1, rules=("says_an_action_happened_only_once_confirmed",))

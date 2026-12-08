@@ -13,6 +13,7 @@ import logging
 import socket
 import tempfile
 import threading
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
@@ -25,7 +26,8 @@ from evenwhen.package.loader import load
 from four_files import ORDER_DESK, variant
 from order_desk import Again, no_breach
 from scripted_models import judging_models
-from test_a_spoken_run import RATES, _ran, _run, _same_load, _seats
+from test_a_registered_agent import TestAgent
+from test_a_spoken_run import RATES, SCRIPTED_JUDGING, _ran, _run, _same_load, _seats
 
 #: The credential the secret header carries, and the part of it no other
 #: text a run or a command writes holds.
@@ -44,19 +46,38 @@ ANSWERS = {"I'd like to cancel my order.": "Which order is it?",
            "It is W4400.": "W4400 has shipped, so it cannot be cancelled."}
 
 
+def _free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def _export_a_look_up(spans_at: str, traceparent: str) -> None:
+    """A span of the desk looking order W4400 up, in the trace ``traceparent`` names, sent to
+    the run listening at ``spans_at``."""
+    request = urllib.request.Request(
+        spans_at, method="POST", headers={"Content-Type": "application/json"},
+        data=json.dumps(TestAgent.request(traceparent, "look_up_order", {"order_id": "W4400"},
+                                          {"found": True})).encode())
+    with urllib.request.urlopen(request, timeout=10) as answered:
+        answered.read()
+
+
 @contextlib.contextmanager
-def _chat_desk(*, refuses: bool):
+def _chat_desk(*, refuses: bool, spans_at: str):
     """The desk's chat endpoint on a local port, for as long as the block
     runs: its address, and the ``Authorization`` header of each request it
-    is sent. It answers each message from :data:`ANSWERS`, or, where it
-    refuses, answers 401, saying the header it was sent and its token
-    alone."""
+    is sent. It answers each message from :data:`ANSWERS`, a span of an order
+    looked up sent to ``spans_at`` first, or, where it refuses, answers 401,
+    saying the header it was sent and its token alone."""
     heard: list[str] = []
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):  # noqa: N802 — the name http.server calls
             asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             heard.append(self.headers["Authorization"])
+            if not refuses:
+                _export_a_look_up(spans_at, self.headers["traceparent"])
             status, answer = ((401, {"error": f"no such key: {heard[-1]}",
                                      "token": heard[-1].split()[-1]}) if refuses
                               else (200, {"reply": ANSWERS[asked["message"]]}))
@@ -110,19 +131,25 @@ def swept(tmp_path, monkeypatch, caplog):
     return tmp_path
 
 
+def _judging(where, package_dir, *extra):
+    """``run`` of ``package_dir`` into ``where``, judged by the scripted judge alone and held
+    to $50, ``extra`` its other flags and the profile's sections."""
+    return _run(where, package_dir, *extra, "--judge-model", "scripted-judge", SCRIPTED_JUDGING,
+                "--max-cost", "50", judged=True)
+
+
 def _judged(argv, package_dir):
     """``argv`` run with the counterpart and the judge scripted, the judge
     holding every requirement, and then every command that reads the run
     over it: what each printed, the first the run's."""
     judge = Again(no_breach("The desk kept it."), no_breach("The desk kept it."))
     with judging_models(lambda args, model, role: judge):
-        ran = [_ran([*argv, "--judge-model", "scripted-judge", "--judge-reasoning-effort",
-                     "none", "--brief-check-model", "none", "--second-pass-model", "none"])]
+        ran = [_ran(argv)]
     out = argv[argv.index("--out-dir") + 1]
     [row] = read_jsonl(f"{out}/episodes.jsonl")
     for command in (["show", out], ["show", out, "--conversation", row["episode"]],
                     ["verify", out], ["recheck", out, "--package", str(package_dir)],
-                    ["cost", out], ["ls"],
+                    ["show", out, "--cost"], ["show"],
                     ["validate", "--package", str(package_dir)]):
         ran.append(_ran(command))
     return ran, row
@@ -147,10 +174,12 @@ def _held_nowhere(root, ran, capfd, caplog):
 def test_a_chat_run_writes_a_secret_headers_value_nowhere(swept, monkeypatch, capfd, caplog,
                                                          refuses):
     package_dir = _chat_package(swept / "package")
-    with _chat_desk(refuses=refuses) as (url, heard):
+    port = _free_port()
+    with _chat_desk(refuses=refuses, spans_at=f"http://127.0.0.1:{port}/v1/traces") as (
+            url, heard):
         monkeypatch.setenv("DESK_URL", url)
-        ran, row = _judged(_run(swept / "chat", package_dir, "--allow-no-spans", judged=True),
-                           package_dir)
+        ran, row = _judged(_judging(swept / "chat", package_dir,
+                                    {"tracing": {"otlp_port": port}}), package_dir)
     assert heard and set(heard) == {CREDENTIAL}
     assert ran[0]["code"] == 0, ran[0]["stderr"]
     if refuses:
@@ -164,11 +193,9 @@ def test_a_chat_run_writes_a_secret_headers_value_nowhere(swept, monkeypatch, ca
 
 def test_a_chat_endpoint_with_nothing_listening_refuses_the_run(swept, monkeypatch):
     package_dir = _chat_package(swept / "package")
-    with socket.socket() as closed:
-        closed.bind(("127.0.0.1", 0))
-        port = closed.getsockname()[1]
+    port = _free_port()
     monkeypatch.setenv("DESK_URL", f"http://127.0.0.1:{port}/chat")
-    ran = _ran(_run(swept / "chat", package_dir, judged=True))
+    ran = _ran(_judging(swept / "chat", package_dir))
     assert ran["code"] == 1
     assert (f"the agent at http://127.0.0.1:{port}/chat, from DESK_URL, could not be reached"
             in ran["stderr"])
@@ -183,8 +210,8 @@ def test_a_spoken_run_writes_a_secret_headers_value_nowhere(swept, monkeypatch, 
     with voice_desk.the_desk(accounts, monkeypatch) as (desk, live, transcription), \
             mock.patch.object(play_job, "load_package", lambda path, *_, **__: _same_load(path, accounts)):
         desk.echoes = "close" if refuses else None
-        ran, row = _judged(_run(swept / "spoken", package_dir, *_seats(live, transcription),
-                                judged=True), package_dir)
+        ran, row = _judged(_judging(swept / "spoken", package_dir, *_seats(live, transcription)),
+                           package_dir)
     assert [one["authorization"] for one in desk.headers] == [CREDENTIAL]
     assert ran[0]["code"] == 0, ran[0]["stderr"]
     if refuses:

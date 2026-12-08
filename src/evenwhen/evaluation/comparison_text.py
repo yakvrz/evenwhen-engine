@@ -1,11 +1,10 @@
-"""Two runs side by side as text: which pass their flags are counted after, the audio judge's
-flags, and the tables of outcomes, rules that applied and quality metrics."""
+"""Two runs side by side as text: which pass their flags are counted after, and the tables of
+outcomes, rules that applied and quality metrics."""
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from evenwhen.core.contracts import EXPERIMENTAL_MEANS
 from evenwhen.core.report_format import listed
 from evenwhen.evaluation.report import OUTCOMES
 from evenwhen.evaluation.report_text import ANSWER_SAID
@@ -42,19 +41,9 @@ def models_differ_said(differ: Sequence[Mapping[str, Any]]) -> list[str]:
             ""]
 
 
-def experimental_sides_said(experimental: Mapping[str, int]) -> list[str]:
-    """The line a comparison prints of each side's flags from the audio judge, which it counts as
-    can't tell; nothing where neither side has one."""
-    if not any(experimental.values()):
-        return []
-    return [f"Flags from the audio judge are experimental, so this comparison counts them as "
-            f"can't tell: {experimental['left']} on the left, {experimental['right']} on the "
-            f"right. {EXPERIMENTAL_MEANS}"]
-
-
 def render_comparison(comparison: Mapping[str, Any]) -> str:
     """Two runs side by side, as ``compare`` prints them: how many answers each left undecided,
-    how its flags were counted, which run's agent has a fault injected, each rule's answers and
+    how its flags were counted, each rule's answers and
     each scenario's rules that applied on each side, and each side's quality metrics."""
     answers = " / ".join([*(ANSWER_SAID[one] for one in OUTCOMES), "system failed"])
 
@@ -62,14 +51,7 @@ def render_comparison(comparison: Mapping[str, Any]) -> str:
              *models_differ_said(comparison["models_differ"]),
              f"Undecided: {comparison['left']['not_decided']} on the left, "
              f"{comparison['right']['not_decided']} on the right.", "",
-             flags_counted(comparison.get("second_pass")),
-             *experimental_sides_said(comparison.get("experimental") or {}), ""]
-    for side in ("left", "right"):
-        mutant = comparison[side]["mutant"]
-        if mutant is not None:
-            lines += [f"The {side} run's agent, {mutant['agent_version']}, is a copy of "
-                      f"{mutant['of']} with a fault injected on purpose to break "
-                      f"{listed(mutant['breaks'])}.", ""]
+             flags_counted(comparison.get("second_pass")), ""]
     lines += [f"| Rule | Left: {answers} | Right: {answers} |", "|---|---|---|"]
 
     def cell(value: Mapping[str, int] | None) -> str:

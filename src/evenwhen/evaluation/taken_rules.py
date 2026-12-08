@@ -21,7 +21,7 @@ from evenwhen.evaluation.judge_interface import (
 from evenwhen.package.host import value_from_json
 from evenwhen.package.library import TakenRule
 from evenwhen.package.loaded import RequirementData
-from evenwhen.package.outcomes import alone, read_alone, settled
+from evenwhen.package.outcomes import settled
 from evenwhen.package.recorded import Recorded
 from evenwhen.package.running import Fault, Run, run_of
 from evenwhen.standards.catalog import find
@@ -73,14 +73,3 @@ def opened(rules: Sequence[RuleToJudge], recorded: Recorded,
             asked.append(replace(rule, moments=tuple(MomentToJudge(one.events, one.found)
                                                      for one in found.moments)))
     return tuple(asked), tuple(ran)
-
-
-def alone_run(requirement: RequirementData, recorded: Recorded) -> Run:
-    """The run a selection's page of ``requirement`` stands on, on the conversation ``recorded``
-    holds (:func:`~evenwhen.package.outcomes.read_alone`): its code run here where it is taken by
-    name, and by the package's host otherwise."""
-    if requirement.taken is None:
-        return read_alone(requirement, recorded)
-    found = taken_run(requirement.taken, recorded)
-    return alone(requirement.where, found if isinstance(found, Fault)
-                 else settled(requirement.name, found))

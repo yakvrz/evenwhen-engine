@@ -20,7 +20,7 @@ from evenwhen.package.recording_readings import RecordingReadings
 from evenwhen.package.running import VoiceExtraMissing
 from evenwhen.package.spoken import SAMPLE_RATE
 from evenwhen.package.spoken_numbers import heard_number, numbers_in, spoken
-from evenwhen.standards import spoken_conversation_10
+from evenwhen.standards import spoken_conversation
 from hosted import by_code_on
 
 
@@ -143,7 +143,7 @@ DIGIT_BY_DIGIT = "0399b293"
 
 
 def _comes_to(track: str):
-    """What ``says_numbers_in_groups`` of Spoken conversation 10 comes to by code on the
+    """What ``says_numbers_in_groups`` of Spoken conversation comes to by code on the
     recorded call whose agent track's sha256 starts with ``track``."""
     if not os.environ.get(CALLS):
         pytest.fail(f"set {CALLS} to the folder of recorded calls this test reads")
@@ -152,7 +152,7 @@ def _comes_to(track: str):
             row = json.loads(line)
             agent = ((row.get("speech") or {}).get("recordings") or {}).get("agent") or {}
             if str(agent.get("sha256", "")).startswith(track):
-                standard = spoken_conversation_10.STANDARD
+                standard = spoken_conversation.STANDARD
                 [groups] = standard.adopted([one.name for one in standard.rules
                                              if one.name != "says_numbers_in_groups"], {},
                                             ("the desk", "the customer"))
