@@ -408,10 +408,10 @@ def _record_the_run(request: PlayRequest, run: _Run, players: Players, asked: Ma
     lineage.record_run(
         out_dir=str(request.run_dir), package=run.package.identity(),
         config={"agent": players.agent.describe(),
-                **({"counterpart": players.counterpart.describe()["counterpart"],
+                **({"simulated_user": players.counterpart.describe()["simulated_user"],
                     "transcriber": players.counterpart.describe()["transcriber"],
                     "max_call_seconds": settings.max_call_seconds}
-                   if run.spoken else {"counterpart": players.counterpart.describe()}),
+                   if run.spoken else {"simulated_user": players.counterpart.describe()}),
                 **(judged_by(settings, run.judge_model, run.brief_check_model)
                    if run.judge_model is not None else {}),
                 "max_turns": settings.max_turns, "per_scenario": asked["per_scenario"],

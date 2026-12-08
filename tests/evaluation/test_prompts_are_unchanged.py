@@ -39,9 +39,9 @@ PAGE_MODULES = (page, page_asked_again, page_brief, page_conversation, page_endi
 #: The sha256 of every upper-case string constant a prompt's modules hold, by name, as canonical
 #: JSON.
 CONSTANTS = [
-    (PAGE_MODULES, "26c93416fcd1183d076fd985dfa0093fc220bf6140a3fb8a4a44bb88f460eff6"),
+    (PAGE_MODULES, "51f724163479a1e6761009ba142a28387d42adfa69608f27568c3588ca357fcd"),
     ((judge_protocol, judge_reply), "83865bd31dc13d310cbe7261c8e40e8395ad6f19e2e9b14614897b66e2719e1a"),
-    ((model_prompt,), "b89ba765e4603bfd3be1bf05c0934b1f520ed61b724320a8f9418653dd2e6db9"),
+    ((model_prompt,), "710c5932c356aaccafff896c9b0e03df071d23f46046507bf539757d0df097c8"),
 ]
 
 

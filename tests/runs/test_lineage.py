@@ -39,7 +39,7 @@ def _run(run: Path, *, report_text: str = "REPORT") -> Path:
     record_run(
         out_dir=run,
         config={"agent": {"label": "black-box"},
-                "counterpart": {"model": "m-counterpart"}},
+                "simulated_user": {"model": "m-counterpart"}},
         max_turns=16, scenarios=["asks_the_price"],
     )
     record_artifacts(run, {"report": report, "report_rendered": page, "pool_log": log})

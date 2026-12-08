@@ -51,7 +51,7 @@ def _track(seconds: float) -> bytes:
 
 
 def test_each_utterance_of_three_seconds_or_more_is_cut_into_windows(model):
-    words = _words(("agent", 1.0, 2.0), ("agent", 2.5, 5.5), ("counterpart", 6.0, 7.0),
+    words = _words(("agent", 1.0, 2.0), ("agent", 2.5, 5.5), ("simulated_user", 6.0, 7.0),
                    ("agent", 8.0, 10.0), ("agent", 12.0, 15.2))
     found = identified(_track(16.0), words, apart=0.7)
     # The first utterance, 1 to 5.5 with 50 milliseconds either side, is windows every second,

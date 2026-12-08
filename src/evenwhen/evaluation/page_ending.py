@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER
 from evenwhen.core.endings import DONE, HUNG_UP, SILENCE
 from evenwhen.evaluation.page_text import capitalised
 from evenwhen.package.spoken import clock
@@ -82,7 +82,7 @@ def _ended(names: tuple[str, str], ending: Mapping[str, Any] | None,
         return ENDED_HERE
     agent, counterpart = names
     by, at = ending.get("by"), ending.get("at")
-    named = {AGENT_SENDER: agent, COUNTERPART_SENDER: counterpart}
+    named = {AGENT_SENDER: agent, SIMULATED_USER_SENDER: counterpart}
     sender = ending.get("sender")
     utterances = (speech or {}).get("utterances") or ()
     if speech is None or at is None:
@@ -94,7 +94,7 @@ def _ended(names: tuple[str, str], ending: Mapping[str, Any] | None,
                 else FELL_SILENT.format(last=clock(last), at=clock(at)))
     if by not in (DONE, HUNG_UP) or sender not in named:
         return ENDED_HERE
-    other = COUNTERPART_SENDER if sender == AGENT_SENDER else AGENT_SENDER
+    other = SIMULATED_USER_SENDER if sender == AGENT_SENDER else AGENT_SENDER
     speaking = any(one["speaker"] == other and float(one["started"]) < at
                    and round(float(one["ended"]) * 100) >= round(at * 100) for one in utterances)
     return ENDED_THE_CALL.format(who=capitalised(named[sender]), at=clock(at),

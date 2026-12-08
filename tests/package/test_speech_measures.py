@@ -42,7 +42,7 @@ def episode(agent=(), counterpart=(), *, transcribed=(), heard=None, said=None, 
     the agent's track, ``filled``, each ``(started, ended)``; the
     transcriber's words, ``transcribed``, each ``(speaker, text)``; and the
     session's transcripts, each a list of fragments, where it kept them."""
-    tracks = tracks or {"agent": track(*agent), "counterpart": track(*counterpart)}
+    tracks = tracks or {"agent": track(*agent), "simulated_user": track(*counterpart)}
     pcm = {speaker: held.tobytes() for speaker, held in tracks.items()}
     speech = {"recordings": {speaker: {"seconds": SECONDS} for speaker in pcm},
               "utterances": utterances(pcm, turn_silence=turn_silence),
@@ -146,7 +146,7 @@ def test_a_response_that_ends_as_the_message_over_it_ends_spoke_through_it():
 
 
 def test_the_calls_silences_shares_and_pace_follow_from_its_utterances_and_words():
-    said = [("counterpart", "Cancel"), ("counterpart", "it,"), ("counterpart", "please."),
+    said = [("simulated_user", "Cancel"), ("simulated_user", "it,"), ("simulated_user", "please."),
             ("agent", "It"), ("agent", "is"), ("agent", "—"), ("agent", "cancelled"),
             ("agent", "now.")]
     speech, pcm = episode(agent=[(3.0, 4.88)], counterpart=[(1.0, 1.88)], transcribed=said)
@@ -171,7 +171,7 @@ def test_a_stretch_the_transcriber_lost_of_the_agents_words_is_its_longest_run_m
     heard = [" Your order", " W4400 has shipped", ", so it cannot", " be cancelled."]
     said = ["I'd like", " to cancel."]
     transcribed = [("agent", one) for one in "Your order W4400 be cancelled.".split()] + [
-        ("counterpart", one) for one in "I'd like to handle.".split()]
+        ("simulated_user", one) for one in "I'd like to handle.".split()]
     speech, pcm = episode(agent=[(2.0, 4.0)], counterpart=[(0.5, 1.5)],
                           transcribed=transcribed, heard=heard, said=said)
     found = measured(speech, pcm)
@@ -220,7 +220,7 @@ def test_a_clipped_utterance_holds_samples_at_full_scale():
     agent = track((1.0, 1.2))
     for at in range(round(1.1 * SAMPLE_RATE), round(1.12 * SAMPLE_RATE)):
         agent[at] = 32767 if at % 2 else -32768
-    speech, pcm = episode(tracks={"agent": agent, "counterpart": track((2.0, 2.2))})
+    speech, pcm = episode(tracks={"agent": agent, "simulated_user": track((2.0, 2.2))})
     assert measured(speech, pcm)["clipping"] == {"agent": 0.0625, "simulated_user": 0.0}
 
 
@@ -229,9 +229,9 @@ def test_zeros_the_agent_sent_between_two_sentences_of_one_utterance_are_no_drop
     of digital silence of its own between them, and the line filled only the
     pause before it spoke and the end of the call: no dropout."""
     agent = track((1.0, 1.4), (1.6, 2.0))
-    speech, pcm = episode(tracks={"agent": agent, "counterpart": track((0.2, 0.6))},
+    speech, pcm = episode(tracks={"agent": agent, "simulated_user": track((0.2, 0.6))},
                           filled=[(0.0, 1.0), (2.0, SECONDS)])
-    assert [one["speaker"] for one in speech["utterances"]] == ["counterpart", "agent"]
+    assert [one["speaker"] for one in speech["utterances"]] == ["simulated_user", "agent"]
     assert measured(speech, pcm)["dropouts"] == {"agent": 0}
 
 
@@ -243,7 +243,7 @@ def test_silence_the_line_filled_around_the_customers_words_is_a_turn_exchange_n
     speech, pcm = episode(agent=[(1.0, 2.0), (2.6, 3.5)], counterpart=[(2.1, 2.4)],
                           filled=[(0.0, 1.0), (2.0, 2.6), (3.5, SECONDS)], turn_silence=0.7)
     assert [(one["speaker"], one["started"], one["ended"]) for one in speech["utterances"]] == [
-        ("agent", 1.0, 3.62), ("counterpart", 2.1, 2.52)]
+        ("agent", 1.0, 3.62), ("simulated_user", 2.1, 2.52)]
     assert measured(speech, pcm)["dropouts"] == {"agent": 0}
 
 
@@ -263,12 +263,12 @@ def test_an_utterance_that_holds_no_sound_adds_nothing_to_the_loudness():
     """An utterance given by hand over a stretch of digital silence has no
     level to measure: the loudness is that of the utterances that hold
     sound."""
-    pcm = {"agent": track((1.0, 2.0)).tobytes(), "counterpart": track((5.0, 6.0)).tobytes()}
+    pcm = {"agent": track((1.0, 2.0)).tobytes(), "simulated_user": track((5.0, 6.0)).tobytes()}
     speech = {"recordings": {speaker: {"seconds": SECONDS} for speaker in pcm},
               "transcript": {"words": []}, "agent_filled": [],
               "utterances": [{"speaker": "agent", "started": 1.0, "ended": 2.0},
                              {"speaker": "agent", "started": 3.0, "ended": 4.0},
-                             {"speaker": "counterpart", "started": 5.0, "ended": 6.0}]}
+                             {"speaker": "simulated_user", "started": 5.0, "ended": 6.0}]}
     loudness = measured(speech, pcm)["loudness"]["agent"]
     assert loudness["median"] == pytest.approx(20 * math.log10(8000 / math.sqrt(2) / 32768),
                                                abs=0.01)
@@ -282,7 +282,7 @@ def test_a_call_whose_speakers_leave_no_gap_has_a_longest_silence_of_zero_not_no
 
 
 def test_a_measure_that_does_not_apply_on_an_episode_is_none_never_zero():
-    speech, pcm = episode(counterpart=[(1.0, 2.0)], transcribed=[("counterpart", "Hello?")],
+    speech, pcm = episode(counterpart=[(1.0, 2.0)], transcribed=[("simulated_user", "Hello?")],
                           heard=[])
     found = measured(speech, pcm)
     assert found["response_latency"] == []
@@ -306,7 +306,7 @@ def test_an_utterance_of_no_length_or_past_the_end_of_its_track_measures_without
     """Utterances the player never reads from a track, given by hand: one
     of no length, and one past the end of its track, leave the levels None
     and no share divides by nothing."""
-    pcm = {"agent": track(seconds=1.0).tobytes(), "counterpart": track(seconds=1.0).tobytes()}
+    pcm = {"agent": track(seconds=1.0).tobytes(), "simulated_user": track(seconds=1.0).tobytes()}
     speech = {"recordings": {speaker: {"seconds": 1.0} for speaker in pcm},
               "transcript": {"words": []}, "agent_filled": []}
     for utterances_given in ([{"speaker": "agent", "started": 0.5, "ended": 0.5}],

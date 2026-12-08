@@ -104,9 +104,9 @@ def test_reading_the_instructions_is_kept_on_the_way_to_the_next_check():
 def test_a_response_with_no_text_has_the_empty_text_and_a_stop_is_no_message():
     """The counterpart's stop ends the episode and says nothing, so it is not
     on the line: nothing the counterpart did not say appears there."""
-    turns = [{"sender": "counterpart", "text": "Hi.", "calls": []},
+    turns = [{"sender": "simulated_user", "text": "Hi.", "calls": []},
              {"sender": "agent", "text": None, "calls": []},
-             {"sender": "counterpart", "text": None, "calls": []}]
+             {"sender": "simulated_user", "text": None, "calls": []}]
     assert seen(lambda: [(type(one).__name__, one.text) for one in conversation], turns,
                 [PROCESSING, PROCESSING, PROCESSING]) == [("Message", "Hi."), ("Response", "")]
     assert seen(lambda: len(conversation.messages), turns, [PROCESSING, PROCESSING, PROCESSING]) == 1

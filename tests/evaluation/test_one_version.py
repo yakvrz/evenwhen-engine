@@ -130,7 +130,7 @@ def test_compare_refuses_runs_judged_by_two_commits_naming_both_and_the_command(
 def test_compare_names_every_difference_in_how_the_runs_were_played_and_judged(runs):
     second = runs["second"]
     _played_by(second)
-    _lineage_edited(second, lambda held: held["config"]["counterpart"]["provider"].update(
+    _lineage_edited(second, lambda held: held["config"]["simulated_user"]["provider"].update(
         temperature=0.3))
 
     def judged_otherwise(report: dict) -> None:
@@ -200,7 +200,7 @@ def test_a_copy_records_what_played_its_source(runs):
     assert held["carried"]["played"] == {
         "code_revision": source["code_revision"],
         "evenwhen": source["environment"]["evenwhen"],
-        "simulated_user": source["config"]["counterpart"], "transcriber": None}
+        "simulated_user": source["config"]["simulated_user"], "transcriber": None}
     # Copied again, the copy of a copy is played by what played the first.
     again = runs["tmp_path"] / "again"
     said = _ran(runs, "judge", "--package", runs["package"], "--run", copy, "--into", again,

@@ -244,7 +244,7 @@ def test_a_send_that_returns_late_to_the_agent_moves_no_frame_of_its_own_or_the_
     session = _Session([(0.50, Taken(AUDIO, 500, 520, pcm=_loud()))])
     line = _played(socket, session, 1.4)
     [agent] = _slots(line.track("agent", 0, line.ended))
-    [counterpart] = _slots(line.track("counterpart", 0, line.ended))
+    [counterpart] = _slots(line.track("simulated_user", 0, line.ended))
     assert _as_given(agent, socket, 0) and _as_given(counterpart, session, 0)
     # The agent's frame reached the session as it played, before the stalled
     # send to the agent returned, and the sender to the agent caught up: it
@@ -259,7 +259,7 @@ def test_a_send_that_returns_late_to_the_session_moves_no_frame_of_the_agents():
     session = _Session([(0.40, Taken(AUDIO, 400, 420, pcm=_loud()))], stall=1.0)
     line = _played(socket, session, 1.4)
     [agent] = _slots(line.track("agent", 0, line.ended))
-    [counterpart] = _slots(line.track("counterpart", 0, line.ended))
+    [counterpart] = _slots(line.track("simulated_user", 0, line.ended))
     assert _as_given(agent, socket, 0) and _as_given(counterpart, session, 0)
     [at] = _sent_at(socket.sent)
     assert at == counterpart and socket.sent[at][0] < session.unstalled
@@ -296,7 +296,7 @@ def test_a_sender_behind_after_a_late_send_catches_up_no_faster_than_its_pace(
     behind = session if stalled == "session" else socket
     assert _paced(behind.sent) and _caught_up(behind.sent, line)
     [agent] = _slots(line.track("agent", 0, line.ended))
-    [counterpart] = _slots(line.track("counterpart", 0, line.ended))
+    [counterpart] = _slots(line.track("simulated_user", 0, line.ended))
     assert _as_given(agent, socket, 0) and _as_given(counterpart, session, 0)
     assert _sent_at(session.sent) == [agent] and _sent_at(socket.sent) == [counterpart]
     _recorded_as_sent(line)
@@ -369,7 +369,7 @@ def test_silence_behind_after_a_late_send_catches_up_no_faster_than_its_pace(mon
     assert silence.ended >= stopping - CAUGHT_UP_FRAMES * FRAME_SECONDS
 
 
-@pytest.mark.parametrize("speaker", ["agent", "counterpart"])
+@pytest.mark.parametrize("speaker", ["agent", "simulated_user"])
 def test_a_frame_laid_at_a_slot_is_sent_as_the_clock_reaches_it(speaker):
     socket, session = _Socket(), _Session()
     line = _line(socket, session)
@@ -380,7 +380,7 @@ def test_a_frame_laid_at_a_slot_is_sent_as_the_clock_reaches_it(speaker):
     time.sleep(0.5)
     line.stop()
     [laid] = _slots(line.track(speaker, 0, line.ended))
-    sent = (socket if speaker == "counterpart" else session).sent
+    sent = (socket if speaker == "simulated_user" else session).sent
     [at] = _sent_at(sent)
     assert laid == at == 20 and sent[at][0] >= laid * FRAME_SECONDS
 
@@ -398,7 +398,7 @@ def test_audio_is_laid_on_the_slot_it_is_sent_in():
 def _recorded_as_sent(line: Line) -> None:
     """Each track holds, up to the line's end, the frames the other side was
     sent, and nothing else."""
-    for speaker, to in (("agent", line.session), ("counterpart", line.agent)):
+    for speaker, to in (("agent", line.session), ("simulated_user", line.agent)):
         sent = b"".join(frame for _when, frame in to.sent)
         assert line.track(speaker, 0, len(to.sent)) == sent
         assert line.ended >= len(to.sent)
@@ -410,7 +410,7 @@ def test_the_sessions_audio_is_laid_after_the_silence_its_timeline_puts_before_i
                         (0.12, Taken(HEARD, 50, 90, text="Hello")),
                         (0.13, Taken(SAID, 100, 140, text="Hi"))])
     line = _played(_Socket(), session, 0.9)
-    first, second, last = _slots(line.track("counterpart", 0, line.ended))
+    first, second, last = _slots(line.track("simulated_user", 0, line.ended))
     assert _as_given(first, session, 0) and (second - first, last - second) == (1, 26)
     assert [one.text for one in line.transcripts["heard"]] == ["Hello"]
     assert [one.text for one in line.transcripts["said"]] == ["Hi"]
@@ -422,7 +422,7 @@ def test_the_sessions_untimed_audio_is_laid_as_each_stretch_arrives():
                         (0.60, Taken(AUDIO, pcm=_loud())),
                         (0.60, Taken(AUDIO, 1200, 1220, pcm=_loud()))])
     line = _played(_Socket(), session, 0.9)
-    slots = _slots(line.track("counterpart", 0, line.ended))
+    slots = _slots(line.track("simulated_user", 0, line.ended))
     assert _as_given(slots[0], session, 0) and _as_given(slots[3], session, 2)
     # Each stretch follows on from the one before it or starts at the frame
     # it arrived at, and a timed stretch after an untimed one keeps no gap.
@@ -496,7 +496,7 @@ def test_the_silence_after_the_agents_clear_is_its_own_and_neither_kept_nor_a_dr
     line = _played(_Socket([(0.10, _loud(40)), (0.40, json.dumps({"type": "clear"})),
                             (0.60, _loud(10))]), _Session(), 1.2)
     until = line.ended
-    tracks = {speaker: line.track(speaker, 0, until) for speaker in ("agent", "counterpart")}
+    tracks = {speaker: line.track(speaker, 0, until) for speaker in ("agent", "simulated_user")}
     slots = _slots(tracks["agent"])
     cut = next(at for at, slot in enumerate(slots) if slot != slots[0] + at)
     first, again = slots[0], slots[cut]
@@ -625,7 +625,7 @@ def test_a_tone_above_half_the_agents_rate_does_not_reach_it(encoding, rate, pit
     socket = _Socket()
     session = _Session([(0.10, Taken(AUDIO, pcm=_coded("pcm16", _tone(pitch, SAMPLE_RATE, 20))))])
     line = _played(socket, session, 0.8, AgentAudio(encoding, rate))
-    sounds = _slots(line.track("counterpart", 0, line.now()))
+    sounds = _slots(line.track("simulated_user", 0, line.now()))
     assert len(sounds) == 20
     heard = _uncoded(encoding, b"".join(frame for _when, frame in socket.sent[sounds[1]:sounds[-1]]))
     assert len(heard) == 18 * round(rate * FRAME_SECONDS)
@@ -903,7 +903,7 @@ def test_the_calls_the_agents_spans_record_are_placed_through_the_clock_offset()
 
 
 def test_each_span_is_put_on_the_agents_utterance_it_started_in():
-    turns = [{"sender": "counterpart", "started": 1.0, "ended": 3.0},
+    turns = [{"sender": "simulated_user", "started": 1.0, "ended": 3.0},
              {"sender": "agent", "started": 5.0, "ended": 21.0},
              {"sender": "agent", "started": 23.0, "ended": 26.0}]
     model = Span(trace_id="t", name="chat", start=0,
@@ -980,8 +980,8 @@ def test_the_player_and_the_recording_end_speech_cut_off_at_its_last_loud_frame(
     agent = _loud(10) + (SILENT_FRAME * 40 if cut_off else _quiet(40))
     customer = (SILENT_FRAME * 5 + _loud(20) + _quiet(25) if over_the_customer
                 else SILENT_FRAME * 50)
-    recorded = utterances({"agent": agent, "counterpart": customer}, turn_silence=0.3)
-    playing = _playing(_Both({"agent": agent, "counterpart": customer}))
+    recorded = utterances({"agent": agent, "simulated_user": customer}, turn_silence=0.3)
+    playing = _playing(_Both({"agent": agent, "simulated_user": customer}))
     playing._follow(50, silent_frames(0.3))
     [ended] = [round(one["ended"] / FRAME_SECONDS) for one in recorded
                if one["speaker"] == "agent"]
@@ -996,8 +996,8 @@ def test_the_player_and_the_recording_cut_a_hangover_where_the_other_side_starts
     the same slot, and agree on whether the customer started over it."""
     agent = _loud(10) + _quiet(40)
     customer = SILENT_FRAME * (10 + after) + _loud(10) + _quiet(30 - after)
-    recorded = utterances({"agent": agent, "counterpart": customer}, turn_silence=0.3)
-    playing = _playing(_Both({"agent": agent, "counterpart": customer}))
+    recorded = utterances({"agent": agent, "simulated_user": customer}, turn_silence=0.3)
+    playing = _playing(_Both({"agent": agent, "simulated_user": customer}))
     playing._follow(50, silent_frames(0.3))
     ended = round(recorded[0]["ended"] / FRAME_SECONDS)
     assert playing.heard["agent"].last == ended
@@ -1014,8 +1014,8 @@ def test_a_reading_that_comes_late_finds_the_utterances_the_recording_holds():
     agent = _loud(5) + SILENT_FRAME * (hangover + silent) + _loud(5) + SILENT_FRAME * 40
     slots = len(agent) // FRAME_BYTES
     customer = SILENT_FRAME * slots
-    recorded = utterances({"agent": agent, "counterpart": customer}, turn_silence=0.3)
-    playing = _playing(_Both({"agent": agent, "counterpart": customer}))
+    recorded = utterances({"agent": agent, "simulated_user": customer}, turn_silence=0.3)
+    playing = _playing(_Both({"agent": agent, "simulated_user": customer}))
     assert len(recorded) == 2
     assert playing._follow(slots, silent) == ["agent", "agent"] and playing.responses == 2
 
@@ -1048,7 +1048,7 @@ def test_a_cue_is_sent_at_the_first_reading_from_its_due_slot_while_the_response
     agent = (SILENT_FRAME * 10 + _loud(40) + SILENT_FRAME * 60 + _loud(40)
              + SILENT_FRAME * 60)
     slots = len(agent) // FRAME_BYTES
-    line = _Cued({"agent": agent, "counterpart": SILENT_FRAME * slots})
+    line = _Cued({"agent": agent, "simulated_user": SILENT_FRAME * slots})
     playing = _playing(line, interrupts=1.0)
     for now in range(1, slots + 1):
         if now not in skipped:
@@ -1062,7 +1062,7 @@ def _hangs_up_at(agent: bytes, caller: bytes) -> int | None:
     """The first slot at which the counterpart, whose goodbye is ``caller``,
     hangs up on ``agent``, read slot by slot as the call plays; None where it
     does not before the tracks end."""
-    playing = _playing(_Both({"agent": agent, "counterpart": caller}, " Thanks. Bye."))
+    playing = _playing(_Both({"agent": agent, "simulated_user": caller}, " Thanks. Bye."))
     silent = silent_frames(playing.limits.turn_silence)
     for now in range(1, len(agent) // FRAME_BYTES + 1):
         playing._follow(now, silent)
@@ -1087,7 +1087,7 @@ def test_the_counterpart_hangs_up_after_the_agents_answer_to_its_goodbye(answers
         agent = SILENT_FRAME * start + _loud(50) + SILENT_FRAME * (slots - start - 50)
     hung_up = _hangs_up_at(agent, goodbye)
     spoken_last = round(max(one["ended"] for one in utterances(
-        {"agent": agent, "counterpart": goodbye}, turn_silence=0.7)) / FRAME_SECONDS)
+        {"agent": agent, "simulated_user": goodbye}, turn_silence=0.7)) / FRAME_SECONDS)
     waited = spoken.HANG_UP_SECONDS if answers_after is not None else (
         spoken.UNANSWERED_GOODBYE_SECONDS)
     assert hung_up == spoken_last + silent_frames(waited)

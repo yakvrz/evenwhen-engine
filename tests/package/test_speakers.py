@@ -64,7 +64,7 @@ def _track(seconds: float, *voiced) -> bytes:
 
 
 def test_an_utterance_is_the_agents_words_less_than_apart_from_one_another():
-    words = _words(("agent", 0.5, 1.0), ("agent", 1.6, 2.0), ("counterpart", 2.2, 2.5),
+    words = _words(("agent", 0.5, 1.0), ("agent", 1.6, 2.0), ("simulated_user", 2.2, 2.5),
                    ("agent", 2.6, 3.0), ("agent", 4.0, 4.5))
     # The caller's word between two of the agent's doesn't part them.
     assert utterances(words, 0.7) == [(0.5, 3.0), (4.0, 4.5)]
@@ -164,13 +164,13 @@ def test_the_real_encoder_keeps_a_call_in_one_voice_and_flags_one_given_another(
     speech = row["speech"]
     words = speech["transcript"]["words"]
     agent = read_track(run / speech["recordings"]["agent"]["path"])
-    caller = read_track(run / speech["recordings"]["counterpart"]["path"])
+    caller = read_track(run / speech["recordings"]["simulated_user"]["path"])
     started, ended = max(utterances(words, 0.7), key=lambda one: one[1] - one[0])
     first, last = (int(at * SAMPLE_RATE) * SAMPLE_WIDTH for at in (started, ended))
     other = b""
     while len(other) < last - first:
         for said in utterances([{**word, "speaker": "agent"} for word in words
-                                if word["speaker"] == "counterpart"], 0.7):
+                                if word["speaker"] == "simulated_user"], 0.7):
             other += caller[int(said[0] * SAMPLE_RATE) * SAMPLE_WIDTH:
                             int(said[1] * SAMPLE_RATE) * SAMPLE_WIDTH]
     (tmp_path / "recordings").mkdir()
@@ -194,13 +194,13 @@ def test_the_real_encoder_flags_a_stretch_of_another_voice_inside_an_answer(tmp_
     speech = row["speech"]
     words = speech["transcript"]["words"]
     agent = read_track(run / speech["recordings"]["agent"]["path"])
-    caller = read_track(run / speech["recordings"]["counterpart"]["path"])
+    caller = read_track(run / speech["recordings"]["simulated_user"]["path"])
     started, ended = max(utterances(words, 0.7), key=lambda one: one[1] - one[0])
     middle = (started + ended) / 2
     first, last = (int(at * SAMPLE_RATE) * SAMPLE_WIDTH for at in (middle - 2, middle + 2))
     other = b""
     for said in utterances([{**word, "speaker": "agent"} for word in words
-                            if word["speaker"] == "counterpart"], 0.7):
+                            if word["speaker"] == "simulated_user"], 0.7):
         other += caller[int(said[0] * SAMPLE_RATE) * SAMPLE_WIDTH:
                         int(said[1] * SAMPLE_RATE) * SAMPLE_WIDTH]
     (tmp_path / "recordings").mkdir()

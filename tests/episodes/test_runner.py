@@ -466,8 +466,8 @@ def test_play_writes_each_episode_turn_by_turn(tmp_path):
     summary = result["summary"]
     assert summary == json.loads((run / run_artifacts.EPISODES_SUMMARY).read_text())
     assert set(summary) == {
-        "schema", "package_name", "agent", "counterpart", "max_turns",
-        "counterpart_attempts", "attempts_per_episode", "episodes_attempted_again",
+        "schema", "package_name", "agent", "simulated_user", "max_turns",
+        "simulated_user_attempts", "attempts_per_episode", "episodes_attempted_again",
         "extra_attempts", "failed_to_run", "faulted", "episodes", "connection_pool",
         "model_fidelity", "environment"}
     assert summary["schema"] == EPISODES_SUMMARY_SCHEMA
@@ -482,12 +482,12 @@ def test_play_writes_each_episode_turn_by_turn(tmp_path):
                   "in_spans_without_arguments_or_results": 0, "spans_outside_any_turn": 0,
                   "spans_after_their_episode": 0, "naming_no_declared_tool": 0,
                   "declared_tools_never_called": ["send_card"]}}
-    assert summary["counterpart"] == {
+    assert summary["simulated_user"] == {
         "model": "counterpart-model", "provider": configured, "turns": 2, "messages": 1,
         "done": 1, "failed": 0, "episodes_ended_by_its_failure": 0, "failure_reasons": {}}
     # The caps are part of the measurement: two runs under different caps
     # report different failure rates.
-    assert (summary["max_turns"], summary["counterpart_attempts"],
+    assert (summary["max_turns"], summary["simulated_user_attempts"],
             summary["attempts_per_episode"]) == (6, DEFAULT_COUNTERPART_ATTEMPTS, MAX_ATTEMPTS)
     assert (summary["episodes"], summary["failed_to_run"], summary["faulted"]) == (1, 0, [])
     assert summary["environment"] == {"snapshots": 3, "accounts_not_removed": []}
@@ -617,8 +617,8 @@ def test_each_call_log_row_names_its_stage_its_turn_and_when_it_was_written(tmp_
     assert [(row["unit_id"], row["stage"]) for row in agent_rows] == [
         ("episode_001__attempt_1:agent:turn:2", AGENT_STAGE)]
     assert [(row["unit_id"], row["stage"]) for row in model_rows] == [
-        ("episode_001__attempt_1:counterpart:turn:1", COUNTERPART_STAGE),
-        ("episode_001__attempt_1:counterpart:turn:3", COUNTERPART_STAGE)]
+        ("episode_001__attempt_1:simulated_user:turn:1", COUNTERPART_STAGE),
+        ("episode_001__attempt_1:simulated_user:turn:3", COUNTERPART_STAGE)]
     assert {row["model"] for row in agent_rows} == {"desk-v1"}
     for row in agent_rows + model_rows:
         assert isinstance(row["recorded_at"], str) and row["recorded_at"]
@@ -813,7 +813,7 @@ def test_a_stop_drawn_for_the_counterparts_first_message_is_refused_and_drawn_ag
     assert row["turns"][0]["text"] == "Hi, I need a refund."
     assert [(one["attempt"], one["status"])
             for one in _call_log(tmp_path, COUNTERPART_STAGE, "run1")
-            if one["unit_id"].endswith(":counterpart:turn:1")] == [
+            if one["unit_id"].endswith(":simulated_user:turn:1")] == [
         (1, "rejected"), (2, "accepted")]
 
     agent = _Agent([])
@@ -865,7 +865,7 @@ def test_a_malformed_draw_is_drawn_again(tmp_path):
     [row] = result["episodes"]
     assert (row["status"], row["stop_reason"]) == ("completed", "done")
     assert [(one["attempt"], one["status"]) for one in _call_log(tmp_path, COUNTERPART_STAGE)
-            if one["unit_id"].endswith(":counterpart:turn:3")] == [
+            if one["unit_id"].endswith(":simulated_user:turn:3")] == [
         (1, "rejected"), (2, "accepted")]
 
 
@@ -952,7 +952,7 @@ def test_every_turn_of_an_episode_marks_the_beginning_it_shares_as_cached(tmp_pa
     model = Marked([_says("Hi."), _says("Thanks.")])
     source = ModelSimulatedUser(model)
     source.begin(str(tmp_path), resume=False)
-    seen = [{"sender": "counterpart", "text": "Hi."}, {"sender": "agent", "text": "Hello."}]
+    seen = [{"sender": "simulated_user", "text": "Hi."}, {"sender": "agent", "text": "Hello."}]
     source.next_message(_asked(manner=manner))
     source.next_message(_asked(seen, turn=3, manner=manner))
     first, later = model.prompts
@@ -980,7 +980,7 @@ def test_a_counterpart_draw_that_timed_out_is_logged_with_its_network_attempts(m
     with pytest.raises(NoMessage, match="ProviderTimeoutError"):
         source.next_message(_asked())
     [row] = read_jsonl(run_artifacts.call_log(tmp_path, COUNTERPART_STAGE))
-    assert row["unit_id"] == "e1:counterpart:turn:1"
+    assert row["unit_id"] == "e1:simulated_user:turn:1"
     assert (row["status"], row["network_attempts"], row["network_timeout_attempts"]) == (
         "error", attempts, attempts)
 
@@ -1490,7 +1490,7 @@ def test_every_model_call_carries_its_prompt_version(tmp_path):
     logged = _call_log(tmp_path, COUNTERPART_STAGE)
     assert len(logged) == 2
     assert {one["template_version"] for one in logged} == {MODEL_PROMPT_VERSION}
-    assert MODEL_PROMPT_VERSION == "evenwhen.prompt.counterpart.v1"
+    assert MODEL_PROMPT_VERSION == "evenwhen.prompt.simulated_user.v1"
 
 
 def test_each_call_of_the_counterparts_model_logs_its_system_and_its_user_message(tmp_path):

@@ -52,11 +52,6 @@ _VARIABLES: ContextVar[Variables | None] = ContextVar("variables", default=None)
 AGENT_SENDER = "agent"
 SIMULATED_USER_SENDER = "simulated_user"
 
-#: What a recorded turn holds as the sender of a turn of the simulated user's. A
-#: conversation's digest covers it, so it stays as recorded and only ``reply``
-#: is handed :data:`SIMULATED_USER_SENDER` (:func:`as_handed`).
-COUNTERPART_SENDER = "counterpart"
-
 #: How long :func:`chat_endpoint` waits for the agent to answer one turn.
 TIMEOUT_SECONDS = 200.0
 
@@ -100,12 +95,6 @@ class Reply:
     calls: Sequence[Mapping[str, Any]] = field(default_factory=tuple)
     done: bool = False
     instructions: str = ""
-
-
-def as_handed(turns: Sequence[Mapping[str, str]]) -> list[dict[str, str]]:
-    """Recorded turns as ``reply`` is handed them in ``messages``."""
-    return [{**one, "sender": SIMULATED_USER_SENDER if one["sender"] == COUNTERPART_SENDER
-             else one["sender"]} for one in turns]
 
 
 def traceparent() -> str:

@@ -6,7 +6,7 @@ log is written or read. A rename that reaches only some of them silently
 zeroes whatever keys on the old string — a completeness check reading
 "missing calls" on a healthy run.
 
-The ids are plain words (``judge``, ``agent``, ``counterpart``), and the
+The ids are plain words (``judge``, ``agent``, ``simulated_user``), and the
 same words are ordinary dict keys and labels elsewhere, so the check looks
 only where an id is a key: the value of a ``stage=`` argument, the model
 argument of ``call_log(...)``, and a comparison against a name ``stage``. An
@@ -71,5 +71,5 @@ def test_stage_ids_are_imported_from_the_registry():
 
 def test_the_check_sees_a_retyped_id_where_it_is_a_key():
     tree = ast.parse('call_record(stage="judge")\ncall_log(run, "agent")\n'
-                     'stage == "counterpart"\nrow = {"judge": 1}\n')
-    assert sorted(node.value for node in _keyed(tree)) == ["agent", "counterpart", "judge"]
+                     'stage == "simulated_user"\nrow = {"judge": 1}\n')
+    assert sorted(node.value for node in _keyed(tree)) == ["agent", "judge", "simulated_user"]

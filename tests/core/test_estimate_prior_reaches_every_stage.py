@@ -164,10 +164,10 @@ def test_the_episode_estimate_prices_the_counterpart_at_the_measured_prior(tmp_p
         contracts.COUNTERPART_STAGE, 40, prompt_tokens=round(3 * (miss + hit)),
         output_tokens=round(3 * out)))
     builtin = playing.estimate_episodes_usd(
-        100, counterpart=PLAIN)["counterpart"]
+        100, counterpart=PLAIN)["simulated_user"]
     measured = playing.estimate_episodes_usd(
         100, counterpart=PLAIN,
-        token_priors=priors_at(out_dir))["counterpart"]
+        token_priors=priors_at(out_dir))["simulated_user"]
     assert measured["usd"] > builtin["usd"]
     assert measured["token_prior_basis"].startswith(
         "measured on this package at this model (40 calls")
@@ -190,7 +190,7 @@ def test_the_episode_estimate_states_the_episodes_its_ratio_pooled_over():
     the pipeline. It is a pooled measurement, and the note says over what."""
     estimate = playing.estimate_episodes_usd(
         10, counterpart=PLAIN)
-    assert CALLS_PER_EPISODE_BASIS in estimate["counterpart"]["note"]
+    assert CALLS_PER_EPISODE_BASIS in estimate["simulated_user"]["note"]
     assert CALLS_PER_EPISODE_BASIS in estimate["agent_informational"]["note"]
 
 
@@ -349,7 +349,7 @@ def test_the_estimate_prices_cache_writes_where_the_rate_has_one():
     for name, rates in (("write", rate), ("no write", rate[:3])):
         counterpart = playing.estimate_episodes_usd(
             100, counterpart=PLAIN,
-            model_rates={SMALL: rates})["counterpart"]
+            model_rates={SMALL: rates})["simulated_user"]
         assert counterpart["avg_tokens_per_call"]["cache_write"] == round(miss + hit, 1)
         priced[name] = counterpart["usd"] / counterpart["calls"]
     assert priced["write"] == pytest.approx(
@@ -386,7 +386,7 @@ def test_this_packages_charges_bring_the_estimate_below_the_table(tmp_path):
     counterpart_dir = _charged(tmp_path / "c", contracts.COUNTERPART_STAGE, 0.25)
     table = playing.estimate_episodes_usd(
         100, counterpart=PLAIN,
-        token_priors=priors_at(counterpart_dir))["counterpart"]
+        token_priors=priors_at(counterpart_dir))["simulated_user"]
     assert f"priced at {expected:.2f} of the rate table's figure" in table["token_prior_basis"]
     ratio, _ = charge_ratio(
         priors_at(counterpart_dir)["measured"][contracts.COUNTERPART_STAGE], dialect_at(OPENROUTER))
@@ -450,7 +450,7 @@ def test_the_charges_measured_on_openrouter_never_price_a_direct_route(tmp_path)
     table = playing.estimate_episodes_usd(
         100, counterpart=PLAIN._replace(route_dialect=dialect_at(DIRECT)))
     assert direct["usd"] == pytest.approx(table["usd"], rel=0.5)
-    assert "this route doesn't report a charge" in direct["counterpart"]["token_prior_basis"]
+    assert "this route doesn't report a charge" in direct["simulated_user"]["token_prior_basis"]
 
 
 def test_no_run_of_charges_scales_the_estimate_below_the_floor(tmp_path):

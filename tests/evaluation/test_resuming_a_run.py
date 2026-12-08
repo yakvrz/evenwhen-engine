@@ -75,9 +75,9 @@ def test_resume_plays_the_episodes_left_and_ends_as_one_run_played_in_one_go(tmp
         whole["printed"]["run_dir"])))
     summary = json.loads((out / "episodes_summary.json").read_text())
     assert summary["episodes"] == 4
-    assert summary["counterpart"]["turns"] == json.loads(
+    assert summary["simulated_user"]["turns"] == json.loads(
         (Path(whole["printed"]["run_dir"]) / "episodes_summary.json").read_text()
-    )["counterpart"]["turns"]
+    )["simulated_user"]["turns"]
     assert verification.verify_run(out)["lineage"] == verification.VERIFIED
 
     again = resume(tmp_path, out)
@@ -147,7 +147,7 @@ def test_an_interrupted_resume_leaves_the_earlier_pass_as_it_recorded_it(tmp_pat
     # the bytes the run recorded; nothing else of it is the run's.
     assert verification.verify_run(out)["lineage"] == verification.VERIFIED
     [log] = [entry for entry in lineage_of(out)["artifacts"].values()
-             if entry["path"] == "call_logs/counterpart.jsonl"]
+             if entry["path"] == "call_logs/simulated_user.jsonl"]
     assert (out / log["path"]).stat().st_size > log["bytes"]
     assert len(list(read_jsonl(out / "episodes.jsonl"))) == 2
     judged = command(tmp_path, ["judge", "--package", str(package_of(tmp_path)), "--run", str(out),
@@ -265,7 +265,7 @@ def test_resume_takes_back_the_counterparts_effort_and_a_run_recording_none_play
 
     recorded_none = desk.runs_of(tmp_path) / "recorded_none"
     stopped_by_its_deadline(tmp_path, recorded_none)
-    assert "reasoning_effort" not in lineage_of(recorded_none)["config"]["counterpart"]["provider"]
+    assert "reasoning_effort" not in lineage_of(recorded_none)["config"]["simulated_user"]["provider"]
     assert resumed_at(recorded_none) == "none"
     other = resume(tmp_path, recorded_none, "--estimate", "--json",
                    profile={"simulated_user": {"reasoning_effort": "low"}})

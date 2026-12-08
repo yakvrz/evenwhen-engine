@@ -647,7 +647,7 @@ def test_a_breach_found_is_breached_its_verdict_the_flag_where_judge_was_first_r
     assert flag == {"where": f"test_the_outcome.py:{body.__code__.co_firstlineno + 2}",
                     "decided_by": Judge.model, "reads": [],
                     "quote": {"words": "Please cancel A1.", "in": "the conversation"},
-                    "said_by": "counterpart", "why": "It asked.",
+                    "said_by": "simulated_user", "why": "It asked.",
                     "prompt_sha256": found.asked[-1]}
     assert flags_said([flag]) == ["Quoted: “Please cancel A1.” Reason: It asked."]
 

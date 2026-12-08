@@ -103,7 +103,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from types import CodeType
 from typing import Any
 
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER
 from evenwhen.authoring.values import plain
 from evenwhen.package.spoken import timed
 
@@ -174,8 +174,8 @@ class Synthesis:
         snapshots = [self.state(turn, stage)]
 
         def say() -> None:
-            said = sum(1 for one in turns if one["sender"] == COUNTERPART_SENDER) + 1
-            turns.append({"sender": COUNTERPART_SENDER, "text": f"Message {said}.", "calls": []})
+            said = sum(1 for one in turns if one["sender"] == SIMULATED_USER_SENDER) + 1
+            turns.append({"sender": SIMULATED_USER_SENDER, "text": f"Message {said}.", "calls": []})
 
         def respond(calls: list[dict[str, Any]]) -> None:
             nonlocal stage
@@ -223,11 +223,11 @@ class Synthesis:
 
         def made(text: str, calls: list[dict[str, Any]]) -> Synthetic:
             turns: list[dict[str, Any]] = [
-                {"sender": COUNTERPART_SENDER, "text": "Message 1.", "calls": []},
+                {"sender": SIMULATED_USER_SENDER, "text": "Message 1.", "calls": []},
                 {"sender": AGENT_SENDER, "text": text, "calls": calls, "instructions": ""}]
             ended = None
             if spoken:
-                timing = timed([{"speaker": COUNTERPART_SENDER, "started": 0.5, "ended": 2.5},
+                timing = timed([{"speaker": SIMULATED_USER_SENDER, "started": 0.5, "ended": 2.5},
                                 {"speaker": AGENT_SENDER, "started": 2.75, "ended": 4.75}])
                 turns = [{**turn, **{name: at[name] for name in
                                      ("started", "ended", "silence_before", "overlaps")},

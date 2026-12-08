@@ -27,7 +27,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TextIO
 
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER
 from evenwhen.core import endings, provider_transport, stage_markdown
 from evenwhen.core.call_log import CallLog
 from evenwhen.core.contracts import (
@@ -622,14 +622,14 @@ class _Pass:
             "agent": {**self.players.agent.describe(), **turns_summary(played, AGENT_SENDER),
                       **calls_summary(played, package, self.receiver, self.observer,
                                        earlier=(earlier.summary.get("agent") or {}).get("calls"))},
-            "counterpart": {**(self.players.counterpart.describe()["counterpart"]
+            "simulated_user": {**(self.players.counterpart.describe()["simulated_user"]
                                if self.players.spoken else self.players.counterpart.describe()),
-                            **turns_summary(played, COUNTERPART_SENDER)},
+                            **turns_summary(played, SIMULATED_USER_SENDER)},
             "max_turns": self.limits.max_turns,
             # The caps on attempts are part of the measurement: two runs under
             # different caps report different failure rates, so a run that
             # omitted them would be missing a knob that moves its numbers.
-            "counterpart_attempts": self.limits.counterpart_attempts(),
+            "simulated_user_attempts": self.limits.counterpart_attempts(),
             "attempts_per_episode": MAX_ATTEMPTS,
             "episodes_attempted_again": sum(1 for row in [*played, *faults]
                                             if row.get("failed_attempts")),

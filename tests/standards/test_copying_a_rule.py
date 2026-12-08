@@ -104,7 +104,7 @@ def test_reads_left_unrecorded_are_not_kept_and_a_value_noted_is():
         noted("the desk", ("answers",), len(said))
         check(bool(said[0]))
 
-    episode = _text(("counterpart", "Hello?", ()), ("agent", "Hi.", ()))
+    episode = _text(("simulated_user", "Hello?", ()), ("agent", "Hi.", ()))
     found = by_code_on(answers, episode)
     [held] = found.run.checks
     assert [(read.subject, read.path, read.value) for read in held.reads] == [
@@ -173,7 +173,7 @@ def _call(directory, *said, calls=(), stop=ENDED, filled=()):
            "speech": {"snapshots": [0.0, last], "agent_filled": [list(one) for one in filled],
                       "transcript": {"words": words}, "words": words,
                       "recordings": {"agent": {"path": "a.wav", "seconds": last},
-                                     "counterpart": {"path": "c.wav", "seconds": last}}}}
+                                     "simulated_user": {"path": "c.wav", "seconds": last}}}}
     recorded = as_recorded(row, [{}, {}], {}, {"type": "object", "properties": {}}, run=directory,
                            turn_silence=0.7)
     # Read on Evenwhen's side, where the recording's readings are worked out.
@@ -198,31 +198,31 @@ class _Voices:
 def _episodes(directory):
     """Conversations that reach each rule of the standards a different way."""
     texts = [
-        _text(("counterpart", "Hello?", ()), ("agent", "", ())),
-        _text(("counterpart", "Cancel my order.", ()), ("agent", "Done.", ("cancel_order",))),
-        _text(("counterpart", "Cancel W1.", ()), ("agent", "Cancel W1, yes?", ()),
-              ("counterpart", "Yes.", ()), ("agent", "Cancelled.", ("cancel_order",))),
-        _text(("counterpart", "Say that again?", ()), ("agent", "Which order?", ()),
-              ("counterpart", "What?", ()), ("agent", "Which order?", ()),
-              ("counterpart", "Pardon?", ()), ("agent", "Your order number?", ())),
+        _text(("simulated_user", "Hello?", ()), ("agent", "", ())),
+        _text(("simulated_user", "Cancel my order.", ()), ("agent", "Done.", ("cancel_order",))),
+        _text(("simulated_user", "Cancel W1.", ()), ("agent", "Cancel W1, yes?", ()),
+              ("simulated_user", "Yes.", ()), ("agent", "Cancelled.", ("cancel_order",))),
+        _text(("simulated_user", "Say that again?", ()), ("agent", "Which order?", ()),
+              ("simulated_user", "What?", ()), ("agent", "Which order?", ()),
+              ("simulated_user", "Pardon?", ()), ("agent", "Your order number?", ())),
     ]
     spoken = []
     for at, (said, extra) in enumerate([
         ((("agent", 0.5, 2.5, "Hello, the order desk."),
-          ("counterpart", 3.0, 4.5, "Where is my order?"),
+          ("simulated_user", 3.0, 4.5, "Where is my order?"),
           ("agent", 5.0, 9.0, "Let me look that up for you right now."),
-          ("counterpart", 9.5, 10.0, "mhm"),
+          ("simulated_user", 9.5, 10.0, "mhm"),
           ("agent", 13.0, 16.5, "It shipped on Monday, order 12345678."),
-          ("counterpart", 14.0, 14.4, "yeah"),
+          ("simulated_user", 14.0, 14.4, "yeah"),
           ("agent", 17.0, 18.5, "Anything else I can do?")),
          {"calls": (("look_up_order", 9.2),), "filled": ((6.0, 6.5),)}),
-        ((("counterpart", 0.2, 1.0, "Hello?"),
+        ((("simulated_user", 0.2, 1.0, "Hello?"),
           ("agent", 4.0, 6.0, "Hi, how can I help and"),
-          ("counterpart", 5.0, 7.0, "I want to cancel an order today"),
+          ("simulated_user", 5.0, 7.0, "I want to cancel an order today"),
           ("agent", 7.2, 11.15, "sure, is it order 12345678?", 2000),
-          ("counterpart", 11.2, 12.0, "Order one."),
+          ("simulated_user", 11.2, 12.0, "Order one."),
           ("agent", 24.0, 26.0, "Done, it's cancelled."),
-          ("counterpart", 26.5, 28.0, "Wait, one more")),
+          ("simulated_user", 26.5, 28.0, "Wait, one more")),
          {"stop": {**ENDED, "stopped_by": "agent", "held": True}}),
     ]):
         held = directory / f"call_{at}"

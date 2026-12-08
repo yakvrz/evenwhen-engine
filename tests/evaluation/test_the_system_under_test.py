@@ -21,7 +21,7 @@ def _agent(*, spans=0, services=(), model_calls=(), calls=(), instructions=""):
 
 
 def _episode(*turns):
-    return {"turns": [{"sender": "counterpart"}, *turns]}
+    return {"turns": [{"sender": "simulated_user"}, *turns]}
 
 
 def test_the_models_are_those_the_agents_calls_name_with_the_services_they_came_from():
@@ -40,7 +40,7 @@ def test_the_models_are_those_the_agents_calls_name_with_the_services_they_came_
 
 
 @pytest.mark.parametrize("rows, why", [
-    ([{"turns": [{"sender": "counterpart"}]}], "no turn of the agent's was played"),
+    ([{"turns": [{"sender": "simulated_user"}]}], "no turn of the agent's was played"),
     ([_episode(_agent()), _episode(_agent())], "no span from the agent's turns reached the run"),
     ([_episode(_agent()), _episode(_agent(calls=[{"name": "look_up_order", "via": "channel"}]))],
      "the agent exported no spans, and `--agent-version` records what you say it runs"),

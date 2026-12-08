@@ -53,7 +53,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER, redacted, redacted_repr
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER, redacted, redacted_repr
 from evenwhen.core.contracts import ATTRIBUTED_TO_EVENWHEN, ATTRIBUTED_TO_THE_AGENT
 from evenwhen.core.model_clients import LiveSession
 from evenwhen.episodes import voice_channel
@@ -134,7 +134,7 @@ class Line:
                  offset: float, audio: AgentAudio, opened: float, pace: AudioPace) -> None:
         self.agent, self.session = agent, session
         #: How fast each speaker's track is sent to the other side.
-        self.paces = {AGENT_SENDER: pace, COUNTERPART_SENDER: AudioPace()}
+        self.paces = {AGENT_SENDER: pace, SIMULATED_USER_SENDER: AudioPace()}
         #: The secret headers' values, which no failure of the line says.
         self.hidden = hidden
         self.offset, self.audio = offset, audio
@@ -146,10 +146,10 @@ class Line:
         #: time, against which the agent's times are read.
         self.began, self.began_unix = time.monotonic(), time.time()
         #: Each speaker's track as laid so far.
-        self.tracks = {AGENT_SENDER: bytearray(), COUNTERPART_SENDER: bytearray()}
+        self.tracks = {AGENT_SENDER: bytearray(), SIMULATED_USER_SENDER: bytearray()}
         #: How many frames of each speaker's track have been sent to the
         #: other side.
-        self.sent = {AGENT_SENDER: 0, COUNTERPART_SENDER: 0}
+        self.sent = {AGENT_SENDER: 0, SIMULATED_USER_SENDER: 0}
         #: Each stretch of the agent's track laid as silence before a stretch
         #: of its audio, by where it starts and ends, in bytes.
         self._filled: list[tuple[int, int]] = []
@@ -243,8 +243,8 @@ class Line:
         such frame is laid yet."""
         frames = round(seconds / FRAME_SECONDS)
         with self.lock:
-            track = self.tracks[COUNTERPART_SENDER]
-            start = self._unplayed(COUNTERPART_SENDER)
+            track = self.tracks[SIMULATED_USER_SENDER]
+            start = self._unplayed(SIMULATED_USER_SENDER)
             loud = [energy > quiet for energy in energies(bytes(track[start * FRAME_BYTES:]))]
             at = next((at for at, one in enumerate(loud)
                        if not one and any(loud[at + 1:at + 1 + within])), None)
@@ -369,7 +369,7 @@ class Line:
                 with self.lock:
                     self._given.pop()
                     self.closed = True
-        self._send(COUNTERPART_SENDER, send, "the simulated user's audio to the agent")
+        self._send(SIMULATED_USER_SENDER, send, "the simulated user's audio to the agent")
 
     def _to_the_session(self) -> None:
         self._send(AGENT_SENDER, self.session.send,
@@ -418,7 +418,7 @@ class Line:
                     continue
                 gap = (0.0 if self.audio_ended_ms is None or taken.start_ms is None
                        else (taken.start_ms - self.audio_ended_ms) / 1000)
-                self._lay(COUNTERPART_SENDER, taken.pcm,
+                self._lay(SIMULATED_USER_SENDER, taken.pcm,
                           after=round(gap / FRAME_SECONDS) * FRAME_BYTES
                           if gap >= FRAME_SECONDS else 0)
                 self.audio_ended_ms = taken.end_ms

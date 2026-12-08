@@ -44,11 +44,11 @@ class CallRecordTest(unittest.TestCase):
 
     def test_the_stage_says_whose_turn_a_call_made(self) -> None:
         completion = ProviderCompletion(output="hi", model="m")
-        played = call_record(stage=COUNTERPART_STAGE, unit_id="s1:counterpart:turn:1",
+        played = call_record(stage=COUNTERPART_STAGE, unit_id="s1:simulated_user:turn:1",
                              attempt=1, max_attempts=1, status=STATUS_ACCEPTED,
                              request=CallRequest("p"),
                              completion=completion)
-        self.assertEqual(played.to_dict()["stage"], "counterpart")
+        self.assertEqual(played.to_dict()["stage"], "simulated_user")
         failed = call_record_error(stage=AGENT_STAGE, unit_id="s1:agent:turn:2", attempt=1,
                                    max_attempts=1, model="desk-v1", request=CallRequest("p"),
                                    reason="boom")

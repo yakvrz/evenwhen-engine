@@ -76,7 +76,7 @@ def test_punctuation_a_pause_and_a_currency_sign_end_a_number():
 
 
 def test_only_the_agents_words_are_read():
-    words = _words(("W233559", 0.0, 1.0), speaker="counterpart")
+    words = _words(("W233559", 0.0, 1.0), speaker="simulated_user")
     assert numbers_in(words, apart=0.7) == []
 
 

@@ -88,9 +88,9 @@ def _estimate(episodes: int, *, reasoning_effort: str = "none", **kwargs):
 def test_the_episode_estimate_prices_the_counterpart_and_counts_the_agents_turns_unpriced():
     result = _estimate(100)
     assert result["conversations"] == 100
-    assert result["counterpart"]["stage"] == contracts.COUNTERPART_STAGE
-    assert result["counterpart"]["usd"] > 0
-    assert result["usd"] == pytest.approx(result["counterpart"]["usd"])
+    assert result["simulated_user"]["stage"] == contracts.COUNTERPART_STAGE
+    assert result["simulated_user"]["usd"] > 0
+    assert result["usd"] == pytest.approx(result["simulated_user"]["usd"])
     # The agent is reported as a turn-count projection only -- never a dollar
     # figure: it runs on the operator's own deployment, not Evenwhen's spend.
     agent = result["agent_informational"]
@@ -103,8 +103,8 @@ def test_the_episode_estimate_scales_linearly_with_episode_count():
     ten = _estimate(10)
     hundred = _estimate(100)
     # Tolerance = the declared 4dp rounding of the smaller figure, multiplied through.
-    assert hundred["counterpart"]["usd"] == pytest.approx(
-        ten["counterpart"]["usd"] * 10, abs=10 * 5e-5)
+    assert hundred["simulated_user"]["usd"] == pytest.approx(
+        ten["simulated_user"]["usd"] * 10, abs=10 * 5e-5)
 
 
 def test_the_episode_estimate_prices_each_conversation_once_and_raises_it_by_the_spread():
@@ -123,8 +123,8 @@ def test_a_counterpart_that_reasons_is_priced_at_its_measured_replies():
     reasoned = _estimate(10, reasoning_effort="low")
     assert reasoned["usd"] == plain["usd"]
     assert "reasoning at low is priced only as far as measured calls' replies include it" in (
-        reasoned["counterpart"]["token_prior_basis"])
-    assert "reasoning" not in plain["counterpart"]["token_prior_basis"]
+        reasoned["simulated_user"]["token_prior_basis"])
+    assert "reasoning" not in plain["simulated_user"]["token_prior_basis"]
 
 
 def test_a_turn_limit_caps_the_replies_a_conversation_and_never_scales_them_down():
@@ -134,17 +134,17 @@ def test_a_turn_limit_caps_the_replies_a_conversation_and_never_scales_them_down
     flat = _estimate(100)
     roomy = _estimate(100, max_turns=16)
     tight = _estimate(100, max_turns=4)
-    assert roomy["counterpart"]["usd"] == pytest.approx(flat["counterpart"]["usd"], rel=1e-6)
-    assert tight["counterpart"]["calls"] == pytest.approx(100 * min(surveyed, 2), abs=0.1)
-    assert "at most the 2 replies --max-turns=4 allows" in tight["counterpart"]["note"]
+    assert roomy["simulated_user"]["usd"] == pytest.approx(flat["simulated_user"]["usd"], rel=1e-6)
+    assert tight["simulated_user"]["calls"] == pytest.approx(100 * min(surveyed, 2), abs=0.1)
+    assert "at most the 2 replies --max-turns=4 allows" in tight["simulated_user"]["note"]
     assert tight["agent_informational"]["turns"] == pytest.approx(
         flat["agent_informational"]["turns"] * min(surveyed, 2) / surveyed, abs=0.1)
 
 
 def test_replies_measured_for_the_package_take_the_place_of_the_survey():
     measured = _estimate(10, max_turns=16, replies=(4.4, "from this package's runs"))
-    assert measured["counterpart"]["calls"] == pytest.approx(44, abs=0.1)
-    assert "from this package's runs" in measured["counterpart"]["note"]
+    assert measured["simulated_user"]["calls"] == pytest.approx(44, abs=0.1)
+    assert "from this package's runs" in measured["simulated_user"]["note"]
 
 
 def test_the_default_model_is_priced_builtin():

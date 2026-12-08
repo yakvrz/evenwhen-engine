@@ -203,7 +203,7 @@ def test_each_framing_is_the_text_its_version_names():
 def test_the_conversation_is_shown_as_the_counterpart_saw_it():
     """Its own messages as its own, the agent's as the agent's."""
     assert as_the_counterpart_saw_it([]) == "[]"
-    assert as_the_counterpart_saw_it([{"sender": "counterpart", "text": "Hi."},
+    assert as_the_counterpart_saw_it([{"sender": "simulated_user", "text": "Hi."},
                                       {"sender": "agent", "text": "Hello."}]) == (
         '[\n  {\n    "from": "you",\n    "message": "Hi."\n  },\n'
         '  {\n    "from": "the agent",\n    "message": "Hello."\n  }\n]')

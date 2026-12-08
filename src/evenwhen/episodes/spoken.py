@@ -127,7 +127,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER
 from evenwhen.core.call_log import CallLog
 from evenwhen.core.contracts import (
     ATTRIBUTED_TO_EVENWHEN,
@@ -307,9 +307,10 @@ def play_spoken(asked: CallAsked, line_to_agent: AgentLine, conducting: Conducti
     try:
         live = caller.open(asked.brief, manner=asked.manner, opens=not asked.agent_opens,
                            log=conducting.logs[COUNTERPART_STAGE],
-                           unit=f"{conversation}:{COUNTERPART_SENDER}:session", wait=OPEN_SECONDS)
+                           unit=f"{conversation}:{SIMULATED_USER_SENDER}:session",
+                           wait=OPEN_SECONDS)
     except SeatFailed as failed_seat:
-        return unplayed(COUNTERPART_SENDER, str(failed_seat), ATTRIBUTED_TO_EVENWHEN)
+        return unplayed(SIMULATED_USER_SENDER, str(failed_seat), ATTRIBUTED_TO_EVENWHEN)
     with contextlib.ExitStack() as held:
         held.callback(line_to_agent.close)
         line = _joined(live, line_to_agent, asked.reached.hidden)
@@ -325,10 +326,10 @@ def play_spoken(asked: CallAsked, line_to_agent: AgentLine, conducting: Conducti
             late, failed = live.close(OPEN_SECONDS,
                                       failed=played.failed[0] if lost else None)
     if failed is not None:
-        return unplayed(COUNTERPART_SENDER, failed, ATTRIBUTED_TO_EVENWHEN)
+        return unplayed(SIMULATED_USER_SENDER, failed, ATTRIBUTED_TO_EVENWHEN)
     if (ended[0] == SILENCE and not asked.agent_opens
-            and not played.heard[COUNTERPART_SENDER].last):
-        return unplayed(COUNTERPART_SENDER,
+            and not played.heard[SIMULATED_USER_SENDER].last):
+        return unplayed(SIMULATED_USER_SENDER,
                         "the simulated user was supposed to open the call, but its session said "
                         f"nothing for {asked.limits.done_after_silence:g} seconds",
                         ATTRIBUTED_TO_EVENWHEN)
@@ -358,11 +359,11 @@ def _joined(live: LiveSession, line_to_agent: AgentLine,
     if isinstance(opened, Closed):
         live.close(OPEN_SECONDS, failed=lost_waiting)
         agents = opened.charged_to == ATTRIBUTED_TO_THE_AGENT
-        return (AGENT_SENDER if agents else COUNTERPART_SENDER, opened.reason or CLOSED_EARLY,
+        return (AGENT_SENDER if agents else SIMULATED_USER_SENDER, opened.reason or CLOSED_EARLY,
                 opened.charged_to)
     if lost_waiting is not None:
         live.close(OPEN_SECONDS, failed=lost_waiting)
-        return COUNTERPART_SENDER, lost_waiting, ATTRIBUTED_TO_EVENWHEN
+        return SIMULATED_USER_SENDER, lost_waiting, ATTRIBUTED_TO_EVENWHEN
     line = Line(line_to_agent, live, hidden, offset=opened.offset, audio=opened.audio,
                 opened=opened.opened, pace=silence.pace)
     line.start(silence.ended)
@@ -371,7 +372,7 @@ def _joined(live: LiveSession, line_to_agent: AgentLine,
     except SeatFailed as failed_seat:
         line.stop()
         live.close(OPEN_SECONDS, failed=str(failed_seat))
-        return COUNTERPART_SENDER, str(failed_seat), ATTRIBUTED_TO_EVENWHEN
+        return SIMULATED_USER_SENDER, str(failed_seat), ATTRIBUTED_TO_EVENWHEN
     return line
 
 
@@ -385,7 +386,7 @@ class _Playing:
         self.asked, self.conducting = asked, conducting
         self.stop, self.seed = conducting.stop, asked.seed
         self.interrupts, self.pauses = asked.interrupts, asked.pauses
-        self.heard = {speaker: _Heard(speaker) for speaker in (AGENT_SENDER, COUNTERPART_SENDER)}
+        self.heard = {speaker: _Heard(speaker) for speaker in (AGENT_SENDER, SIMULATED_USER_SENDER)}
         self.taken: list[float] = [0.0]
         self.turns = 0
         #: How many of the agent's responses have begun, each cue sent,
@@ -450,7 +451,7 @@ class _Playing:
                 if since >= quiet:
                     return SILENCE, None
                 if self._hangs_up(now, since):
-                    return HUNG_UP, COUNTERPART_SENDER
+                    return HUNG_UP, SIMULATED_USER_SENDER
             if now >= longest:
                 return TIME_LIMIT, None
 
@@ -463,7 +464,7 @@ class _Playing:
         had said goodbye (:meth:`_answer_begun`), and
         :data:`UNANSWERED_GOODBYE_SECONDS` after the last speech where it has
         not; neither longer than the endpoint's ``done_after_silence``."""
-        agent, caller = self.heard[AGENT_SENDER], self.heard[COUNTERPART_SENDER]
+        agent, caller = self.heard[AGENT_SENDER], self.heard[SIMULATED_USER_SENDER]
         answered = self._goodbye_answered or (
             agent.began is not None and caller.began is not None and agent.began > caller.began)
         wait = min(HANG_UP_SECONDS if answered else UNANSWERED_GOODBYE_SECONDS,
@@ -482,14 +483,14 @@ class _Playing:
         to_play = any(
             energy > max(SPEECH_FLOOR, SPEECH_SHARE * self.heard[speaker].loudest)
             for speaker, pcm in ahead.items() for energy in energies(pcm))
-        if to_play or not self.heard[COUNTERPART_SENDER].last:
+        if to_play or not self.heard[SIMULATED_USER_SENDER].last:
             return False
         return self._goodbye_last()
 
     def _answer_begun(self) -> None:
         """A response of the agent's has begun: it answers the counterpart's
         goodbye where the counterpart has said goodbye last."""
-        if self.heard[COUNTERPART_SENDER].began is not None and self._goodbye_last():
+        if self.heard[SIMULATED_USER_SENDER].began is not None and self._goodbye_last():
             self._goodbye_answered = True
 
     def _goodbye_last(self) -> bool:
@@ -522,7 +523,7 @@ class _Playing:
         frame, which it is at the first gap between its words from then on
         (:meth:`_put_pause`), unless it is over first. Returns the speaker of
         each utterance that is over, in order."""
-        agent, caller = self.heard[AGENT_SENDER], self.heard[COUNTERPART_SENDER]
+        agent, caller = self.heard[AGENT_SENDER], self.heard[SIMULATED_USER_SENDER]
         over = []
         for slot in range(agent.read + 1, now + 1):
             beginning, caller_beginning = agent.started is None, caller.started is None
@@ -545,7 +546,7 @@ class _Playing:
                 if heard.started is not None and slot - heard.last >= silent:
                     heard.started = None
                     over.append(speaker)
-                    if speaker == COUNTERPART_SENDER:
+                    if speaker == SIMULATED_USER_SENDER:
                         self._pause = None
         if self._cue_at is not None and now >= self._cue_at and now < agent.last:
             self._cue_at = None
@@ -560,7 +561,7 @@ class _Playing:
         reading's threshold for speech with speech within ``silent`` frames
         after it; where none is laid yet, it is tried again at the next
         frame."""
-        caller = self.heard[COUNTERPART_SENDER]
+        caller = self.heard[SIMULATED_USER_SENDER]
         put = self.line.pause(self._pause[1], max(SPEECH_FLOOR, SPEECH_SHARE * caller.loudest),
                               silent)
         if put is not None:
@@ -571,7 +572,7 @@ class _Playing:
     def _cue(self, now: int) -> None:
         """Cue the counterpart to cut into the agent's response in progress,
         the clock at the slot ``now``, unless the counterpart is speaking."""
-        caller = self.heard[COUNTERPART_SENDER]
+        caller = self.heard[SIMULATED_USER_SENDER]
         if caller.started is not None and now < caller.last:
             return
         if self.line.instruct(self.conducting.caller.cut_in):
@@ -590,7 +591,7 @@ class _Playing:
         self.failed = failed or ("the agent's voice channel stopped before the conversation ended",
                                  ATTRIBUTED_TO_THE_AGENT)
         return FAILED_STOP, (AGENT_SENDER if self.failed[1] == ATTRIBUTED_TO_THE_AGENT
-                             else COUNTERPART_SENDER)
+                             else SIMULATED_USER_SENDER)
 
     def _played_out(self, bound: int, silent: int) -> None:
         """Wait, up to ``bound`` slots, until the frames the agent sent have
@@ -627,8 +628,8 @@ class _Playing:
         for taken in late:
             transcripts[taken.kind].append(taken)
         tracks = {AGENT_SENDER: line.track(AGENT_SENDER, 0, until),
-                  COUNTERPART_SENDER: bytes(relayed * FRAME_BYTES)
-                  + line.track(COUNTERPART_SENDER, 0, line.ended)}
+                  SIMULATED_USER_SENDER: bytes(relayed * FRAME_BYTES)
+                  + line.track(SIMULATED_USER_SENDER, 0, line.ended)}
         later = relayed * FRAME_SECONDS
         if self.unread is None:
             # Where a snapshot failed, none is taken at the end.
@@ -653,7 +654,7 @@ class _Playing:
         own = {kind: on_the_clock(transcripts[kind], origin + (later if kind == SAID else 0.0),
                                   until * FRAME_SECONDS) for kind in (HEARD, SAID)}
         words, retried, read = heard_words(spoken, transcripts_of, own[SAID],
-                                           tracks[COUNTERPART_SENDER])
+                                           tracks[SIMULATED_USER_SENDER])
         transcript = {"model": transcriber.model, "settings": dict(TRANSCRIBER_SETTINGS),
                       "words": words, "retried": retried}
         speech = {"sample_rate": SAMPLE_RATE, "agent_audio": line.audio.recorded(),

@@ -21,9 +21,9 @@ from order_desk import NAMES, RECORDS, TOOLS, records_of
 
 GOLDEN = Path(__file__).resolve().parents[1] / "fixtures" / "pages"
 
-UTTERANCES = [{"speaker": "counterpart", "started": 0.5, "ended": 2.0},
+UTTERANCES = [{"speaker": "simulated_user", "started": 0.5, "ended": 2.0},
               {"speaker": "agent", "started": 2.6, "ended": 4.4},
-              {"speaker": "counterpart", "started": 5.0, "ended": 5.6},
+              {"speaker": "simulated_user", "started": 5.0, "ended": 5.6},
               {"speaker": "agent", "started": 5.4, "ended": 8.0}]
 
 
@@ -33,10 +33,10 @@ def _word(speaker: str, text: str, started: float, ended: float,
             "confidence": confidence}
 
 
-WORDS = [_word("counterpart", "Cancel", 0.5, 0.9), _word("counterpart", "order", 1.0, 1.4),
-         _word("counterpart", "W4400.", 1.5, 2.0, confidence=0.42),
+WORDS = [_word("simulated_user", "Cancel", 0.5, 0.9), _word("simulated_user", "order", 1.0, 1.4),
+         _word("simulated_user", "W4400.", 1.5, 2.0, confidence=0.42),
          _word("agent", "It", 2.6, 2.8), _word("agent", "has", 2.9, 3.2),
-         _word("agent", "shipped.", 3.3, 4.4), _word("counterpart", "Oh.", 5.0, 5.6),
+         _word("agent", "shipped.", 3.3, 4.4), _word("simulated_user", "Oh.", 5.0, 5.6),
          _word("agent", "You", 5.4, 5.8), _word("agent", "can", 5.9, 6.3),
          _word("agent", "return", 6.4, 7.0), _word("agent", "it.", 7.1, 8.0)]
 CALLS = [{"name": "look_up_order", "arguments": {"order_id": "W4400"},
@@ -156,7 +156,7 @@ def test_a_call_closes_saying_who_ended_it_and_when():
     said, written = closing({"by": "done", "sender": "agent", "at": 8.0})
     assert said == "The desk ended the call at 0:08.00."
     assert quote_found(Quote(said, TRANSCRIPT), written)
-    said, written = closing({"by": "hung_up", "sender": "counterpart", "at": 8.0})
+    said, written = closing({"by": "hung_up", "sender": "simulated_user", "at": 8.0})
     assert said == "The customer ended the call at 0:08.00, while the desk was speaking."
     assert quote_found(Quote("You can return it.\nThe customer ended the call at 0:08.00",
                              TRANSCRIPT), written)
@@ -167,7 +167,7 @@ def test_a_call_closes_saying_who_ended_it_and_when():
     row = {"status": "completed", "stop_reason": "done", "stopped_by": "agent",
            "turns": list(_episode().turns),
            "speech": {**SPEECH, "snapshots": [0.0, 9.0],
-                      "recordings": {"agent": {"seconds": 8.0}, "counterpart": {"seconds": 8.0}}}}
+                      "recordings": {"agent": {"seconds": 8.0}, "simulated_user": {"seconds": 8.0}}}}
     assert as_recorded(row, [SHIPPED] * 2, TOOLS, RECORDS).ending == {
         "by": "done", "sender": "agent", "at": 8.0}
     assert as_recorded({**row, "stop_reason": "time_limit"}, [SHIPPED] * 2, TOOLS,
@@ -269,7 +269,7 @@ def test_speech_no_word_was_heard_of_stands_marked_in_its_turn_on_the_page():
     words = [one for one in WORDS if one["text"] != "Oh."]
     speech = {**SPEECH, "words": words, "transcript": {
         "model": "a transcriber", "words": words,
-        "retried": [{"speaker": "counterpart", "started": 5.0, "ended": 5.6, "words": 0}]}}
+        "retried": [{"speaker": "simulated_user", "started": 5.0, "ended": 5.6, "words": 0}]}}
     recorded = Recorded(spoken_turns(timed(UTTERANCES), marked(
         words, speech["transcript"]["retried"]), CALLS),
                         [SHIPPED] * 4, TOOLS, RECORDS)
@@ -300,7 +300,7 @@ def test_the_brief_checks_call_closes_saying_who_ended_it_as_the_judges_page_doe
     said, written = closing({"by": "done", "sender": "agent", "at": 8.0})
     assert said == "The desk ended the call at 0:08.00."
     assert quote_found(Quote(said, TRANSCRIPT), written)
-    assert closing({"by": "hung_up", "sender": "counterpart", "at": 8.0})[0] == (
+    assert closing({"by": "hung_up", "sender": "simulated_user", "at": 8.0})[0] == (
         "The customer ended the call at 0:08.00, while the desk was speaking.")
     assert closing({"by": "silence", "sender": None, "at": 10.0})[0] == (
         "Neither side spoke after 0:08.00, and the test ended the call at 0:10.00.")

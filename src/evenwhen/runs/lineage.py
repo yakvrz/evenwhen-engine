@@ -317,7 +317,7 @@ def played_identity(held: Mapping[str, Any]) -> dict[str, Any] | None:
     config = held.get("config") or {}
     return {"code_revision": held.get("code_revision"),
             "evenwhen": (held.get("environment") or {}).get("evenwhen"),
-            "simulated_user": config.get("counterpart"),
+            "simulated_user": config.get("simulated_user"),
             "transcriber": config.get("transcriber")}
 
 
@@ -326,7 +326,7 @@ def counterpart_reasoning_effort(played: Mapping[str, Any]) -> str:
     lineage, records its provider's run parameters: ``none`` where it records
     none, since such a run played it without reasoning."""
     config = played.get("config") or {}
-    provider = (config.get("counterpart") or {}).get("provider") or {}
+    provider = (config.get("simulated_user") or {}).get("provider") or {}
     return str(provider.get("reasoning_effort") or NO_REASONING)
 
 

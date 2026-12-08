@@ -63,7 +63,7 @@ def test_a_run_resumed_with_its_routes_moved_finishes_as_if_never_stopped(tmp_pa
     package = desk.package(tmp_path)
     runs = desk.runs_of(tmp_path)
     _stopped(package, runs / "moved")
-    recorded = json.loads((runs / "moved" / "lineage.json").read_text())["config"]["counterpart"]
+    recorded = json.loads((runs / "moved" / "lineage.json").read_text())["config"]["simulated_user"]
     assert recorded["provider"]["base_url"] != MOVED and "reasoning" in recorded["provider"]
 
     moved = {"resume": True, "counterpart_api_base_url": MOVED}

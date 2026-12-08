@@ -32,7 +32,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER
 from evenwhen.core.transcript import UNTRANSCRIBED, placed, text_of
 
 #: The recording's format: samples a second, bytes a sample, one channel.
@@ -48,7 +48,7 @@ FRAME_BYTES = int(SAMPLE_RATE * FRAME_SECONDS) * SAMPLE_WIDTH
 SAID, TRANSCRIBER = "said", "transcriber"
 
 #: Who speaks on a track, by the senders their turns are named for.
-SPEAKERS = (AGENT_SENDER, COUNTERPART_SENDER)
+SPEAKERS = (AGENT_SENDER, SIMULATED_USER_SENDER)
 
 #: A frame is speech where its energy is above this share of the energy of
 #: the track's loudest frame, and above :data:`SPEECH_FLOOR`.

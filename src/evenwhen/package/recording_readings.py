@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from evenwhen.authoring.reading import Stopped
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER
 from evenwhen.core.endings import SNAPSHOT_FAILED
 from evenwhen.package.call_readings import CallReadings, Identified, Scored, SpokenNumber
 from evenwhen.package.languages import identified
@@ -112,9 +112,10 @@ class RecordingReadings:
             if self.recorded.speech is None:
                 self._sound = ()
             else:
-                if not _at_hand(self.recorded.tracks, COUNTERPART_SENDER):
+                if not _at_hand(self.recorded.tracks, SIMULATED_USER_SENDER):
                     raise Stopped(NO_RECORDING_FOR_SOUND)
-                self._sound = tuple(sounding(read_track(self.recorded.tracks[COUNTERPART_SENDER])))
+                track = self.recorded.tracks[SIMULATED_USER_SENDER]
+                self._sound = tuple(sounding(read_track(track)))
         return self._sound
 
     def _agent_speech(self, missing: str) -> tuple[bytes, list[Mapping[str, Any]]]:

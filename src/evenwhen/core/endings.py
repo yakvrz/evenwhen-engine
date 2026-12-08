@@ -53,7 +53,7 @@ from datetime import datetime
 from typing import Any
 
 #: The senders of an episode's turns, as its row names them.
-AGENT, COUNTERPART = "agent", "counterpart"
+AGENT, COUNTERPART = "agent", "simulated_user"
 
 #: Whom a failed turn is attributed to, where it is the agent's own.
 THE_AGENT = "the agent"

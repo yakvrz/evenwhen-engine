@@ -98,7 +98,7 @@ def _records(status: str) -> dict:
 #: A conversation as a run's row holds it: the desk cancels a shipped order, its call answered
 #: with a result that holds no ``outcome``, which the tool's ``succeeded_when`` reads.
 ROW = {"episode": "e1", "status": "completed", "stop_reason": "done", "turns": [
-           {"sender": "counterpart", "text": "Please cancel W4400.", "status": "accepted"},
+           {"sender": "simulated_user", "text": "Please cancel W4400.", "status": "accepted"},
            {"sender": "agent", "text": "It is cancelled.", "status": "accepted", "calls": [
                {"name": "look_up_order", "arguments": {"order_id": "W4400"},
                 "result": {"status": "shipped"}, "error": None},
@@ -171,7 +171,7 @@ def test_a_conversation_reads_the_same_in_either_process_its_faults_included(bot
 
 
 def test_a_synthetic_conversation_reads_the_same_in_either_process(both):
-    turns = [{"sender": "counterpart", "text": "Message 1.", "calls": []},
+    turns = [{"sender": "simulated_user", "text": "Message 1.", "calls": []},
              {"sender": "agent", "text": "Response 1.", "calls": [
                  {"name": "cancel_order", "arguments": {"order_id": "A1"},
                   "result": {"outcome": "cancelled"}, "error": ""}], "instructions": ""}]

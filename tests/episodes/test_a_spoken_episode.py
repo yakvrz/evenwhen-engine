@@ -85,7 +85,7 @@ def test_the_episode_is_the_turns_its_timing_makes_with_the_words_heard_in_them(
     said = [(turn["sender"], turn["text"]) for turn in row["turns"]]
     answers = [voice_desk.SCRIPT[one][0] for one in voice_desk.CONVERSATION]
     assert said == [turn for pair in zip(
-        [("counterpart", one) for one in voice_desk.CONVERSATION],
+        [("simulated_user", one) for one in voice_desk.CONVERSATION],
         [("agent", one) for one in answers], strict=True) for turn in pair]
     response = row["turns"][3]
     [call] = response["calls"]
@@ -174,7 +174,7 @@ def test_an_endpoint_naming_no_parameters_is_sent_no_text_but_the_counterparts_t
     [frames] = played["desk"].frames
     assert frames and all(isinstance(one, bytes) for one in frames)
     heard = b"".join(frames)
-    kept = played["row"]["speech"]["recordings"]["counterpart"]
+    kept = played["row"]["speech"]["recordings"]["simulated_user"]
     assert heard == read_track(played["out"] / kept["path"])[:len(heard)]
 
 
@@ -194,8 +194,8 @@ def test_the_counterparts_own_transcripts_are_kept_on_the_episodes_clock(played)
     answers = [voice_desk.SCRIPT[one][0] for one in voice_desk.CONVERSATION]
     heard = _heard_by_the_session(speech)
     assert [one["text"] for one in heard] == answers[:len(heard)]
-    mine = [one for one in speech["utterances"] if one["speaker"] == "counterpart"]
-    words = [{"speaker": "counterpart", **one} for one in speech["said"]]
+    mine = [one for one in speech["utterances"] if one["speaker"] == "simulated_user"]
+    words = [{"speaker": "simulated_user", **one} for one in speech["said"]]
     assert ["".join(one["text"] for one in held) for held in placed(words, mine)] == list(
         voice_desk.CONVERSATION)
     for fragment, utterance in zip([held[0] for held in placed(words, mine)], mine, strict=True):
@@ -221,15 +221,15 @@ def test_the_recorded_call_is_measured_from_its_evidence_by_what_the_fakes_said_
     measures, turns = measured_in(played["out"], row["speech"]), row["turns"]
     answers = [voice_desk.SCRIPT[one][0] for one in voice_desk.CONVERSATION]
     said = {"agent": [len(one.split()) for one in answers],
-            "counterpart": [len(one.split()) for one in voice_desk.CONVERSATION]}
-    assert said == {"agent": [4, 8, 9], "counterpart": [6, 3, 4]}
+            "simulated_user": [len(one.split()) for one in voice_desk.CONVERSATION]}
+    assert said == {"agent": [4, 8, 9], "simulated_user": [6, 3, 4]}
     lasted = {side: [one["ended"] - one["started"] for one in row["speech"]["utterances"]
                      if one["speaker"] == side] for side in said}
     frames = {side: [round(one / FRAME_SECONDS) for one in held] for side, held in lasted.items()}
     # An utterance of n words lasts 12n - 4 frames of 0.02 seconds and the
     # hangover's 6, the customer's three 3.24 seconds for 13 words; the
     # desk's last ends sooner where the recording ends within its hangover.
-    assert frames["counterpart"] == [12 * one + 2 for one in said["counterpart"]]
+    assert frames["simulated_user"] == [12 * one + 2 for one in said["simulated_user"]]
     assert frames["agent"][:2] == [12 * one + 2 for one in said["agent"][:2]]
     assert 12 * 9 - 4 <= frames["agent"][2] <= 12 * 9 + 2
     spoke = {side: sum(held) for side, held in lasted.items()}
@@ -262,7 +262,7 @@ def test_the_recorded_call_is_measured_from_its_evidence_by_what_the_fakes_said_
     for side, counts in said.items():
         quietest, middle, loudest = sorted(_level(one, seconds)
                                            for one, seconds in zip(counts, lasted[side], strict=True))
-        loudness = measures["loudness"][{"counterpart": "simulated_user"}.get(side, side)]
+        loudness = measures["loudness"][side]
         assert loudness["median"] == pytest.approx(middle, abs=0.02)
         assert loudness["spread"] == pytest.approx(
             0.8 * (loudest - quietest), abs=0.02)
@@ -316,7 +316,7 @@ def test_the_transcriber_hears_the_two_tracks_once_the_episode_has_ended(played)
     out, transcription = played["out"], played["transcription"]
     assert len(transcription.requests) == 2
     rows = list(read_jsonl(run_artifacts.call_log(out, TRANSCRIBER_STAGE)))
-    assert sorted(row["unit_id"].rsplit(":", 1)[1] for row in rows) == ["agent", "counterpart"]
+    assert sorted(row["unit_id"].rsplit(":", 1)[1] for row in rows) == ["agent", "simulated_user"]
     assert all(one["status"] == "accepted" and one["audio_seconds"] > 0 for one in rows)
     assert all(one["headers"]["Authorization"] == "Bearer a key the fakes take"
                for one in transcription.requests)
@@ -380,12 +380,12 @@ def test_a_stretch_the_transcriber_drops_is_heard_again_and_read_in_the_customer
     with listening as (_desk_listening, live, transcription):
         [row] = _play(tmp_path, package, live, transcription)["episodes"]
     speech = row["speech"]
-    second = [one for one in speech["utterances"] if one["speaker"] == "counterpart"][1]
+    second = [one for one in speech["utterances"] if one["speaker"] == "simulated_user"][1]
     assert speech["transcript"]["retried"] == [
-        {"speaker": "counterpart", "started": second["started"], "ended": second["ended"],
+        {"speaker": "simulated_user", "started": second["started"], "ended": second["ended"],
          "words": 0}]
     assert not any(word["text"] == "W4400." for word in speech["transcript"]["words"])
-    messages = [turn for turn in row["turns"] if turn["sender"] == "counterpart"]
+    messages = [turn for turn in row["turns"] if turn["sender"] == "simulated_user"]
     assert [(turn["text"], turn["words_from"]) for turn in messages] == [
         (line, "said") for line in voice_desk.CONVERSATION]
     placed_in = [word for word in speech["words"] if word["text"] in ("It", "is", "W4400.")]
@@ -397,11 +397,11 @@ def test_a_stretch_the_transcriber_drops_is_heard_again_and_read_in_the_customer
         second["ended"] - second["started"] + 2 * WORD_REACH_SECONDS)
     rows = list(read_jsonl(run_artifacts.call_log(tmp_path / "run", TRANSCRIBER_STAGE)))
     by_unit = {one["unit_id"].split(":", 2)[2]: one for one in rows}
-    assert sorted(by_unit) == ["agent", "counterpart", "counterpart:retry:1"]
-    assert by_unit["counterpart:retry:1"]["audio_seconds"] == pytest.approx(sent[0], abs=0.001)
+    assert sorted(by_unit) == ["agent", "simulated_user", "simulated_user:retry:1"]
+    assert by_unit["simulated_user:retry:1"]["audio_seconds"] == pytest.approx(sent[0], abs=0.001)
     # The customer's pace counts the 10 words the transcriber heard.
     spoke = sum(one["ended"] - one["started"] for one in speech["utterances"]
-                if one["speaker"] == "counterpart")
+                if one["speaker"] == "simulated_user")
     assert measured_in(tmp_path / "run", speech)["speech_rate"]["simulated_user"] == round(
         10 / spoke * 60, 3)
 
@@ -419,13 +419,13 @@ def test_a_word_the_transcriber_ends_past_its_utterance_ends_there_and_the_speec
     with listening as (_desk_listening, live, transcription):
         [row] = _play(tmp_path, package, live, transcription)["episodes"]
     speech = row["speech"]
-    first, second = [one for one in speech["utterances"] if one["speaker"] == "counterpart"][:2]
+    first, second = [one for one in speech["utterances"] if one["speaker"] == "simulated_user"][:2]
     [order] = [word for word in speech["transcript"]["words"] if word["text"] == "order."]
     assert order["ended"] == first["ended"]
     assert speech["transcript"]["retried"] == [
-        {"speaker": "counterpart", "started": second["started"], "ended": second["ended"],
+        {"speaker": "simulated_user", "started": second["started"], "ended": second["ended"],
          "words": 0}]
-    messages = [turn for turn in row["turns"] if turn["sender"] == "counterpart"]
+    messages = [turn for turn in row["turns"] if turn["sender"] == "simulated_user"]
     assert [turn["text"] for turn in messages] == list(voice_desk.CONVERSATION)
     assert len(transcription.requests) == 3
 
@@ -444,7 +444,7 @@ def test_a_word_the_transcriber_mishears_reads_as_the_customer_said_it(tmp_path,
     [said] = [word for word in speech["words"] if word["text"] == "W4400."]
     assert (said["started"], said["ended"], said["from"], said["confidence"]) == (
         heard["started"], heard["ended"], "said", None)
-    messages = [turn for turn in row["turns"] if turn["sender"] == "counterpart"]
+    messages = [turn for turn in row["turns"] if turn["sender"] == "simulated_user"]
     assert messages[1]["text"] == "It is W4400." and messages[1]["words_from"] == "said"
     assert all(turn["words_from"] == "transcriber" for turn in row["turns"]
                if turn["sender"] == "agent")
@@ -463,7 +463,7 @@ def test_words_the_customers_session_reports_but_never_spoke_are_in_no_turn(
         [row] = _play(tmp_path, package, live, transcription)["episodes"]
     speech = row["speech"]
     assert "Or maybe it was W4500." in "".join(one["text"] for one in speech["said"])
-    messages = [turn["text"] for turn in row["turns"] if turn["sender"] == "counterpart"]
+    messages = [turn["text"] for turn in row["turns"] if turn["sender"] == "simulated_user"]
     assert messages == list(voice_desk.CONVERSATION)
     assert not any(word["text"] == "W4500." for word in speech["words"])
 
@@ -475,7 +475,7 @@ def test_a_session_reporting_nothing_it_said_leaves_the_customers_turns_to_the_t
     with listening as (_desk_listening, live, transcription):
         [row] = _play(tmp_path, package, live, transcription)["episodes"]
     assert row["speech"]["said"] == []
-    messages = [turn for turn in row["turns"] if turn["sender"] == "counterpart"]
+    messages = [turn for turn in row["turns"] if turn["sender"] == "simulated_user"]
     assert [(turn["text"], turn["words_from"]) for turn in messages] == [
         (line, "transcriber") for line in voice_desk.CONVERSATION]
     assert row["speech"]["words"] == [{**word, "from": "transcriber"}
@@ -575,7 +575,7 @@ def test_a_session_that_does_not_start_or_fails_is_evenwhens_and_is_played_again
     assert said in failed["reason"]
     assert len(live.sessions) == 2
     assert not list((tmp_path / "run").glob(f"{run_artifacts.RECORDINGS_DIR}/*.wav"))
-    logged = list(read_jsonl(tmp_path / "run" / "call_logs" / "counterpart.jsonl"))
+    logged = list(read_jsonl(tmp_path / "run" / "call_logs" / "simulated_user.jsonl"))
     assert [one["status"] for one in logged] == ["error", "error"]
     assert all(said in one["reason"] for one in logged)
     assert all(("audio_seconds" in one) is (fail == "answer") for one in logged)
@@ -632,7 +632,7 @@ def test_a_counterpart_that_opens_and_says_nothing_is_evenwhens_and_is_played_ag
     assert [len(one["commentary"]) for one in live.sessions] == [1, 1]
     assert all(one["closed"] for one in live.sessions)
     assert not list((tmp_path / "run").glob(f"{run_artifacts.RECORDINGS_DIR}/*.wav"))
-    logged = list(read_jsonl(tmp_path / "run" / "call_logs" / "counterpart.jsonl"))
+    logged = list(read_jsonl(tmp_path / "run" / "call_logs" / "simulated_user.jsonl"))
     assert [(one["status"], one.get("finish_reason"), one["output_chars"]) for one in logged] \
         == [("accepted", None, 0)] * 2
 
@@ -675,7 +675,7 @@ def test_an_agent_that_says_nothing_ends_the_episode_after_the_silence(tmp_path,
         [row] = _play(tmp_path, package, live, transcription)["episodes"]
     assert (row["status"], row["stop_reason"], row["stopped_by"]) == ("completed", "silence",
                                                                       None)
-    assert [turn["sender"] for turn in row["turns"]] == ["counterpart"]
+    assert [turn["sender"] for turn in row["turns"]] == ["simulated_user"]
 
 
 def test_the_customer_hangs_up_once_its_goodbye_is_answered(tmp_path, monkeypatch):
@@ -688,7 +688,7 @@ def test_the_customer_hangs_up_once_its_goodbye_is_answered(tmp_path, monkeypatc
     with listening as (desk, live, transcription):
         [row] = _play(tmp_path, package, live, transcription)["episodes"]
     assert (row["status"], row["stop_reason"], row["stopped_by"]) == ("completed", "hung_up",
-                                                                      "counterpart")
+                                                                      "simulated_user")
     assert row["turns"][-1]["text"] == "You are welcome. Goodbye."
     lasted = row["speech"]["recordings"]["agent"]["seconds"]
     # The times are whole frames, so the silence is 3 seconds to within one.
@@ -707,7 +707,7 @@ def test_a_second_goodbye_after_the_desk_has_answered_the_first_still_hangs_up(
                                live=voice_desk.LiveServer(lines))
     with listening as (desk, live, transcription):
         [row] = _play(tmp_path, package, live, transcription)["episodes"]
-    assert (row["stop_reason"], row["stopped_by"]) == ("hung_up", "counterpart")
+    assert (row["stop_reason"], row["stopped_by"]) == ("hung_up", "simulated_user")
     assert [turn["text"] for turn in row["turns"][-2:]] == ["You are welcome. Goodbye.", "Bye."]
     silence = row["speech"]["recordings"]["agent"]["seconds"] - row["turns"][-1]["ended"]
     assert HANG_UP_SECONDS - FRAME_SECONDS <= silence < HANG_UP_SECONDS + 1
@@ -720,7 +720,7 @@ def test_silence_the_desk_streams_ahead_does_not_hold_the_hang_up_back(tmp_path,
     with listening as (desk, live, transcription):
         desk.streams_silence = True
         [row] = _play(tmp_path, package, live, transcription)["episodes"]
-    assert (row["stop_reason"], row["stopped_by"]) == ("hung_up", "counterpart")
+    assert (row["stop_reason"], row["stopped_by"]) == ("hung_up", "simulated_user")
     silence = row["speech"]["recordings"]["agent"]["seconds"] - row["turns"][-1]["ended"]
     assert HANG_UP_SECONDS - FRAME_SECONDS <= silence < HANG_UP_SECONDS + 1
 
@@ -792,7 +792,7 @@ def test_the_counterpart_speaks_while_the_agent_speaks(tmp_path, monkeypatch):
                                live=voice_desk.LiveServer(eager=True))
     with listening as (_desk_listening, live, transcription):
         [row] = _play(tmp_path, package, live, transcription)["episodes"]
-    assert any(turn["sender"] == "counterpart" and turn["overlaps"] for turn in row["turns"]
+    assert any(turn["sender"] == "simulated_user" and turn["overlaps"] for turn in row["turns"]
                if turn.get("overlaps") is not None)
     # Whichever of the two began while the other spoke, the overlap is
     # measured: the desk talking over the customer, or the customer barging
@@ -933,8 +933,8 @@ def test_the_sessions_transcripts_land_where_they_were_heard_and_said_when_it_st
     # Heard from its start, well before the line's a second later.
     assert session["first_heard_at"] - session["started_at"] < 0.5
     speech = row["speech"]
-    mine = [one for one in speech["utterances"] if one["speaker"] == "counterpart"]
-    words = [{"speaker": "counterpart", **one} for one in speech["said"]]
+    mine = [one for one in speech["utterances"] if one["speaker"] == "simulated_user"]
+    words = [{"speaker": "simulated_user", **one} for one in speech["said"]]
     for fragment, utterance in zip([held[0] for held in placed(words, mine)], mine, strict=True):
         assert abs(fragment["started"] - utterance["started"]) < 0.3
     agents = [one for one in speech["utterances"] if one["speaker"] == "agent"]
@@ -1211,7 +1211,7 @@ def test_a_share_of_one_cues_the_counterpart_once_each_response_has_gone_on_long
     assert [one["response"] for one in cues] == [1, 2, 3]
     responses = [one for one in row["speech"]["utterances"] if one["speaker"] == "agent"]
     customer = [one["started"] for one in row["speech"]["utterances"]
-                if one["speaker"] == "counterpart"]
+                if one["speaker"] == "simulated_user"]
     for cue, response in zip(cues, responses, strict=True):
         # The moments are kept to the millisecond, so the due time is too.
         assert round(response["started"] + 0.5, 3) <= cue["at"] < response["ended"], cue
@@ -1308,7 +1308,7 @@ def test_a_response_the_counterpart_is_speaking_over_when_its_cue_is_due_is_not_
         desk.talks_over = {2}
         [row] = _play(tmp_path, package, live, transcription)["episodes"]
     assert (row["status"], row["stop_reason"]) == ("completed", "done")
-    messages = [one for one in row["speech"]["utterances"] if one["speaker"] == "counterpart"]
+    messages = [one for one in row["speech"]["utterances"] if one["speaker"] == "simulated_user"]
     second = _responses_began(row)[1]
     assert messages[1]["started"] <= second and second + 0.3 < messages[1]["ended"]
     assert [one["response"] for one in row["speech"]["cues"]] == [1, 3]
@@ -1343,7 +1343,7 @@ def test_a_pause_is_put_between_two_words_of_each_utterance_long_enough(tmp_path
     assert [one["utterance"] for one in pauses] == [1, 2]
     assert [one["seconds"] for one in pauses] == [
         round(round(paused(1, seed, number) / 0.02) * 0.02, 3) for number in (1, 2)]
-    said = [one for one in row["speech"]["utterances"] if one["speaker"] == "counterpart"]
+    said = [one for one in row["speech"]["utterances"] if one["speaker"] == "simulated_user"]
     assert len(said) == 3
     for pause, before, after in zip(pauses, said, said[1:], strict=False):
         assert PAUSE_SECONDS[0] <= pause["seconds"] <= PAUSE_SECONDS[1]

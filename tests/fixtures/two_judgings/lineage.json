@@ -14,9 +14,9 @@
       "path": "connection_pool_log.jsonl",
       "sha256": "ca6bd047d69df215c5b3f7fdf4b02a235f3d7e144295a2c380d69f02cd3fdf28"
     },
-    "counterpart_calls": {
+    "simulated_user_calls": {
       "bytes": 40985,
-      "path": "call_logs/counterpart.jsonl",
+      "path": "call_logs/simulated_user.jsonl",
       "sha256": "b79554ef91631047623b12521cd4d668c7118c28a9ea798951f2fda34a9787d7"
     },
     "episodes": {
@@ -100,7 +100,7 @@
     "agent": {
       "agent_version": "processed_orders_changeable"
     },
-    "counterpart": {
+    "simulated_user": {
       "model": "google/gemini-3.8-flash",
       "provider": {
         "api_key_env": "OPENROUTER_API_KEY",
@@ -150,7 +150,7 @@
         "attempts_per_episode": 2,
         "basis": "2 conversations, each priced once. A conversation that fails on Evenwhen's side is played again from the start under a new ID, up to 2 attempts each, and usd_at_the_token_cap prices all 4 attempted conversations",
         "conversations": 2,
-        "counterpart": {
+        "simulated_user": {
           "avg_tokens_per_call": {
             "cache_hit": 0.0,
             "cache_miss": 1080.5,
@@ -166,7 +166,7 @@
             "input": 0.75,
             "output": 3.75
           },
-          "stage": "counterpart",
+          "stage": "simulated_user",
           "token_prior_basis": "measured on this package at this model (78 calls across 22 runs, 0% of the prompt a cache hit, 0% written to it), weighted as 10 calls against the builtin prior (survey: 2895 calls across 25 runs), with every prompt token priced as a cache write, and raised to what 199 calls of other packages or models measured; the survey's calls used no reasoning, so reasoning at low is priced only as far as measured calls' replies include it; priced at 1.00 of the rate table's figure: OpenRouter charged this package's 78 calls at this model 1.00 of the table's price, weighted against the table as 10 calls, and never below 0.1",
           "usd": 0.0099
         },

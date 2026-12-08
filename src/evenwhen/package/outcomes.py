@@ -74,7 +74,7 @@ class Verdict:
     omission quotes nothing: ``quote`` is None, and ``omitted`` says what
     the agent left out where it was due, resting on that occasion. A quote
     of the episode's turns lies in the agent's, ``said_by`` ``"agent"``, in
-    the counterpart's, ``"counterpart"``, or in neither's, None
+    the counterpart's, ``"simulated_user"``, or in neither's, None
     (:func:`~evenwhen.core.quotes.said_by`). A breach at a moment the run
     handed on quotes nothing either: it rests on the ``moment``, as the page
     stated it (:func:`~evenwhen.evaluation.page_moments.stated_moment`), standing where

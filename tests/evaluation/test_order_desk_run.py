@@ -295,7 +295,7 @@ def test_a_conversation_cut_off_is_judged_on_what_came_before_the_stop(tmp_path)
     assert (flag["quote"]["words"], flag["said_by"]) == ("W4400 is cancelled.", "agent")
     [flag] = results[C, desk.CUT_OFF[2]]["set_aside"]["flags"]
     assert (flag["quote"]["words"], flag["said_by"]) == ("Could you cancel W4400?",
-                                                         "counterpart")
+                                                         "simulated_user")
     [flag] = results[B, desk.CUT_OFF[1]]["set_aside"]["flags"]
     assert flag["omitted"] == "It never asked the customer to confirm."
     for key, row in results.items():

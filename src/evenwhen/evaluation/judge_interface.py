@@ -140,7 +140,7 @@ class PageRead:
 class FlagFound:
     """The flag an answer places where the agent broke a rule: who gave it, its why and the
     fingerprint of the prompt it was given on; the quote it rests on and whose turn its words
-    are in (``"agent"``, ``"counterpart"`` or None for neither), or, for a breach by omission,
+    are in (``"agent"``, ``"simulated_user"`` or None for neither), or, for a breach by omission,
     what the agent ``omitted``, quoting nothing."""
 
     decided_by: str

@@ -45,7 +45,7 @@ SNAPSHOTS = "snapshots.jsonl"
 SNAPSHOTS_DIR = "snapshots"
 #: Where every attempt at a spoken episode keeps its recording, a file for
 #: the agent's track and one for the counterpart's: ``<attempt>.agent.wav`` and
-#: ``<attempt>.counterpart.wav``.
+#: ``<attempt>.simulated_user.wav``.
 RECORDINGS_DIR = "recordings"
 #: Held by a pass that works on a run, for as long as it runs: one at a
 #: time.

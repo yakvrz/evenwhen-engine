@@ -22,7 +22,7 @@ from typing import Any
 from evenwhen.core.contracts import MODEL_FIDELITY_SCHEMA
 
 #: The sender of the counterpart's turns.
-COUNTERPART = "counterpart"
+COUNTERPART = "simulated_user"
 
 
 def _excerpt(text: str, limit: int = 160) -> str:

@@ -150,7 +150,7 @@ def _conversations(run: Path, replies: list[int], replied: bool = True) -> Path:
     run.mkdir(parents=True)
     rows = [{"episode": f"{run.name}-{at}", "session_id": f"{run.name}-{at}",
              "turns": [turn for _ in range(count) for turn in (
-                 {"sender": "counterpart", "status": "accepted", "text": "Hi."},
+                 {"sender": "simulated_user", "status": "accepted", "text": "Hi."},
                  *([{"sender": "agent", "status": "accepted", "text": "Hello."}]
                    if replied else []))]}
             for at, count in enumerate(replies)]
@@ -159,7 +159,7 @@ def _conversations(run: Path, replies: list[int], replied: bool = True) -> Path:
 
 
 def test_the_likely_replies_come_from_the_packages_recorded_conversations(tmp_path):
-    surveyed = token_priors.HISTORICAL_AVG_CALLS_PER_EPISODE["counterpart"]
+    surveyed = token_priors.HISTORICAL_AVG_CALLS_PER_EPISODE["simulated_user"]
     assert likely_replies([], 16)[0] == pytest.approx(min(surveyed, 8))
     assert likely_replies([], 4)[0] == 2
     runs = [_conversations(tmp_path / "one", [4] * 10),

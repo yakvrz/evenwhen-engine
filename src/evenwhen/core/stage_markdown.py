@@ -26,7 +26,7 @@ def write_episodes_summary_markdown(path: Path, summary: Mapping[str, Any]) -> N
         f"- failed to run: {summary['failed_to_run']}",
         f"- not played, their scenario faulted: {len(summary['faulted'])}",
     ]
-    agent, counterpart = summary["agent"], summary["counterpart"]
+    agent, counterpart = summary["agent"], summary["simulated_user"]
     lines.append(f"- the agent, version {agent.get('agent_version') or '(unnamed)'}: "
                  f"{counted(agent['turns'], 'turn')}, {agent['failed']} failed")
     effort = (counterpart.get("provider") or {}).get("reasoning_effort") or NO_REASONING

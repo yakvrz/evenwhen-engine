@@ -327,7 +327,7 @@ class Conversation:
         return self._ended
 
     def ended_by(self) -> str | None:
-        """Who ended the conversation: ``"agent"`` or ``"counterpart"``, the side
+        """Who ended the conversation: ``"agent"`` or ``"simulated_user"``, the side
         that said it was done or hung up; None where it ended some other way, as
         when the line went silent or the test stopped it. A side of it gives the
         conversation's."""
@@ -534,7 +534,7 @@ class TheConversation:
         return _held().ended
 
     def ended_by(self) -> str | None:
-        """Who ended the conversation: ``"agent"`` or ``"counterpart"``; None where
+        """Who ended the conversation: ``"agent"`` or ``"simulated_user"``; None where
         it ended some other way (:meth:`Conversation.ended_by`)."""
         return _held().ended_by()
 

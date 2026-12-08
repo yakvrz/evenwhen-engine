@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from evenwhen.authoring.reply import COUNTERPART_SENDER
+from evenwhen.authoring.reply import SIMULATED_USER_SENDER
 from evenwhen.core.call_log import CallLog, CallRequest, call_record, call_record_error
 from evenwhen.core.contracts import COUNTERPART_STAGE, STATUS_ACCEPTED, STATUS_REJECTED
 from evenwhen.core.json_contracts import (
@@ -102,7 +102,7 @@ class ModelSimulatedUser:
         if self._log is None:
             raise RuntimeError("the simulated user is asked for a message before a pass began")
         log = self._log
-        unit = f"{asked.conversation}:{COUNTERPART_SENDER}:turn:{asked.turn}"
+        unit = f"{asked.conversation}:{SIMULATED_USER_SENDER}:turn:{asked.turn}"
         first = not asked.may_stop
         user, shared = render_model_prompt(brief=render_brief(asked.brief), seen=asked.messages,
                                            manner=asked.manner, first_message=first)

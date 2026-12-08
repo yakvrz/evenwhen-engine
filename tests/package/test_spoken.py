@@ -83,10 +83,10 @@ def test_a_wav_file_in_another_format_is_refused(tmp_path):
 
 
 def test_speech_separated_by_less_than_the_turn_silence_is_one_utterance():
-    tracks = {"agent": track((0.5, 1.5), (1.9, 2.4)), "counterpart": track((3.0, 4.0))}
+    tracks = {"agent": track((0.5, 1.5), (1.9, 2.4)), "simulated_user": track((3.0, 4.0))}
     assert utterances(tracks, turn_silence=0.7) == [
         {"speaker": "agent", "started": 0.5, "ended": 2.52},
-        {"speaker": "counterpart", "started": 3.0, "ended": 4.12}]
+        {"speaker": "simulated_user", "started": 3.0, "ended": 4.12}]
     assert [one["started"] for one in utterances(tracks, turn_silence=0.2)] == [0.5, 1.9, 3.0]
 
 
@@ -115,9 +115,9 @@ def test_speech_cut_off_over_the_other_side_takes_no_hangover():
     dropped: its utterance ends at 2.0 s, where with a fade it would have
     held its hangover over the customer's speech."""
     customer = track((1.5, 3.0))
-    yielded = utterances({"agent": cut(track((1.0, 2.5)), 2.0), "counterpart": customer},
+    yielded = utterances({"agent": cut(track((1.0, 2.5)), 2.0), "simulated_user": customer},
                          turn_silence=0.7)
-    faded = utterances({"agent": track((1.0, 2.0)), "counterpart": customer}, turn_silence=0.7)
+    faded = utterances({"agent": track((1.0, 2.0)), "simulated_user": customer}, turn_silence=0.7)
     assert [one["ended"] for one in yielded] == [2.0, 3.12]
     assert [one["ended"] for one in faded] == [2.12, 3.12]
 
@@ -134,16 +134,16 @@ def test_a_fade_shorter_than_the_hangover_ends_where_the_silence_starts():
 def test_the_hangover_stops_where_the_other_side_starts_to_speak():
     """The customer starts 0.06 s after the agent's last loud frame: the
     agent's utterance ends there, and the customer did not cut in."""
-    tracks = {"agent": track((1.0, 2.0)), "counterpart": track((2.06, 3.0))}
+    tracks = {"agent": track((1.0, 2.0)), "simulated_user": track((2.06, 3.0))}
     assert utterances(tracks, turn_silence=0.7) == [
         {"speaker": "agent", "started": 1.0, "ended": 2.06},
-        {"speaker": "counterpart", "started": 2.06, "ended": 3.12}]
+        {"speaker": "simulated_user", "started": 2.06, "ended": 3.12}]
 
 
 def test_the_hangover_is_whole_where_the_two_sides_already_overlap():
     """The customer starts over the agent and goes on past it: the agent's
     fading end is held whole, over the customer's speech."""
-    tracks = {"agent": track((1.0, 2.0)), "counterpart": track((1.5, 3.0))}
+    tracks = {"agent": track((1.0, 2.0)), "simulated_user": track((1.5, 3.0))}
     assert [one["ended"] for one in utterances(tracks, turn_silence=0.7)] == [2.12, 3.12]
 
 
@@ -154,7 +154,7 @@ def test_a_pause_counts_toward_the_turn_silence_from_the_end_of_the_hangover():
 
 
 def test_a_silent_track_and_a_hum_under_the_floor_hold_no_speech():
-    assert utterances({"agent": track(), "counterpart": track((1.0, 2.0), loud=100)},
+    assert utterances({"agent": track(), "simulated_user": track((1.0, 2.0), loud=100)},
                       turn_silence=0.7) == []
 
 
@@ -203,14 +203,14 @@ def test_a_stretch_shorter_than_the_least_worth_transcribing_again_is_left():
 
 
 def test_the_threshold_is_set_relative_to_the_track_so_a_quiet_line_still_speaks():
-    quiet = utterances({"counterpart": track((1.0, 2.0), loud=900)}, turn_silence=0.7)
-    assert quiet == [{"speaker": "counterpart", "started": 1.0, "ended": 2.12}]
+    quiet = utterances({"simulated_user": track((1.0, 2.0), loud=900)}, turn_silence=0.7)
+    assert quiet == [{"speaker": "simulated_user", "started": 1.0, "ended": 2.12}]
 
 
 def test_the_silence_before_and_the_overlaps_follow_from_both_speakers():
-    spoken = [{"speaker": "counterpart", "started": 0.5, "ended": 2.0},
+    spoken = [{"speaker": "simulated_user", "started": 0.5, "ended": 2.0},
               {"speaker": "agent", "started": 2.8, "ended": 5.0},
-              {"speaker": "counterpart", "started": 4.5, "ended": 6.0}]
+              {"speaker": "simulated_user", "started": 4.5, "ended": 6.0}]
     first, second, third = timed(spoken)
     assert first["silence_before"] is None and first["overlaps"] == []
     assert second["silence_before"] == 0.8 and second["overlaps"] == [[4.5, 5.0]]
@@ -219,7 +219,7 @@ def test_the_silence_before_and_the_overlaps_follow_from_both_speakers():
 
 def test_utterances_that_start_together_each_have_no_silence_before_them():
     spoken = [{"speaker": "agent", "started": 1.0, "ended": 2.0},
-              {"speaker": "counterpart", "started": 1.0, "ended": 1.5}]
+              {"speaker": "simulated_user", "started": 1.0, "ended": 1.5}]
     assert [one["silence_before"] for one in timed(spoken)] == [0.0, 0.0]
 
 
@@ -240,22 +240,22 @@ def test_a_word_belongs_to_the_utterance_holding_its_midpoint_else_the_nearest()
               {"speaker": "agent", "started": 3.0, "ended": 4.0}]
     words = [{"speaker": "agent", "text": "in", "started": 0.2, "ended": 0.4},
              {"speaker": "agent", "text": "near", "started": 2.6, "ended": 2.8},
-             {"speaker": "counterpart", "text": "nobody's", "started": 0.2, "ended": 0.4}]
+             {"speaker": "simulated_user", "text": "nobody's", "started": 0.2, "ended": 0.4}]
     assert [[word["text"] for word in mine] for mine in placed(words, spoken)] == [
         ["in"], ["near"]]
 
 
 def _episode():
-    spoken = [{"speaker": "counterpart", "started": 0.5, "ended": 2.0},
+    spoken = [{"speaker": "simulated_user", "started": 0.5, "ended": 2.0},
               {"speaker": "agent", "started": 3.5, "ended": 5.0},
-              {"speaker": "counterpart", "started": 6.0, "ended": 7.0}]
-    words = [{"speaker": "counterpart", "text": "Cancel", "started": 0.6, "ended": 1.0,
+              {"speaker": "simulated_user", "started": 6.0, "ended": 7.0}]
+    words = [{"speaker": "simulated_user", "text": "Cancel", "started": 0.6, "ended": 1.0,
               "confidence": 0.9},
-             {"speaker": "counterpart", "text": "it.", "started": 1.1, "ended": 1.4,
+             {"speaker": "simulated_user", "text": "it.", "started": 1.1, "ended": 1.4,
               "confidence": None},
              {"speaker": "agent", "text": "Done.", "started": 3.6, "ended": 4.0,
               "confidence": 0.8},
-             {"speaker": "counterpart", "text": "Thanks.", "started": 6.1, "ended": 6.5,
+             {"speaker": "simulated_user", "text": "Thanks.", "started": 6.1, "ended": 6.5,
               "confidence": 0.7}]
     calls = [{"name": "cancel_order", "arguments": {"order_id": "A1"},
               "result": {"outcome": "cancelled"}, "error": None, "via": "otel", "at": 2.4},
@@ -268,7 +268,7 @@ def _episode():
 def test_the_turns_are_the_utterances_in_order_with_their_words_calls_and_timing():
     turns = _episode()
     assert [(turn["sender"], turn["text"]) for turn in turns] == [
-        ("counterpart", "Cancel it."), ("agent", "Done."), ("counterpart", "Thanks."),
+        ("simulated_user", "Cancel it."), ("agent", "Done."), ("simulated_user", "Thanks."),
         ("agent", "")]
     assert [call["name"] for call in turns[1]["calls"]] == ["cancel_order"]
     assert turns[1]["instructions"] == "Be brief."
@@ -281,10 +281,10 @@ def test_the_turns_are_the_utterances_in_order_with_their_words_calls_and_timing
 def test_a_call_is_placed_in_the_utterance_it_was_made_in():
     # Calls made partway through the answers that state what they returned,
     # one between two answers, and one after the last.
-    spoken = [{"speaker": "counterpart", "started": 1.08, "ended": 3.46},
+    spoken = [{"speaker": "simulated_user", "started": 1.08, "ended": 3.46},
               {"speaker": "agent", "started": 5.04, "ended": 21.38},
               {"speaker": "agent", "started": 22.78, "ended": 25.92},
-              {"speaker": "counterpart", "started": 27.6, "ended": 29.78},
+              {"speaker": "simulated_user", "started": 27.6, "ended": 29.78},
               {"speaker": "agent", "started": 31.44, "ended": 59.34},
               {"speaker": "agent", "started": 65.7, "ended": 75.86}]
     made = [("get_orders", 5.164), ("check_stock", 26.0), ("quote_return", 31.581),
@@ -310,7 +310,7 @@ def _recorded():
     row = {"status": "completed", "stop_reason": "done", "turns": turns,
            "speech": {"snapshots": [0.0, 5.5, 9.0], "recordings": {
         "agent": {"path": "recordings/a.agent.wav", "seconds": 9.5},
-        "counterpart": {"path": "recordings/a.counterpart.wav", "seconds": 9.25}}}}
+        "simulated_user": {"path": "recordings/a.simulated_user.wav", "seconds": 9.25}}}}
     before = {"orders": [{"order_id": "A1", "status": "processing"}]}
     after = {"orders": [{"order_id": "A1", "status": "cancelled"}]}
     return as_recorded(row, [before, after, after], {}, {
@@ -374,7 +374,7 @@ def test_a_call_says_when_it_was_made_and_a_read_of_it_is_kept():
 
 def test_a_text_episode_has_no_timing():
     recorded = as_recorded({"status": "completed", "stop_reason": "done", "turns": [
-        {"sender": "counterpart", "text": "Hi.", "status": "accepted"},
+        {"sender": "simulated_user", "text": "Hi.", "status": "accepted"},
         {"sender": "agent", "text": "Done.", "status": "accepted",
          "calls": [{"name": "cancel_order", "arguments": {}, "result": {}, "error": None}]}]},
         [{}, {}, {}], {}, {"type": "object", "properties": {}})
@@ -401,7 +401,7 @@ def test_a_turns_text_is_read_without_the_mark_over_speech_no_word_was_heard_of(
 
 def test_a_comparison_counts_no_mark_among_the_words_the_agent_says(tmp_path):
     turns = [{"sender": "agent", "status": "accepted", "text": f"Hello {UNTRANSCRIBED} there."},
-             {"sender": "counterpart", "status": "accepted", "text": "Hi."}]
+             {"sender": "simulated_user", "status": "accepted", "text": "Hi."}]
     (tmp_path / "episodes.jsonl").write_text(
         json.dumps({"episode": "one", "stop_reason": "done", "turns": turns}) + "\n",
         encoding="utf-8")

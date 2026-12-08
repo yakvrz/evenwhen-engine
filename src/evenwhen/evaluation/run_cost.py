@@ -80,7 +80,7 @@ def cost(run: Path, judging: Sequence[tuple[str, Any]] = (), *,
                                               for call in played_by[stage]), 3)
         elif stage == COUNTERPART_STAGE:
             line["reasoning_effort"] = lineage.counterpart_reasoning_effort(played_with)
-        totals["simulated_user" if stage == COUNTERPART_STAGE else stage] = line
+        totals[stage] = line
     models = [_stage_cost(stage, provider, judged[stage]) for stage, provider in stages]
     return {**totals, "models": models, **bill.figures()}
 

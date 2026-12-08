@@ -49,7 +49,7 @@ def test_the_counterparts_input_is_the_brief_and_the_conversation_so_far():
     given = render_brief(_brief(TEXT, {"your order": {"order_id": "W4400"}}))
     prompt = render_model_prompt(
         brief=given,
-        seen=[{"sender": "counterpart", "text": "Hi."}, {"sender": "agent", "text": "Hello."}]
+        seen=[{"sender": "simulated_user", "text": "Hi."}, {"sender": "agent", "text": "Hello."}]
     ).text
     assert prompt.count(given) == 1
     assert framing() not in prompt and given not in system_message()

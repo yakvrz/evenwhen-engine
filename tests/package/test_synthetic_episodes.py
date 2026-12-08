@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER
 from evenwhen.package.loaded import Refused
 from evenwhen.package.loader import load
 from evenwhen.package.recorded import Recorded
@@ -396,8 +396,8 @@ def test_spoken_episodes_hold_either_speaker_first_twice_in_a_row_and_each_gap(m
                 own.append((turn["sender"], gap))
             else:
                 gaps.add(gap)
-    assert firsts == {AGENT_SENDER, COUNTERPART_SENDER}
-    assert {sender for sender, _ in own} == {AGENT_SENDER, COUNTERPART_SENDER}
+    assert firsts == {AGENT_SENDER, SIMULATED_USER_SENDER}
+    assert {sender for sender, _ in own} == {AGENT_SENDER, SIMULATED_USER_SENDER}
     assert all(gap >= turn_silence for _, gap in own)
     assert len({gap for _, gap in own}) > 1
     assert min(gaps) < 0 < min(gap for gap in gaps if gap > 0) < 1 < 8 < max(gaps)

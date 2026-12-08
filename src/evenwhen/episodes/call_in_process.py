@@ -17,7 +17,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER
 from evenwhen.core.call_log import CallLog
 from evenwhen.core.contracts import COUNTERPART_STAGE, TRANSCRIBER_STAGE
 from evenwhen.core.model_clients import Transcription
@@ -63,7 +63,7 @@ class InProcessCaller:
         return self.live.stage
 
     def describe(self) -> dict[str, Any]:
-        return {"counterpart": self.live.describe(), "transcriber": self.transcriber.describe()}
+        return {"simulated_user": self.live.describe(), "transcriber": self.transcriber.describe()}
 
     def begin(self, run: str, *, resume: bool) -> None:
         """Log the pass's calls in the run's call logs of the simulated user and the
@@ -126,7 +126,7 @@ class InProcessCaller:
         if self._staged is None or self._kept is None:
             return
         for conversation in conversations:
-            for speaker in (AGENT_SENDER, COUNTERPART_SENDER):
+            for speaker in (AGENT_SENDER, SIMULATED_USER_SENDER):
                 name = Path(run_artifacts.recording(conversation, speaker)).name
                 staged = self._staged / name
                 if staged.is_file():

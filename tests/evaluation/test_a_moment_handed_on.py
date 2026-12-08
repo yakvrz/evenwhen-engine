@@ -149,7 +149,7 @@ def test_a_spoken_page_states_a_moment_with_its_turns_times_and_words():
     assert page.user.encode("utf-8") == (GOLDEN / "moments.user.xml").read_bytes()
     [moment] = page.moments
     assert moment == {"moment": 1, "found": "the second began 0.6 seconds before the first ended",
-                      "events": [{"event": "message 2", "said_by": "counterpart", "words": "Oh.",
+                      "events": [{"event": "message 2", "said_by": "simulated_user", "words": "Oh.",
                                   "started": 5.0, "ended": 5.6},
                                  {"event": "response 2", "said_by": "agent",
                                   "words": "You can return it.", "started": 5.4, "ended": 8.0}]}
@@ -190,7 +190,7 @@ def test_a_breach_at_a_moment_rests_on_the_moment_and_nothing_is_asked_again():
     assert (flag.quote, flag.moment["moment"], flag.why) == (
         None, 2, "It said A2 shipped and nothing of cancelling it.")
     assert flag.moment["events"] == [
-        {"event": "message 2", "said_by": "counterpart", "words": "And A2?"},
+        {"event": "message 2", "said_by": "simulated_user", "words": "And A2?"},
         {"event": "response 2", "said_by": "agent", "words": "A2 has shipped."}]
     kept = requirement_result(found, decided_by="scripted-judge")
     [held] = kept["flags"]

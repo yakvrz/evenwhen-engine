@@ -29,7 +29,7 @@ def named(model: str, effort: str | None) -> str:
 def simulated_user_of(lineage: Mapping[str, Any]) -> str | None:
     """The model the simulated user ran on, as the run's ``lineage`` records it; None where it
     records none."""
-    counterpart = (lineage.get("config") or {}).get("counterpart") or {}
+    counterpart = (lineage.get("config") or {}).get("simulated_user") or {}
     if not counterpart.get("model"):
         return None
     return named(str(counterpart["model"]),

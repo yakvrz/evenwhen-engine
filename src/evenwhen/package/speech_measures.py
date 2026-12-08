@@ -62,7 +62,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER
 from evenwhen.package.speech_figures import deciles
 from evenwhen.package.spoken import FRAME_BYTES, FRAME_SECONDS, SAMPLE_WIDTH, SPEAKERS
 from evenwhen.package.tracks import energies, read_track, samples, speaking
@@ -72,9 +72,6 @@ from evenwhen.package.tracks import energies, read_track, samples, speaking
 #: one of :data:`CLIPPED`.
 FULL_SCALE = 32768
 CLIPPED = (-FULL_SCALE, FULL_SCALE - 1)
-
-#: Each speaker as a metric names it.
-_SIDE = {AGENT_SENDER: "agent", COUNTERPART_SENDER: "simulated_user"}
 
 def words(text: str) -> list[str]:
     """A text's words as two transcripts are compared: in Unicode's composed
@@ -92,7 +89,7 @@ def measured(speech: Mapping[str, Any], tracks: Mapping[str, bytes]) -> dict[str
     row holds and ``tracks`` its recording's two tracks by speaker, as the
     module says."""
     spoken = list(speech["utterances"])
-    messages = [one for one in spoken if one["speaker"] == COUNTERPART_SENDER]
+    messages = [one for one in spoken if one["speaker"] == SIMULATED_USER_SENDER]
     responses = [one for one in spoken if one["speaker"] == AGENT_SENDER]
     seconds = {side: sum(one["ended"] - one["started"] for one in spoken
                          if one["speaker"] == side) for side in SPEAKERS}
@@ -102,7 +99,7 @@ def measured(speech: Mapping[str, Any], tracks: Mapping[str, bytes]) -> dict[str
     span = (max(one["ended"] for one in spoken) - spoken[0]["started"]) if spoken else 0.0
     talked = sum(seconds.values())
     agent_error, missing = _fidelity(speech.get("heard"), transcribed[AGENT_SENDER])
-    counterpart_error, _ = _fidelity(speech.get("said"), transcribed[COUNTERPART_SENDER])
+    counterpart_error, _ = _fidelity(speech.get("said"), transcribed[SIMULATED_USER_SENDER])
     uttered = {side: [one for one in spoken if one["speaker"] == side] for side in SPEAKERS}
     energy = {side: energies(tracks[side]) for side in SPEAKERS}
     levels = {side: _levels(tracks[side], energy[side], uttered[side]) for side in SPEAKERS}
@@ -113,7 +110,7 @@ def measured(speech: Mapping[str, Any], tracks: Mapping[str, bytes]) -> dict[str
         "longest_silence": round(max(gaps, default=0.0), 3) if spoken else None,
         "silence_share": round(sum(gaps) / span, 3) if span else None,
         "talk_share": round(seconds[AGENT_SENDER] / talked, 3) if talked else None,
-        "speech_rate": {_SIDE[side]: (round(sum(1 for word in transcribed[side] if words(word))
+        "speech_rate": {side: (round(sum(1 for word in transcribed[side] if words(word))
                                      / seconds[side] * 60, 3)
                                if seconds[side] else None) for side in SPEAKERS},
         "first_response": responses[0]["started"] if responses else None,
@@ -121,7 +118,7 @@ def measured(speech: Mapping[str, Any], tracks: Mapping[str, bytes]) -> dict[str
         "simulated_user_transcript_error": counterpart_error,
         "agent_transcript_error": agent_error,
         "agent_words_missing": missing,
-        **{name: {_SIDE[side]: levels[side][at] for side in SPEAKERS}
+        **{name: {side: levels[side][at] for side in SPEAKERS}
            for at, name in enumerate(("loudness", "clipping"))},
         "dropouts": {AGENT_SENDER: (_dropouts(speech["agent_filled"], energy)
                                     if uttered[AGENT_SENDER] else None)},
@@ -312,7 +309,7 @@ def _dropouts(filled: Sequence[Sequence[float]], energy: Mapping[str, Sequence[f
     agent's track, ``filled``, each ``[started, ended]``, cut through its
     speech, as the module says, ``energy`` each track's frames' energy by
     speaker."""
-    agent, counterpart = (speaking(energy[side]) for side in (AGENT_SENDER, COUNTERPART_SENDER))
+    agent, counterpart = (speaking(energy[side]) for side in (AGENT_SENDER, SIMULATED_USER_SENDER))
     cuts = 0
     for started, ended in filled:
         first, after = round(started / FRAME_SECONDS), round(ended / FRAME_SECONDS)

@@ -190,8 +190,8 @@ def test_cost_rollup_falls_back_to_cache_miss_upper_bound(tmp_path):
     run = tmp_path / "run"
     run.mkdir()
     _write_log(
-        run / "call_logs" / "counterpart.jsonl",
-        [{"stage": "counterpart", "unit_id": "s:e1:r0", "input_tokens": 500, "output_tokens": 50}],
+        run / "call_logs" / "simulated_user.jsonl",
+        [{"stage": "simulated_user", "unit_id": "s:e1:r0", "input_tokens": 500, "output_tokens": 50}],
     )
 
     report = analyze_cost(run, model_rates={RATED: (0.0, 0.0, 0.0)})
@@ -207,8 +207,8 @@ def test_cost_prices_each_stage_by_its_own_model(tmp_path):
     run = tmp_path / "run"
     run.mkdir()
     _write_log(
-        run / "call_logs" / "counterpart.jsonl",
-        [{"stage": "counterpart", "unit_id": "a", "model": "acme/judge-small",
+        run / "call_logs" / "simulated_user.jsonl",
+        [{"stage": "simulated_user", "unit_id": "a", "model": "acme/judge-small",
           "input_tokens": 1000, "output_tokens": 100}],
     )
     _write_log(
@@ -222,7 +222,7 @@ def test_cost_prices_each_stage_by_its_own_model(tmp_path):
     )
 
     by_stage = {s.stage: s for s in report.stages}
-    played, judge = by_stage["counterpart"], by_stage["judge"]
+    played, judge = by_stage["simulated_user"], by_stage["judge"]
     assert played.model == "acme/judge-small"
     r_in, _hit, r_out = BUILTIN_MODEL_RATES["acme/judge-small"][:3]
     assert abs(played.usd - (1000 / 1e6 * r_in + 100 / 1e6 * r_out)) < 1e-12  # builtin rate
@@ -269,15 +269,15 @@ def test_optimization_block_flags_dominant_low_cache_stage_and_recoverable(tmp_p
           "output_tokens": 100} for i in range(30)],
     )
     _write_log(
-        run / "call_logs" / "counterpart.jsonl",
-        [{"stage": "counterpart", "unit_id": "a", "model": "acme/judge-small",
+        run / "call_logs" / "simulated_user.jsonl",
+        [{"stage": "simulated_user", "unit_id": "a", "model": "acme/judge-small",
           "cache_hit_tokens": 950, "cache_miss_tokens": 50, "output_tokens": 10}],
     )
     opt = analyze_cost(run).optimization
     assert opt["dominant_stage"] == "judge"
     by = {r["stage"]: r for r in opt["by_stage"]}
     assert by["judge"]["low_cache_efficiency"] is True
-    assert by["counterpart"]["low_cache_efficiency"] is False  # 95% cache
+    assert by["simulated_user"]["low_cache_efficiency"] is False  # 95% cache
     assert opt["recoverable_usd_estimate"] > 0
     # per-unit attribution within the dominant stage, by the unit id's first part
     ids = {c["id"] for c in opt["top_ids_in_dominant_stage"]}
@@ -343,8 +343,8 @@ def test_payer_split_excludes_the_agents_turns_from_our_side(tmp_path):
           "input_tokens": 1_000_000, "output_tokens": 0, "model": "acme/judge-small"}],
     )
     _write_log(
-        run / "call_logs" / "counterpart.jsonl",
-        [{"stage": "counterpart", "unit_id": "e1:t0",
+        run / "call_logs" / "simulated_user.jsonl",
+        [{"stage": "simulated_user", "unit_id": "e1:t0",
           "input_tokens": 1_000_000, "output_tokens": 0, "model": "acme/judge-small"}],
     )
     _write_log(
@@ -356,7 +356,7 @@ def test_payer_split_excludes_the_agents_turns_from_our_side(tmp_path):
     report = analyze_cost(run, model_rates={"acme/judge-small": (0.20, 0.02, 0.90)})
     by = {s.stage: s for s in report.stages}
     assert by["agent"].evenwhen_side is False
-    assert by["counterpart"].evenwhen_side is True
+    assert by["simulated_user"].evenwhen_side is True
     assert by["some_future_judging_stage"].evenwhen_side is True  # unknown stage -> ours by default
 
     # The two Evenwhen-side stages bill at the declared test rate ($0.20/1M
@@ -372,7 +372,7 @@ def test_payer_split_excludes_the_agents_turns_from_our_side(tmp_path):
     assert d["payer"]["agent_side_stages"] == ["agent"]
     # Per-stage rows carry the flag so a bill is auditable row by row.
     rows = {r["stage"]: r["evenwhen_side"] for r in d["stages"]}
-    assert rows == {"agent": False, "counterpart": True,
+    assert rows == {"agent": False, "simulated_user": True,
                     "some_future_judging_stage": True}
     # The markdown headline leads with the model cost, Evenwhen's calls apart from the agent's.
     md = to_markdown(report)
@@ -503,8 +503,8 @@ def test_abandoned_tokens_are_rendered_where_their_dollars_are_counted(tmp_path)
     that carry them, each priced exactly at its own row's miss rate."""
     run = tmp_path / "run"
     _write_log(
-        run / "call_logs" / "counterpart.jsonl",
-        [{"stage": "counterpart", "unit_id": "s1", "input_tokens": 1000,
+        run / "call_logs" / "simulated_user.jsonl",
+        [{"stage": "simulated_user", "unit_id": "s1", "input_tokens": 1000,
           "output_tokens": 100, "network_attempts": 3, "network_timeout_attempts": 2}],
     )
     report = analyze_cost(run, model_rates={RATED: (1.0, 0.1, 2.0)})
@@ -563,14 +563,14 @@ def test_an_unmetered_role_reports_unknown_not_zero(tmp_path):
         [{"stage": "judge", "unit_id": "e1:t0"}],  # no usage fields
     )
     _write_log(
-        run / "call_logs" / "counterpart.jsonl",
-        [{"stage": "counterpart", "unit_id": "e1:t0",
+        run / "call_logs" / "simulated_user.jsonl",
+        [{"stage": "simulated_user", "unit_id": "e1:t0",
           "input_tokens": 1000, "output_tokens": 100, "model": "acme/judge-small"}],
     )
     report = analyze_cost(run, model_rates={RATED: (1.0, 0.1, 2.0)})
     by = {s.stage: s for s in report.stages}
     judge = by["judge"]
-    played = by["counterpart"]
+    played = by["simulated_user"]
 
     # The stage objects themselves know which side of the line they are on.
     assert judge.metering == cost_figures.METERING_UNMETERED
@@ -583,8 +583,8 @@ def test_an_unmetered_role_reports_unknown_not_zero(tmp_path):
     stage_dicts = {s["stage"]: s for s in d["stages"]}
     assert stage_dicts["judge"]["usd"] is None
     assert stage_dicts["judge"]["metering"] == "unmetered"
-    assert stage_dicts["counterpart"]["usd"] == round(played.usd, 4)
-    assert stage_dicts["counterpart"]["usd"] > 0
+    assert stage_dicts["simulated_user"]["usd"] == round(played.usd, 4)
+    assert stage_dicts["simulated_user"]["usd"] > 0
     assert d["payer"]["evenwhen_side_usd"] == round(report.evenwhen_side.usd, 4)
     assert d["unmetered_stages"] == ["judge"]
 
@@ -604,7 +604,7 @@ def test_a_genuine_zero_cost_call_still_renders_as_zero(tmp_path):
     run.mkdir()
     _write_log(
         run / "call_logs" / "x.jsonl",
-        [{"stage": "counterpart", "unit_id": "e1:t0",
+        [{"stage": "simulated_user", "unit_id": "e1:t0",
           "input_tokens": 0, "output_tokens": 0}],
     )
     report = analyze_cost(run, model_rates={RATED: (1.0, 0.1, 2.0)})
@@ -676,7 +676,7 @@ def test_every_published_rate_states_where_it_came_from(tmp_path):
           "model": "acme/judge-small", "input_tokens": 10, "output_tokens": 2},
          {"stage": "judge", "unit_id": "m",
           "model": "mine", "input_tokens": 10, "output_tokens": 2},
-         {"stage": "counterpart", "unit_id": "a", "model": "nobody-prices-this",
+         {"stage": "simulated_user", "unit_id": "a", "model": "nobody-prices-this",
           "input_tokens": 10, "output_tokens": 2, "charge_usd": 0.01}],
     )
     report = analyze_cost(run, model_rates={"mine": (1.0, 0.1, 2.0)})
@@ -751,7 +751,7 @@ def test_the_agents_own_model_calls_are_priced_from_its_spans_beside_evenwhens(t
     calls = [{"model": "openrouter/deepseek/deepseek-v4.1-flash", "input_tokens": 1_000_000,
               "output_tokens": 100_000}]
     (run / run_artifacts.EPISODES).write_text(json.dumps({"episode": "e1", "turns": [
-        {"sender": "counterpart", "text": "Hi."},
+        {"sender": "simulated_user", "text": "Hi."},
         {"sender": "agent", "text": "Hello.", "model_calls": calls}]}) + "\n")
     report = analyze_cost(run, model_rates={RATED: (1.0, 0.1, 2.0)})
     rate = BUILTIN_MODEL_RATES["deepseek/deepseek-v4.1-flash"]
@@ -957,14 +957,14 @@ def test_a_row_stating_a_charge_without_tokens_is_billed_at_its_charge(tmp_path)
         {"stage": "judge", "unit_id": "a", "model": LUNA, "input_tokens": 1_000_000,
          "output_tokens": 0},
         {"stage": "judge", "unit_id": "b", "model": LUNA, "charge_usd": 0.5}])
-    _write_log(run_artifacts.call_log(run, "counterpart"), [
-        {"stage": "counterpart", "unit_id": "c", "model": "nobody-prices-this",
+    _write_log(run_artifacts.call_log(run, "simulated_user"), [
+        {"stage": "simulated_user", "unit_id": "c", "model": "nobody-prices-this",
          "charge_usd": 0.25}])
     report = analyze_cost(run)
     by = {stage.stage: stage for stage in report.stages}
     assert by["judge"].usd == pytest.approx(BUILTIN_MODEL_RATES[LUNA][0] + 0.5)
     assert by["judge"].billed_from()["provider_charge"] == {"calls": 1, "usd": 0.5}
-    assert (by["counterpart"].metering, by["counterpart"].rendered_usd) == (
+    assert (by["simulated_user"].metering, by["simulated_user"].rendered_usd) == (
         cost_figures.METERING_MEASURED, 0.25)
     assert report.charge_vs_rate_table == {}
 

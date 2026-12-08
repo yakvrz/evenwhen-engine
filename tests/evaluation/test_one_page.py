@@ -235,7 +235,7 @@ def test_a_page_is_unchanged_when_the_files_keys_are_shuffled_at_every_depth(pla
 def test_what_reads_a_recorded_episode_reads_its_keys_sorted():
     """Code reading a call or the records meets the keys in one order, whatever the file
     held; each list stays as it was."""
-    turns = [{"sender": "counterpart", "text": "Hello."},
+    turns = [{"sender": "simulated_user", "text": "Hello."},
              {"sender": "agent", "text": "Hi.",
               "calls": [{"name": "look", "arguments": {"b": 1, "a": {"z": 1, "y": 2}},
                          "result": {"status": "x", "items": [{"q": 1, "p": 2}, {"o": 3}]}}]}]

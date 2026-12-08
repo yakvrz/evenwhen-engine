@@ -49,7 +49,7 @@ def test_the_survey_rows_script_adds_a_played_runs_rows(tmp_path):
     tables = json.loads(survey.read_text())
     assert [1.0, 0.0, 1.0] not in [row[3:] for row in tables["token_rows"]]
     assert {row[0] for row in tables["token_rows"]} == {run_id}
-    assert "counterpart" in {row[1] for row in tables["token_rows"]}
+    assert "simulated_user" in {row[1] for row in tables["token_rows"]}
     assert [row[0] for row in tables["episode_rows"]] == [run_id]
 
 

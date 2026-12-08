@@ -423,7 +423,7 @@ and one with a model call's system messages gives its turn's instructions.
 
 ## Stage
 
-Which part of a run a model call belongs to: `counterpart` (the simulated user), `judge`,
+Which part of a run a model call belongs to: `simulated_user`, `judge`,
 `brief_check`, `second_pass`, `transcriber` or `agent`. Call logs and answers are stored by stage.
 
 ## Standard
@@ -506,6 +506,5 @@ Files inside a run directory use these field names:
 |---|---|---|
 | `episodes.jsonl`, `planned_episodes.jsonl` | `episode` | conversation ID |
 | `lineage.json` | `receipt` | run summary |
-| `lineage.json`, `package_snapshot.json`, call logs | `counterpart` | simulated user |
 | `answers.json` | `page`, `page_sha256`, `judge_protocol` | prompt, prompt fingerprint, prompt version |
 | the second pass's `labels.jsonl` | `reader`, `reader_kind` | annotator, annotator type |

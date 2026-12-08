@@ -58,12 +58,12 @@ def test_a_transcription_without_segments_gives_no_confidence_and_its_page_no_do
     transcriber = Transcriber(keys=os.environ.get, model="microsoft/mai-transcribe-2", api_key_env="SEATS_KEY",
                               base_url="http://seats.test/v1")
     log_path = tmp_path / "transcriber.jsonl"
-    words = [{"speaker": "counterpart", **word} for word in transcriber.transcribe(
+    words = [{"speaker": "simulated_user", **word} for word in transcriber.transcribe(
         bytes(96_000), log=CallLog(log_path), unit="one")]
     assert [word["confidence"] for word in words] == [None, None]
     (row,) = read_jsonl(log_path)
     assert (row["status"], row["charge_usd"], row["audio_seconds"]) == ("accepted", 0.00011, 2.0)
-    spoken = [{"speaker": "counterpart", "started": 0.5, "ended": 2.0}]
+    spoken = [{"speaker": "simulated_user", "started": 0.5, "ended": 2.0}]
     recorded = Recorded(spoken_turns(timed(spoken), words, []), [records_of({})] * 2, TOOLS,
                         RECORDS)
     speech = {"utterances": spoken, "words": words,
@@ -125,7 +125,7 @@ def _closed_session(tmp_path, closed: dict, open_for: float) -> dict:
     """The call log's row of a session open ``open_for`` seconds and closed
     with ``closed``."""
     seat = LiveCounterpart(keys=os.environ.get, model="gpt-live-1", api_key_env="KEY", base_url="https://live.test/v1")
-    log_path = tmp_path / "counterpart.jsonl"
+    log_path = tmp_path / "simulated_user.jsonl"
     session = LiveSession(seat, "instructions", CallLog(log_path), "one", SPOKEN_PROMPT_VERSION)
     session.socket, session.started, session.used = _Closing(closed), time.monotonic() - open_for, True
     assert session.close(1.0) == ([], None)

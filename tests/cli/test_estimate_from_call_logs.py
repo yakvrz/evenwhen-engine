@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER
 from evenwhen.authoring.words import Requirement
 from evenwhen.cli.run_dir import recorded_runs_of
 from evenwhen.core.call_log import CallLog, CallRequest, call_record
@@ -65,7 +65,7 @@ def _played(run: Path, ended: int, *, cut_off: int = 0, unanswered: int = 0) -> 
     played in a session of its own, in a run of the order desk."""
     rows = [{"episode": f"e{n}", "session_id": f"{run.name}-{n}", "scenario": SCENARIO,
              "status": "completed", "stop_reason": "done" if n < ended else "turn_limit",
-             "turns": [{"sender": COUNTERPART_SENDER, "status": "accepted"},
+             "turns": [{"sender": SIMULATED_USER_SENDER, "status": "accepted"},
                        {"sender": AGENT_SENDER,
                         "status": "failed" if n >= ended + cut_off else "accepted"}]}
             for n in range(ended + cut_off + unanswered)]
@@ -233,7 +233,7 @@ def test_a_page_prices_the_tools_as_it_shows_them_for_the_episodes_calls(package
                  "result": {"status": "shipped"}, "error": None}
     requirement = Requirement("it", "It holds.", lambda: None)
     for calls in ([], [looked_up]):
-        turns = [{"sender": COUNTERPART_SENDER, "text": "Where is A1?", "calls": []},
+        turns = [{"sender": SIMULATED_USER_SENDER, "text": "Where is A1?", "calls": []},
                  {"sender": AGENT_SENDER, "text": "A1 has shipped.", "calls": calls,
                   "instructions": ""}]
         conversation = Recorded(turns, [{}] * 3, described, package.records).conversation()
@@ -248,7 +248,7 @@ def _page(statement: str = "X."):
     """The page for ``statement`` on an episode of one message, ``Y.``."""
     return requirement_page(statement,
                             PlayedConversation(Recorded(
-        [{"sender": COUNTERPART_SENDER, "text": "Y.", "calls": []}], [{}] * 2, {},
+        [{"sender": SIMULATED_USER_SENDER, "text": "Y.", "calls": []}], [{}] * 2, {},
         {}).conversation()), {}, {}, {}, ("the desk", "the customer"))
 
 

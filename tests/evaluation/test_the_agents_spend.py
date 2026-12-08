@@ -14,7 +14,7 @@ PRICED = "deepseek/deepseek-v4.1-flash"
 def _turns(*model_calls: list) -> list[dict]:
     """A customer's message, then the agent's turns, each with the model
     calls its spans recorded."""
-    return [{"sender": "counterpart", "text": "Hi."},
+    return [{"sender": "simulated_user", "text": "Hi."},
             *({"sender": "agent", "text": "Done.", "model_calls": calls}
               for calls in model_calls)]
 

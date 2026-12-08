@@ -68,9 +68,9 @@ CANONICAL_SCHEMA_IDS = {
     # Where a package's rules are cited from, beside its files.
     "evenwhen.citations.v1",
     # The text the simulated user's model is given for each turn.
-    "evenwhen.prompt.counterpart.v1",
+    "evenwhen.prompt.simulated_user.v1",
     # The instructions the simulated user's live session is given on a spoken episode.
-    "evenwhen.prompt.spoken_counterpart.v1",
+    "evenwhen.prompt.spoken_simulated_user.v1",
     # The text the judge is asked in. Every kept answer carries it, so an answer given under
     # other words is never taken for one given under these.
     "evenwhen.prompt.judge.v1",

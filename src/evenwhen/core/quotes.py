@@ -328,7 +328,7 @@ def folded_label(label: str) -> str:
 
 
 #: The senders of an episode's turns, as its row names them.
-AGENT, COUNTERPART = "agent", "counterpart"
+AGENT, COUNTERPART = "agent", "simulated_user"
 
 #: The labels a page gives an episode's turns under, folded: its
 #: conversation in writing, and its transcript.

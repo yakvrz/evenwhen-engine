@@ -1005,7 +1005,7 @@ def test_each_call_is_one_wav_its_agent_left_and_its_simulated_user_right(spoken
         assert (track.getnchannels(), track.getsampwidth(), track.getframerate()) == (2, 2, 24000)
         both = samples(track.readframes(track.getnframes()))
     left, right = both[0::2], both[1::2]
-    for side, held_side in (("agent", left), ("counterpart", right)):
+    for side, held_side in (("agent", left), ("simulated_user", right)):
         own = samples(read_track(spoken / row["speech"]["recordings"][side]["path"]))
         assert held_side[:len(own)] == own
         assert held_side[len(own):] == array.array("h", [0] * (len(held_side) - len(own)))
@@ -1096,7 +1096,7 @@ def test_show_and_the_report_name_the_models_the_run_ran_on(read_again):
     """Each stage's model, as the run's lineage and report record it."""
     run = read_again["out"]
     lineage = json.loads((run / "lineage.json").read_text())
-    counterpart = lineage["config"]["counterpart"]
+    counterpart = lineage["config"]["simulated_user"]
     effort = counterpart["provider"].get("reasoning_effort") or "none"
     simulated = counterpart["model"] + ("" if effort == "none" else f" at {effort}")
     judge = next(row for row in desk.report(run)["cost"]["models"] if row["stage"] == "judge")

@@ -30,7 +30,7 @@ def test_a_recording_is_evidence_the_lineage_records_and_verify_audits(tmp_path)
 
 def test_a_recording_staged_by_a_pass_that_stopped_while_publishing_is_put_in_place(tmp_path):
     run = tmp_path / "run"
-    name = "episode_001__attempt_1.counterpart.wav"
+    name = "episode_001__attempt_1.simulated_user.wav"
     staged = write_file(run / run_artifacts.RECORDINGS_DIR / run_artifacts.STAGED_DIR / name,
                         "RIFF")
     final = run / run_artifacts.RECORDINGS_DIR / name
@@ -52,10 +52,10 @@ def test_show_gives_a_spoken_episode_with_its_times_and_its_recording(tmp_path):
     run = tmp_path / "run"
     recordings = {speaker: {"path": run_artifacts.recording("episode_001__attempt_1", speaker),
                             "sha256": "0" * 64, "seconds": 4.0}
-                  for speaker in ("agent", "counterpart")}
+                  for speaker in ("agent", "simulated_user")}
     row = {"episode": "episode_001", "scenario": "asks_to_cancel", "status": "completed",
            "stop_reason": "done",
-           "turns": [{"sender": "counterpart", "status": "accepted", "text": "Cancel it.",
+           "turns": [{"sender": "simulated_user", "status": "accepted", "text": "Cancel it.",
                       "started": 0.5, "ended": 1.25},
                      {"sender": "agent", "status": "accepted", "text": "Done.", "calls": [],
                       "started": 2.0, "ended": 2.6}],
@@ -71,5 +71,5 @@ def test_show_gives_a_spoken_episode_with_its_times_and_its_recording(tmp_path):
     assert "[response 1, 0:02.00–0:02.60] Done." in shown
     assert str(run / recordings["agent"]["path"]) in shown
     held = json.loads(_shown(run, "--json"))
-    assert held["recordings"]["counterpart"] == recordings["counterpart"]["path"]
+    assert held["recordings"]["simulated_user"] == recordings["simulated_user"]["path"]
     assert held["transcript"][0]["started"] == 0.5

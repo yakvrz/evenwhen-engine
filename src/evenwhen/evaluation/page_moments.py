@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from evenwhen.authoring.conversation import Conversation, Message, Response, named
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER
 from evenwhen.authoring.values import plain
 from evenwhen.evaluation.page_conversation import call_shown, happening, transcript_shown, wrote
 from evenwhen.evaluation.page_text import capitalised, ends_a_sentence
@@ -52,7 +52,7 @@ def events_of(conversation: Conversation, names: tuple[str, str],
                    for one in conversation})
     held: dict[str, tuple[str, dict[str, Any]]] = {}
     for one in conversation:
-        said_by = AGENT_SENDER if isinstance(one, Response) else COUNTERPART_SENDER
+        said_by = AGENT_SENDER if isinstance(one, Response) else SIMULATED_USER_SENDER
         timed = ({"started": one.started, "ended": one.ended} if one.started is not None
                  else {})
         held[named(one)] = (shown.get(named(one)) or happening(one, names),

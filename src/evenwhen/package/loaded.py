@@ -371,7 +371,7 @@ class Package:
         return {"schema": PACKAGE_SNAPSHOT_SCHEMA, "sha256": self.sha256(),
                 "files": dict(self.file_shas), "tools": self.tool_shas(),
                 "standards": [dict(one) for one in self.standards],
-                "names": {"agent": self.agent_name, "counterpart": self.simulated_user_name},
+                "names": {"agent": self.agent_name, "simulated_user": self.simulated_user_name},
                 "manners": list(self.manners),
                 "references": [{"name": one.name, "path": one.path, "text": str(one)}
                                for one in self.references],

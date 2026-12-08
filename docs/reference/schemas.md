@@ -9,8 +9,8 @@ file, and the audio under `recordings/`.
 These files are the evidence: what `verify` re-reads against its recorded hashes and what `recheck`
 checks the results against ([Check a run's evidence](../guides/check.md)). `report.json` and what
 the commands print use the terms these docs use. The other files keep their stored field names: a
-conversation is an `episode`, the simulated user is the `counterpart`, a run summary is a
-`receipt`, a prompt is a `page`, and the prompt version is `judge_protocol` in `answers.json`.
+conversation is an `episode`, a run summary is a `receipt`, a prompt is a `page`, and the prompt
+version is `judge_protocol` in `answers.json`.
 
 ## The schemas
 
@@ -38,8 +38,8 @@ conversation is an `episode`, the simulated user is the `counterpart`, a run sum
 | `evenwhen.judgings_compared.v1` | printed by `compare --paired` | Two judgings of one run |
 | `evenwhen.new_flags.v1` | printed by `compare --new` | The flags this version has and the baseline doesn't |
 | `evenwhen.citations.v1` | `citations.json` beside the package | Where the package's rules are cited from |
-| `evenwhen.prompt.counterpart.v1` | in `call_logs/counterpart.jsonl` | The text the simulated user's model gets each turn |
-| `evenwhen.prompt.spoken_counterpart.v1` | in `call_logs/counterpart.jsonl` | The instructions the simulated user's live session gets on a call |
+| `evenwhen.prompt.simulated_user.v1` | in `call_logs/simulated_user.jsonl` | The text the simulated user's model gets each turn |
+| `evenwhen.prompt.spoken_simulated_user.v1` | in `call_logs/simulated_user.jsonl` | The instructions the simulated user's live session gets on a call |
 | `evenwhen.prompt.judge.v1` | in `call_logs/judge.jsonl` and `answers.json` | The text the judge is asked in |
 | `evenwhen.prompt.brief.v1` | in `call_logs/brief_check.jsonl` and `answers.json` | The text the brief check is asked in |
 
@@ -62,7 +62,7 @@ package](../concepts/package.md)). What a run keeps of it:
 - `files`: each file's sha256 by its path in the package, a reference's file included.
 - `standards`: each standard it takes rules from, `{name, version, text_sha256, code_sha256}`
   ([Standards](standards.md)).
-- `names`: `{agent, counterpart}`, its `AGENT_NAME` and `SIMULATED_USER_NAME`.
+- `names`: `{agent, simulated_user}`, its `AGENT_NAME` and `SIMULATED_USER_NAME`.
 - `requirements`: each rule's `name`, `statement` and `section`, the module of `requirements/` that
   declares it, empty for a single `requirements.py`, or the standard's name and version.
 - `scenarios`: each scenario's `name`, `situation` (its docstring) and `source`, the lines it's
@@ -124,7 +124,7 @@ run and attempt, and so does the manner it draws from `MANNERS`.
 - `status`: `completed` or `failed`.
 - `stop_reason`: `done`, `repeated`, `turn_limit`, `silence`, `hung_up`, `time_limit`, `failed` or
   `snapshot_failed` ([How a conversation ends](../concepts/conversations.md#how-a-conversation-ends)).
-- `stopped_by`: `agent` or `counterpart`, null if a limit or a snapshot ended it, and `reason`,
+- `stopped_by`: `agent` or `simulated_user`, null if a limit or a snapshot ended it, and `reason`,
   what failed, if a snapshot did.
 - `latency_ms`, `turns`, `snapshots` (how many were taken) and `failed_attempts`.
 
@@ -197,9 +197,9 @@ conversation whose scenario's body raised isn't played; the summary lists it und
   `declared_tools`, `reported`, `by_channel`, `in_spans_without_arguments_or_results`,
   `naming_no_declared_tool`, `declared_tools_never_called`, and the spans discarded,
   `spans_outside_any_turn` and `spans_after_their_episode`.
-- `counterpart`: the simulated user's `model`, its `provider` settings and the same turn counts.
+- `simulated_user`: the simulated user's `model`, its `provider` settings and the same turn counts.
 
-It also records `episodes`, `max_turns`, `counterpart_attempts`, `attempts_per_episode`,
+It also records `episodes`, `max_turns`, `simulated_user_attempts`, `attempts_per_episode`,
 `episodes_attempted_again`, `extra_attempts`, `failed_to_run`, `connection_pool`, `model_fidelity`,
 `environment` (the `snapshots` taken and `accounts_not_removed`, each account the package's
 `delete_account` or tear-down hook failed on) and `faulted`.
@@ -220,7 +220,7 @@ of the simulated user's that repeats the agent's message before it, `{episode, t
 - `episodes` and `scenarios`.
 - `receipt`: the run summary, as the report's `run_summary`, with `deadline`, `unreachable`,
   `no_spans` or `cancelled` where one stopped the run.
-- `config`: `agent` (its `agent_version`), `counterpart` (the simulated user's model and settings),
+- `config`: `agent` (its `agent_version`), `simulated_user` (its model and settings),
   `judge_model` and `judge_reasoning_effort`, `brief_check_model` and
   `brief_check_reasoning_effort` if one was named, `transcriber` and `max_call_seconds` on a spoken
   run, `max_turns`, `per_scenario`, `scenarios` and the `estimate`.
@@ -236,9 +236,9 @@ of the simulated user's that repeats the agent's message before it, `{episode, t
 Every call a run makes is an `evenwhen.call_record.v1` row in `call_logs/`, one file per stage:
 
 - `agent.jsonl`: each call of `reply`. Never priced.
-- `counterpart.jsonl`: each call of the simulated user's model, with its `template_version` and its
-  `prompt`, `{system, user}`; on a spoken run, each live session, with its instructions as `prompt`,
-  what it said as `output` and its `audio_seconds`.
+- `simulated_user.jsonl`: each call of the simulated user's model, with its `template_version` and
+  its `prompt`, `{system, user}`; on a spoken run, each live session, with its instructions as
+  `prompt`, what it said as `output` and its `audio_seconds`.
 - `judge.jsonl`: each judge call, numbered from `judge_0001`, with its prompt version and `prompt`,
   `{system, user, schema}`.
 - `brief_check.jsonl`: each call of the brief check.
@@ -383,7 +383,7 @@ A flag is `{where, decided_by, reads}`.
   items, `{subject, path, items}` or `{subject, path, fields}`.
 - A model's flag is decided by the model at the line where the code reached `judge()`, with an empty
   `reads`, a `quote` (`{words, in}`) or what it says was `omitted`, its `why` and `prompt_sha256`.
-  A quote of the conversation has `said_by`: `agent`, `counterpart`, or null for nobody's.
+  A quote of the conversation has `said_by`: `agent`, `simulated_user`, or null for nobody's.
 - A flag on a moment the code handed on has `moment`, `{moment, found, events}`, and the `reads`
   since the check before it, and no quote. An event is `{event, said_by, words}` for a message or
   response, or `{event, said_by, tool, arguments}` with its `result` or `error` for a call, with
@@ -434,7 +434,7 @@ with `billed_from`, the `calls` and `usd` priced at the provider's charge and at
 
 - `models`: each judging model by `stage`, with its `reasoning_effort`, the calls `asked_again`,
   and `cache_hit_tokens` and `reasoning_tokens` where reported.
-- `counterpart`: the simulated user's model, `calls` and `usd`, with `audio_seconds` and the
+- `simulated_user`: the simulated user's model, `calls` and `usd`, with `audio_seconds` and the
   `transcriber` on a spoken run.
 - `judge_prompts`: how many prompts the judge was asked and the size of each part.
 - `agent`: the agent's `turns` and its own model calls, `model_calls`, `models`, tokens,
@@ -475,15 +475,15 @@ were chosen and the `annotator` asked; and `pairs`, each
 
 ## The prompts
 
-`evenwhen.prompt.counterpart.v1` is the text the simulated user's model gets each turn, in the
+`evenwhen.prompt.simulated_user.v1` is the text the simulated user's model gets each turn, in the
 second person: a system message, the same each turn, and a user message with its brief, its manner
 under "How you write" if it drew one, the conversation so far and the shape of its reply, a message
 or a stop.
 
-`evenwhen.prompt.spoken_counterpart.v1` is the instructions the simulated user's live session gets
-once on a call: how to act as a person on a phone call, its brief and its manner. It also gets the
-opening if it speaks first, and, if the brief gives `interrupts`, a cue to cut in 2 seconds into
-each cued response. The cue says when to speak, never what to say.
+`evenwhen.prompt.spoken_simulated_user.v1` is the instructions the simulated user's live session
+gets once on a call: how to act as a person on a phone call, its brief and its manner. It also gets
+the opening if it speaks first, and, if the brief gives `interrupts`, a cue to cut in 2 seconds
+into each cued response. The cue says when to speak, never what to say.
 
 `evenwhen.prompt.judge.v1` is the text the judge is asked in ([The prompt](#the-prompt)). Every
 stored answer records it, so an answer given under other wording is never reused.

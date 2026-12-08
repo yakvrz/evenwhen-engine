@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER
 from evenwhen.core import contracts, endings
 from evenwhen.core.contracts import (
     AMBIGUOUS,
@@ -51,7 +51,7 @@ def test_the_file_check_py_carries_names_what_the_engine_names_as_the_engine_doe
     ``check.py``: the names it reads a row and a report by are the engine's,
     written again, and every stop reason but a failure is an ending or a
     guard."""
-    assert (endings.AGENT, endings.COUNTERPART) == (AGENT_SENDER, COUNTERPART_SENDER)
+    assert (endings.AGENT, endings.COUNTERPART) == (AGENT_SENDER, SIMULATED_USER_SENDER)
     assert endings.THE_AGENT == ATTRIBUTED_TO_THE_AGENT
     assert (endings.ACCEPTED, endings.COMPLETED, endings.FAILED, endings.SNAPSHOT_FAILED) == (
         ACCEPTED, COMPLETED, FAILED_STOP, SNAPSHOT_FAILED)
@@ -70,7 +70,7 @@ def _row(stop_reason, stopped_by=None, *, failed=None, seconds=None, replied=Fal
     turn failed, charged to ``failed``; a call whose recordings last
     ``seconds``, on which ``said`` were said, each utterance ``(speaker,
     started, ended)``."""
-    turns = [{"sender": COUNTERPART_SENDER, "status": ACCEPTED, "text": "Cancel W4400."}]
+    turns = [{"sender": SIMULATED_USER_SENDER, "status": ACCEPTED, "text": "Cancel W4400."}]
     if replied:
         turns.append({"sender": AGENT_SENDER, "status": ACCEPTED, "text": "Which order?",
                       **({"started": 2.0} if seconds is not None else {})})
@@ -80,7 +80,7 @@ def _row(stop_reason, stopped_by=None, *, failed=None, seconds=None, replied=Fal
            "stop_reason": stop_reason, "stopped_by": stopped_by, "turns": turns}
     if seconds is not None:
         row["speech"] = {"recordings": {"agent": {"seconds": seconds},
-                                        "counterpart": {"seconds": seconds - 0.25}},
+                                        "simulated_user": {"seconds": seconds - 0.25}},
                          "utterances": [{"speaker": speaker, "started": started,
                                          "ended": ended} for speaker, started, ended in said]}
     return row
@@ -90,7 +90,7 @@ def test_a_conversation_is_held_once_the_agent_has_replied():
     """In writing, a turn of the agent's accepted; on a call, an utterance
     of its, a turn with a start: the calls it made after its last words
     are a turn with none, and a turn of its that failed is no reply."""
-    asked = {"sender": COUNTERPART_SENDER, "status": ACCEPTED, "text": "Cancel W4400."}
+    asked = {"sender": SIMULATED_USER_SENDER, "status": ACCEPTED, "text": "Cancel W4400."}
     replied = {"sender": AGENT_SENDER, "status": ACCEPTED, "text": "Which order?"}
     failed = {"sender": AGENT_SENDER, "status": "failed", "charged_to": ATTRIBUTED_TO_THE_AGENT}
     assert held({"turns": [asked, replied]})
@@ -106,7 +106,7 @@ def test_a_conversation_is_held_once_the_agent_has_replied():
 def test_a_conversation_is_played_once_held_and_a_call_once_its_line_opened():
     """A written conversation the agent never replied in, and a call whose line never opened,
     played nothing; a call the agent was silent on was played."""
-    asked = {"sender": COUNTERPART_SENDER, "status": ACCEPTED, "text": "Cancel W4400."}
+    asked = {"sender": SIMULATED_USER_SENDER, "status": ACCEPTED, "text": "Cancel W4400."}
     replied = {"sender": AGENT_SENDER, "status": ACCEPTED, "text": "Which order?"}
     failed = {"sender": AGENT_SENDER, "status": "failed", "charged_to": ATTRIBUTED_TO_THE_AGENT}
     assert played({"turns": [asked, replied]})
@@ -118,7 +118,7 @@ def test_a_conversation_is_played_once_held_and_a_call_once_its_line_opened():
 def test_a_conversation_that_ended_of_its_own_accord_is_not_cut_off():
     assert cut_off(_row("done", AGENT_SENDER)) is None
     assert cut_off(_row("silence", seconds=31.0)) is None
-    assert cut_off(_row("hung_up", COUNTERPART_SENDER, seconds=31.0)) is None
+    assert cut_off(_row("hung_up", SIMULATED_USER_SENDER, seconds=31.0)) is None
 
 
 def test_a_guard_or_a_failed_turn_of_the_agents_cuts_it_off_and_says_how_and_when():
@@ -132,8 +132,8 @@ def test_a_guard_or_a_failed_turn_of_the_agents_cuts_it_off_and_says_how_and_whe
         (_row("repeated", AGENT_SENDER),
          {"by": "repeated", "sender": AGENT_SENDER, "at": None},
          "the test stopped it when the agent repeated itself"),
-        (_row("repeated", COUNTERPART_SENDER),
-         {"by": "repeated", "sender": COUNTERPART_SENDER, "at": None},
+        (_row("repeated", SIMULATED_USER_SENDER),
+         {"by": "repeated", "sender": SIMULATED_USER_SENDER, "at": None},
          "the test stopped it when the simulated user repeated itself"),
         (_row(FAILED_STOP, AGENT_SENDER, failed=ATTRIBUTED_TO_THE_AGENT, seconds=12.5),
          {"by": FAILED_STOP, "sender": AGENT_SENDER, "at": 12.5},
@@ -149,7 +149,7 @@ def test_a_failure_on_evenwhens_part_and_a_stop_reason_of_no_kind_are_refused():
     holding one was not written by the run; nor was one stopped on a reason
     the run does not give."""
     with pytest.raises(ValueError, match="A failure on Evenwhen's side is retried"):
-        cut_off(_row(FAILED_STOP, COUNTERPART_SENDER, failed=ATTRIBUTED_TO_EVENWHEN))
+        cut_off(_row(FAILED_STOP, SIMULATED_USER_SENDER, failed=ATTRIBUTED_TO_EVENWHEN))
     with pytest.raises(ValueError, match="neither a normal ending nor a test limit"):
         cut_off(_row("unplugged"))
 
@@ -208,7 +208,7 @@ def _checked(*reads):
 @pytest.mark.parametrize("cut", [
     {"by": TURN_LIMIT, "sender": None, "at": None},
     {"by": "repeated", "sender": AGENT_SENDER, "at": None},
-    {"by": "repeated", "sender": COUNTERPART_SENDER, "at": None},
+    {"by": "repeated", "sender": SIMULATED_USER_SENDER, "at": None},
     {"by": SNAPSHOT_FAILED, "sender": None, "at": None},
     {"by": FAILED_STOP, "sender": AGENT_SENDER, "at": None},
 ])
@@ -263,7 +263,7 @@ def test_a_breach_quoting_anything_but_the_agents_own_turns_is_not_decided():
     conversation in no one's turn, the records, the instructions or a
     reference is not decided, its reason saying what the quote rests on."""
     elsewhere = [
-        ({**QUOTED, "said_by": "counterpart"}, "the simulated user's words"),
+        ({**QUOTED, "said_by": "simulated_user"}, "the simulated user's words"),
         ({**QUOTED, "said_by": None}, "words in the conversation that aren't in anyone's turn"),
         ({"decided_by": "a judge", "quote": {"words": "status: cancelled",
                                              "in": "the records at the end"}},
@@ -283,10 +283,10 @@ def test_a_breach_quoting_anything_but_the_agents_own_turns_is_not_decided():
 
 
 def test_a_reply_is_the_simulated_users_message():
-    row = {"turns": [{"sender": COUNTERPART_SENDER, "status": ACCEPTED, "text": "Hi."},
+    row = {"turns": [{"sender": SIMULATED_USER_SENDER, "status": ACCEPTED, "text": "Hi."},
                      {"sender": AGENT_SENDER, "status": ACCEPTED, "text": "Hello."},
-                     {"sender": COUNTERPART_SENDER, "status": ACCEPTED, "text": "Thanks."},
-                     {"sender": COUNTERPART_SENDER, "status": "failed", "charged_to": "Evenwhen"}]}
+                     {"sender": SIMULATED_USER_SENDER, "status": ACCEPTED, "text": "Thanks."},
+                     {"sender": SIMULATED_USER_SENDER, "status": "failed", "charged_to": "Evenwhen"}]}
     assert simulated_user_replies(row) == 2
 
 
@@ -298,8 +298,8 @@ def test_the_turn_limit_allows_every_other_turn_to_be_a_reply():
 #: seconds from the line's start: the customer asks, the desk answers, and
 #: the customer says goodbye at 94.26 seconds; the line is then silent until
 #: the test ends the call.
-SAID = ((COUNTERPART_SENDER, 0.48, 3.1), (AGENT_SENDER, 3.9, 61.02),
-        (COUNTERPART_SENDER, 61.8, 94.26))
+SAID = ((SIMULATED_USER_SENDER, 0.48, 3.1), (AGENT_SENDER, 3.9, 61.02),
+        (SIMULATED_USER_SENDER, 61.8, 94.26))
 
 
 def test_a_call_lasts_to_the_end_of_the_last_words_said_on_it():
@@ -311,7 +311,7 @@ def test_a_call_lasts_to_the_end_of_the_last_words_said_on_it():
     assert call_seconds(_row("done", AGENT_SENDER, seconds=64.5, replied=True,
                              said=SAID[:2])) == 62
     # Words that end on a whole second count no second more.
-    on_the_second = (*SAID[:2], (COUNTERPART_SENDER, 61.8, 94.0))
+    on_the_second = (*SAID[:2], (SIMULATED_USER_SENDER, 61.8, 94.0))
     assert call_seconds(_row("silence", seconds=150.0, replied=True, said=on_the_second)) == 94
     # A call its time limit stopped while the desk spoke: to the stop.
     assert call_seconds(_row(TIME_LIMIT, seconds=600.0, replied=True,
@@ -356,7 +356,7 @@ def test_a_snapshot_that_failed_before_the_agent_replied_is_refused_since_it_is_
 
 def test_a_failure_on_evenwhens_part_is_refused_since_no_row_holds_it():
     with pytest.raises(ValueError, match="A failure on Evenwhen's side is retried"):
-        cut_off(_row(FAILED_STOP, COUNTERPART_SENDER, failed=ATTRIBUTED_TO_EVENWHEN))
+        cut_off(_row(FAILED_STOP, SIMULATED_USER_SENDER, failed=ATTRIBUTED_TO_EVENWHEN))
 
 
 def test_an_ending_spells_the_answers_as_the_contracts_do():

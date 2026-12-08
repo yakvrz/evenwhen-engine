@@ -60,7 +60,7 @@ def test_a_run_its_deadline_cuts_short_keeps_what_finished_as_a_run_to_judge(tmp
     assert f"evenwhen run --resume --out-dir {out}" in said
     assert "nothing was judged" in said
     # The call that returned after the run stopped is in no call log.
-    logged = [row["output"] for row in read_jsonl(out / "call_logs" / "counterpart.jsonl")]
+    logged = [row["output"] for row in read_jsonl(out / "call_logs" / "simulated_user.jsonl")]
     assert len(logged) == 6 and not any(CONVERSATIONS[2][0] in one for one in logged)
     # It is a run like any other: verify passes, show reads its cost, judge judges it.
     assert verification.verify_run(out)["lineage"] == verification.VERIFIED
@@ -100,7 +100,7 @@ def test_a_call_that_returns_while_the_run_stops_is_logged_and_its_episode_not_p
     assert cut["code"] == 1
     assert json.loads(cut["stdout"])["run_summary"]["deadline"] == {"seconds": float(DEADLINE),
                                                                 "not_played": 2}
-    logged = [row["output"] for row in read_jsonl(out / "call_logs" / "counterpart.jsonl")]
+    logged = [row["output"] for row in read_jsonl(out / "call_logs" / "simulated_user.jsonl")]
     assert len(logged) == 7 and CONVERSATIONS[2][0] in logged[-1]
     planned = [row["episode"] for row in read_jsonl(out / "planned_episodes.jsonl")]
     kept = {path.name.split("__")[0] for path in (out / "snapshots").glob("*.jsonl")}
@@ -112,7 +112,7 @@ def test_a_call_that_returns_while_the_run_stops_is_logged_and_its_episode_not_p
     assert verification.verify_run(out)["lineage"] == verification.VERIFIED
     # The third episode is played again as an attempt of its own, so no call
     # of it shares a unit with the call the deadline stopped.
-    units = [row["unit_id"] for row in read_jsonl(out / "call_logs" / "counterpart.jsonl")]
+    units = [row["unit_id"] for row in read_jsonl(out / "call_logs" / "simulated_user.jsonl")]
     assert len(set(units)) == len(units)
     assert any(unit.startswith(f"{planned[2]}__attempt_2:") for unit in units)
 

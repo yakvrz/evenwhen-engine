@@ -32,7 +32,7 @@ from itertools import pairwise
 from evenwhen.authoring import check, conversation, judge
 from evenwhen.authoring.conversation import Message, Response
 from evenwhen.authoring.reading import unrecorded
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER
 from evenwhen.standards.kinds import SECONDS
 from evenwhen.standards.occasions import spoke
 from evenwhen.standards.spoken_conversation_shared import (
@@ -100,7 +100,7 @@ def _how_the_call_ended() -> str:
     person hung up, the agent ended it, or it ended on the silence. A call the test cut off
     has no end its code can read, so it never reaches here."""
     by = conversation.ended_by()
-    if by == COUNTERPART_SENDER:
+    if by == SIMULATED_USER_SENDER:
         return "{person} hung up"
     if by == AGENT_SENDER:
         return "{agent} ended the call"

@@ -178,7 +178,7 @@ def test_a_quote_of_a_call_or_of_the_records_is_the_judges_and_not_checked():
     of the agent's words is found in its turns, and one of words nobody said is not."""
     from evenwhen.jobs.recheck import _unquoted
 
-    played = {"turns": [{"sender": "counterpart", "text": "Cancel W4400."},
+    played = {"turns": [{"sender": "simulated_user", "text": "Cancel W4400."},
                         {"sender": "agent", "text": "It has shipped.",
                          "calls": [{"name": "look_up_order", "arguments": {"id": "W4400"}}]}]}
     names = ("the desk", "the customer")
@@ -192,7 +192,7 @@ def test_a_quote_of_a_call_or_of_the_records_is_the_judges_and_not_checked():
     assert _unquoted(flag("W4400 shipped", "the records", None), played, names) is None
     assert "isn't in the agent's turns" in _unquoted(flag("Words nobody said."), played, names)
     assert "isn't in the simulated user's turns" in _unquoted(
-        flag("It has shipped.", said_by="counterpart"), played, names)
+        flag("It has shipped.", said_by="simulated_user"), played, names)
 
 
 def _said(argv: list[str]) -> dict:

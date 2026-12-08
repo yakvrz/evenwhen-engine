@@ -212,7 +212,7 @@ def tabled(monkeypatch):
 
 
 #: The agent and the counterpart, as a turn names its sender.
-AGENT, COUNTERPART = "agent", "counterpart"
+AGENT, COUNTERPART = "agent", "simulated_user"
 
 
 def card_sent(result):

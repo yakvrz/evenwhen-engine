@@ -30,7 +30,7 @@ PACKAGE = SimpleNamespace(name="desk", speaks=voice_endpoint(
 def _row(tmp_path, said=()):
     """A spoken episode's row, its recording written under ``tmp_path``, the
     simulated user's session saying ``said``."""
-    tracks = {"counterpart": _track((0.5, 1.5)), "agent": _track((2.0, 3.0))}
+    tracks = {"simulated_user": _track((0.5, 1.5)), "agent": _track((2.0, 3.0))}
     recordings = {}
     for speaker, pcm in tracks.items():
         path = f"recordings/one.{speaker}.wav"
@@ -41,7 +41,7 @@ def _row(tmp_path, said=()):
     heard = [{"speaker": one["speaker"], "text": "word", "started": one["started"],
               "ended": one["ended"], "confidence": None} for one in spoken]
     said = list(said)
-    words = turn_words(heard, said, spoken, tracks["counterpart"])
+    words = turn_words(heard, said, spoken, tracks["simulated_user"])
     return {"episode": "one", "turns": spoken_turns(spoken, marked(words, []), []),
             "speech": {"recordings": recordings, "utterances": spoken, "said": said,
                        "transcript": {"words": heard, "retried": []}, "words": words}}

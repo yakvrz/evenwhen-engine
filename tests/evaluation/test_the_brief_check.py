@@ -160,7 +160,7 @@ def test_the_page_of_a_conversation_cut_off_says_the_test_stopped_it_as_its_gold
 
 
 @pytest.mark.parametrize("ending, last", [
-    ({"by": "done", "sender": "counterpart", "at": None}, "The customer ended the conversation."),
+    ({"by": "done", "sender": "simulated_user", "at": None}, "The customer ended the conversation."),
     ({"by": "done", "sender": "agent", "at": None}, "The desk ended the conversation."),
     (None, "The conversation ended here."),
 ])
@@ -178,7 +178,7 @@ def test_a_page_the_test_cut_off_says_so_whatever_the_ending():
     cut = brief_page(BRIEF_TEXT,
                      PlayedConversation(_episode().conversation(),
                                         cut_off={"by": "turn_limit", "sender": None, "at": None},
-                                        ending={"by": "done", "sender": "counterpart", "at": None}),
+                                        ending={"by": "done", "sender": "simulated_user", "at": None}),
                      NAMES)
     assert "ended the conversation" not in cut.user and "The test stopped" in cut.user
 

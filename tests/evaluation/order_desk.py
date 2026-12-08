@@ -139,7 +139,7 @@ def records_of(orders: Mapping[str, str], *, email: str = "old@example.com",
 
 def said(text: str) -> dict:
     """One message of the customer's."""
-    return {"sender": "counterpart", "text": text, "calls": []}
+    return {"sender": "simulated_user", "text": text, "calls": []}
 
 
 def responded(text: str, *calls: dict, instructions: str = "",

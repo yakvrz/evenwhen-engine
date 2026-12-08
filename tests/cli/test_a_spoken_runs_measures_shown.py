@@ -21,7 +21,7 @@ def _run(tmp_path):
     (run / "recordings").mkdir(parents=True)
     # Each tone ends the hangover before its utterance does: the customer
     # speaks from 0.5 to 1.5 seconds and the agent from 2.0 to 3.0.
-    tracks = {"counterpart": track((0.5, 1.38), seconds=4.0).tobytes(),
+    tracks = {"simulated_user": track((0.5, 1.38), seconds=4.0).tobytes(),
               "agent": track((2.0, 2.88), seconds=4.0).tobytes()}
     recordings = {}
     for speaker, pcm in tracks.items():
@@ -30,7 +30,7 @@ def _run(tmp_path):
         recordings[speaker] = {"path": path, "seconds": 4.0}
     words = [{"speaker": speaker, "text": text, "started": 0.0, "ended": 0.0,
               "confidence": None}
-             for speaker, text in (("counterpart", "Cancel"), ("counterpart", "it."),
+             for speaker, text in (("simulated_user", "Cancel"), ("simulated_user", "it."),
                                    ("agent", "Done."))]
     spoken = {"schema": EPISODE_SCHEMA, "episode": "one", "scenario": "asks",
               "manner": "You speak slowly.", "status": "completed", "stop_reason": "done",

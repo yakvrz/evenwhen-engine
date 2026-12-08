@@ -12,7 +12,7 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER
 from evenwhen.core import endings
 from evenwhen.core.command_line import command, typed
 from evenwhen.core.contracts import (
@@ -81,7 +81,7 @@ _ENDINGS = {"done": "Finished", "silence": "The line fell silent",
             FAILED: "A turn of the agent's failed",
             SNAPSHOT_FAILED: "A snapshot of your systems failed"}
 
-_SENDERS = {AGENT_SENDER: "the agent", COUNTERPART_SENDER: "the simulated user"}
+_SENDERS = {AGENT_SENDER: "the agent", SIMULATED_USER_SENDER: "the simulated user"}
 
 
 def _p(value: float) -> str:
@@ -250,7 +250,7 @@ def _play_settings(ran: Run) -> list[tuple[str, str, str]]:
     version = (config.get("agent") or {}).get("agent_version")
     if version:
         settings.append(("Agent version", "--agent-version", str(version)))
-    simulated = (config.get("counterpart") or {}).get("model")
+    simulated = (config.get("simulated_user") or {}).get("model")
     if simulated:
         settings.append(("Simulated user", "--simulated-user-model", str(simulated)))
     if config.get("per_scenario") not in (None, 1):
@@ -409,7 +409,7 @@ def _conversation(ran: Run, row: Mapping[str, Any],
     if speech:
         held = speech["recordings"]
         tracks = tuple((name, held[speaker]["path"]) for name, speaker in (
-            ("Agent's track", AGENT_SENDER), ("Simulated user's track", COUNTERPART_SENDER))
+            ("Agent's track", AGENT_SENDER), ("Simulated user's track", SIMULATED_USER_SENDER))
                        if (ran.run / held[speaker]["path"]).is_file())
     run_id = (ran.report.get("run") or {}).get("run_id") or ran.lineage.get("run_id")
     return Conversation(

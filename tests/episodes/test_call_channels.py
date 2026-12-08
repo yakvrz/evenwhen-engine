@@ -431,7 +431,7 @@ def test_spans_outside_a_spoken_call_are_said_against_the_calls_traceparent():
 
     def rows(spans):
         return [{"speech": {"utterances": []}, "turns": [{"sender": "agent", "spans": spans},
-                                         {"sender": "counterpart"}]}]
+                                         {"sender": "simulated_user"}]}]
 
     assert outside_said(3, rows(0)) == (
         "warning: discarded 3 spans that arrived under a trace no call was opened under: the "

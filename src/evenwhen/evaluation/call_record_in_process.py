@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER
 from evenwhen.evaluation.run_records import RunRecords
 from evenwhen.package.call_readings import CallReadings
 from evenwhen.package.call_record import Timing
@@ -32,7 +32,7 @@ class InProcessCallRecord:
 
     def recording(self, run: str, recordings: Mapping[str, Any]) -> bytes:
         tracks = self._tracks(run, recordings)
-        return stereo(tracks[AGENT_SENDER], tracks[COUNTERPART_SENDER])
+        return stereo(tracks[AGENT_SENDER], tracks[SIMULATED_USER_SENDER])
 
     def measured(self, run: str, speech: Mapping[str, Any]) -> dict[str, Any]:
         return measured_in(self.records.of(run), speech)
@@ -41,7 +41,7 @@ class InProcessCallRecord:
         tracks = self._tracks(run, speech["recordings"])
         again = utterances(tracks, turn_silence=turn_silence)
         return Timing(again, turn_words(speech["transcript"]["words"], speech["said"], again,
-                                        tracks[COUNTERPART_SENDER]))
+                                        tracks[SIMULATED_USER_SENDER]))
 
     def readings(self, run: str, speech: Mapping[str, Any], turn_silence: float | None,
                  cut_off: Mapping[str, Any] | None) -> CallReadings:

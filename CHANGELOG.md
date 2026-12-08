@@ -10,8 +10,9 @@ The first stable release. What it covers, and what has evidence behind it, is in
 - 13 commands: `init`, `validate`, `tools`, `skills`, `standards`, `run`, `judge`, `show`,
   `report`, `compare`, `verify`, `recheck` and `calibrate`.
 - `run` and `judge` take `--max-cost USD`, required for a real run: a run is refused when the
-  estimate's upper bound is above it, and stops when what it has spent reaches it. `--estimate`
-  needs no key and spends nothing.
+  estimate's high figure is above it, and stops when what it has spent reaches it. `--estimate`
+  needs no key and spends nothing; it prints each stage's likely cost and high figure, and the
+  whole estimate as JSON with `--json`.
 - `show` with no run lists the runs found, and `show <run> --cost` prints what a run's model calls
   cost.
 - `calibrate --sample N` writes a sheet of the judge's decisions for a person to fill in, and

@@ -24,7 +24,7 @@ from tree import DOCS, SKILLS
 
 #: `evenwhen.<name>.v<N>` — the fully-qualified form a doc uses when it
 #: states which schema an artifact carries. The name may be multi-segment
-#: (`evenwhen.prompt.counterpart.v1`).
+#: (`evenwhen.prompt.simulated_user.v1`).
 _QUALIFIED = re.compile(r"evenwhen\.[a-z_0-9]+(?:\.[a-z_0-9]+)*\.v\d+")
 
 

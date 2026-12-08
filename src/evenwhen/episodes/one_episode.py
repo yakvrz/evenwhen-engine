@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER, traceparent
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER, traceparent
 from evenwhen.core.contracts import ATTRIBUTED_TO_EVENWHEN, ATTRIBUTED_TO_THE_AGENT, EPISODE_SCHEMA
 from evenwhen.core.json_contracts import required_str
 from evenwhen.core.refusal import RefusedValue
@@ -165,8 +165,8 @@ class _Conversation:
         """The conversation played turn by turn in text, and its row."""
         attempt = self.attempt
         stop = attempt.context.stop
-        order = ((AGENT_SENDER, COUNTERPART_SENDER) if self.package.agent_opens
-                 else (COUNTERPART_SENDER, AGENT_SENDER))
+        order = ((AGENT_SENDER, SIMULATED_USER_SENDER) if self.package.agent_opens
+                 else (SIMULATED_USER_SENDER, AGENT_SENDER))
         turns: list[dict[str, Any]] = []
         recent: dict[str, list[str | None]] = {sender: [] for sender in order}
         status, stop_reason, stopped_by = COMPLETED, TURN_LIMIT, None
@@ -179,14 +179,14 @@ class _Conversation:
             if stop is not None and stop.is_set():
                 raise AttemptFailed(RUN_STOPPED, ATTRIBUTED_TO_EVENWHEN)
             sender = order[(number - 1) % 2]
-            if (sender == COUNTERPART_SENDER and attempt.context.stops is not None
+            if (sender == SIMULATED_USER_SENDER and attempt.context.stops is not None
                     and not attempt.context.stops.go_on()):
                 raise AttemptFailed(RUN_STOPPED, ATTRIBUTED_TO_EVENWHEN)
             turn = self.turn(players, turns, number, sender, spoken)
             if turn is None:
                 status, stop_reason, stopped_by = FAILED_STOP, FAILED_STOP, sender
                 break
-            if sender == COUNTERPART_SENDER and turn.text is not None:
+            if sender == SIMULATED_USER_SENDER and turn.text is not None:
                 spoken = True
             if sender == AGENT_SENDER:
                 unread = self.snapshot_after(number)

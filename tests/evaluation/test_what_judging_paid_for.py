@@ -361,7 +361,7 @@ def test_a_page_whose_text_holds_a_lone_surrogate_is_asked_fingerprinted_and_kep
     """A lone surrogate in the package's text or values is written on the
     page as its escape, so the page is fingerprinted and kept beside the run
     whole, and what may be quoted from it is written alike."""
-    from evenwhen.authoring.reply import COUNTERPART_SENDER
+    from evenwhen.authoring.reply import SIMULATED_USER_SENDER
     from evenwhen.core.json_contracts import sha256_text
     from evenwhen.evaluation.kept_replies import Kept
     from evenwhen.evaluation.page import whole_of
@@ -370,7 +370,7 @@ def test_a_page_whose_text_holds_a_lone_surrogate_is_asked_fingerprinted_and_kep
     from evenwhen.package.recorded import Recorded
     from evenwhen.runs.artifacts import ANSWERS as ANSWERS_FILE
 
-    conversation = Recorded([{"sender": COUNTERPART_SENDER, "text": "ends \udc80", "calls": []}],
+    conversation = Recorded([{"sender": SIMULATED_USER_SENDER, "text": "ends \udc80", "calls": []}],
                             [{}] * 2, {}, {}).conversation()
     page = requirement_page("The note says \udc80 at the end.", PlayedConversation(conversation),
                             {}, {}, {}, ("the desk", "the customer"))

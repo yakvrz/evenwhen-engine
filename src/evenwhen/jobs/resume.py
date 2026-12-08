@@ -99,13 +99,13 @@ def what_the_run_recorded(played: Mapping[str, Any], spoken: bool) -> dict[str, 
     config = played.get("config") or {}
     transcriber = config.get("transcriber")
     judged = "judge_model" in config
-    provider = (config.get("counterpart") or {}).get("provider") or {}
+    provider = (config.get("simulated_user") or {}).get("provider") or {}
     second_pass = (config.get("estimate") or {}).get("second_pass") or {}
     return {
         "scenarios": config.get("scenarios"),
         "per_scenario": config.get("per_scenario"),
         "agent_version": (config.get("agent") or {}).get("agent_version"),
-        "counterpart_model": (config.get("counterpart") or {}).get("model"),
+        "counterpart_model": (config.get("simulated_user") or {}).get("model"),
         "counterpart_temperature": provider.get("temperature"),
         "counterpart_reasoning_effort": (None if spoken
                                          else lineage.counterpart_reasoning_effort(played)),
@@ -178,7 +178,7 @@ def _refuse_other_routes(settings: Any, run: Path, config: Mapping[str, Any]) ->
     through, since the dialect decides how the model is asked to reason and what it is sent. The
     model and the effort it reasons at are held to the run's with the rest of what the run is
     (:func:`resumed`)."""
-    provider = (config.get("counterpart") or {}).get("provider") or {}
+    provider = (config.get("simulated_user") or {}).get("provider") or {}
     route = provider.get("base_url")
     if not settings.moved_routes:
         _refuse_moved_routes(settings, run, route, config.get("transcriber"))

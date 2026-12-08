@@ -123,7 +123,7 @@ def test_a_conversation_closes_saying_who_ended_it():
     """Where the run records who ended the conversation, its last line says
     so in place of saying it ended there; nothing else on the page changes,
     and the line can be quoted, after the turns it follows."""
-    for sender, closing in (("counterpart", "The customer ended the conversation."),
+    for sender, closing in (("simulated_user", "The customer ended the conversation."),
                          ("agent", "The desk ended the conversation.")):
         ended = requirement_page(STATEMENT,
                                  PlayedConversation(_episode().conversation(),

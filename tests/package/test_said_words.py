@@ -13,7 +13,7 @@ from test_spoken import track
 BEHIND = 1.2
 
 
-def heard(*words: tuple[str, float, float], speaker: str = "counterpart") -> list[dict]:
+def heard(*words: tuple[str, float, float], speaker: str = "simulated_user") -> list[dict]:
     return [{"speaker": speaker, "text": text, "started": started, "ended": ended,
              "confidence": 0.9} for text, started, ended in words]
 
@@ -29,10 +29,10 @@ def counterparts(words, fragments, *bursts, agent=()):
     """The counterpart's words of the turns, ``(text, started, ended, from)``,
     over a track of ``bursts``."""
     pcm = track(*bursts)
-    spoken = utterances({"counterpart": pcm, "agent": track(*agent)}, turn_silence=0.3)
+    spoken = utterances({"simulated_user": pcm, "agent": track(*agent)}, turn_silence=0.3)
     made = turn_words(words, fragments, spoken, pcm)
     return [(one["text"], one["started"], one["ended"], one["from"]) for one in made
-            if one["speaker"] == "counterpart"]
+            if one["speaker"] == "simulated_user"]
 
 
 SPOKEN = ((1.0, 1.2), (1.3, 1.5), (1.6, 2.0))
@@ -89,7 +89,7 @@ def test_where_nothing_said_matches_every_word_is_the_transcribers():
 def test_the_agents_words_are_the_transcribers_and_its_turns_say_so():
     words = heard(*HEARD) + heard(("Which", 2.6, 2.9), ("one?", 3.0, 3.3), speaker="agent")
     pcm = track(*SPOKEN)
-    spoken = utterances({"counterpart": pcm, "agent": track((2.6, 3.3))}, turn_silence=0.3)
+    spoken = utterances({"simulated_user": pcm, "agent": track((2.6, 3.3))}, turn_silence=0.3)
     made = turn_words(words, said(("It", 1.0), ("is", 1.3), ("W4400.", 1.6)), spoken, pcm)
     turns = spoken_turns(spoken, marked(made, []), [])
     assert [(turn["text"], turn["words_from"]) for turn in turns] == [
@@ -97,13 +97,13 @@ def test_the_agents_words_are_the_transcribers_and_its_turns_say_so():
 
 
 def test_a_mark_stands_only_over_a_stretch_no_word_of_its_speaker_covers():
-    words = [{"speaker": "counterpart", "text": "Well,", "started": 0.5, "ended": 0.7,
+    words = [{"speaker": "simulated_user", "text": "Well,", "started": 0.5, "ended": 0.7,
               "confidence": None, "from": "said"}]
-    retried = [{"speaker": "counterpart", "started": 0.4, "ended": 0.8, "words": 0},
+    retried = [{"speaker": "simulated_user", "started": 0.4, "ended": 0.8, "words": 0},
                {"speaker": "agent", "started": 0.4, "ended": 0.8, "words": 0},
-               {"speaker": "counterpart", "started": 2.0, "ended": 2.6, "words": 0}]
+               {"speaker": "simulated_user", "started": 2.0, "ended": 2.6, "words": 0}]
     assert [(one["speaker"], one["text"]) for one in marked(words, retried)] == [
-        ("agent", UNTRANSCRIBED), ("counterpart", "Well,"), ("counterpart", UNTRANSCRIBED)]
+        ("agent", UNTRANSCRIBED), ("simulated_user", "Well,"), ("simulated_user", UNTRANSCRIBED)]
 
 
 def test_a_code_spelled_out_is_one_word_as_it_is_written():

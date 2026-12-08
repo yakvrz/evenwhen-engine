@@ -425,7 +425,7 @@ def test_a_spoken_run_keeps_its_recordings_which_verify_audits_and_show_gives(sp
     assert len(tracks) == 2 and {path for path in recorded
                                  if path.startswith("recordings/")} == tracks
     config = lineage["config"]
-    assert config["counterpart"] == {"model": "fake-live", "provider": {
+    assert config["simulated_user"] == {"model": "fake-live", "provider": {
         "base_url": spoken_run["live"].base_url, "api_key_env": "SEATS_KEY", "voice": "calm"}}
     assert config["transcriber"]["model"] == "fake-transcriber"
     assert config["max_call_seconds"] == 600
@@ -632,7 +632,7 @@ def test_a_spoken_runs_sessions_and_transcriber_are_billed_by_their_seconds(spok
     [session] = list(read_jsonl(run_artifacts.call_log(run, COUNTERPART_STAGE)))
     assert session["template_version"] == SPOKEN_PROMPT_VERSION
     costed = {stage.stage: stage for stage in cost_report.analyze_cost(run).stages}
-    assert costed["counterpart"].usd == pytest.approx(session["audio_seconds"] * 0.0002)
+    assert costed["simulated_user"].usd == pytest.approx(session["audio_seconds"] * 0.0002)
     assert costed["transcriber"].usd > 0
 
 
@@ -764,7 +764,7 @@ def _recorded_calls(run: Path, lengths: list[int], again: tuple[int, ...] = ()) 
         "speech": {"utterances": [{"ended": float(seconds)}]},
         "turns": [{"sender": AGENT, "status": ACCEPTED, "started": 0.0}]}) + "\n"
         for n, seconds in enumerate(lengths)), encoding="utf-8")
-    sessions = [f"e{n}__attempt_{attempt}:counterpart:session" for n in range(len(lengths))
+    sessions = [f"e{n}__attempt_{attempt}:simulated_user:session" for n in range(len(lengths))
                 for attempt in ((1, 2) if n in again else (1,))]
     log = run_artifacts.call_log(run, COUNTERPART_STAGE)
     log.parent.mkdir(parents=True)

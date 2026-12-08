@@ -49,13 +49,15 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import NamedTuple
 
+from evenwhen.authoring.reply import SIMULATED_USER_SENDER
+
 #: The call log's ``template_version`` for every model's turn, the first
 #: included — bump whenever the prompt's text changes.
-MODEL_PROMPT_VERSION = "evenwhen.prompt.counterpart.v1"
+MODEL_PROMPT_VERSION = "evenwhen.prompt.simulated_user.v1"
 #: The call log's ``template_version`` for every live session of the
 #: counterpart's — bump whenever its instructions' text, :data:`OPENING` or
 #: :data:`CUT_IN` changes.
-SPOKEN_PROMPT_VERSION = "evenwhen.prompt.spoken_counterpart.v1"
+SPOKEN_PROMPT_VERSION = "evenwhen.prompt.spoken_simulated_user.v1"
 
 # The output contract's fixed text, the same on every turn.
 _REPLY = "Return exactly the JSON object requested. No Markdown, no prose."
@@ -217,7 +219,7 @@ def spoken_instructions(*, brief: str, manner: str | None, opens: bool) -> str:
 def as_the_counterpart_saw_it(seen: Sequence[Mapping[str, str]]) -> str:
     """The episode so far, as the counterpart saw it: each message, its own
     or the agent's, as JSON — empty where the counterpart opens."""
-    return json.dumps([{"from": "you" if one["sender"] == "counterpart" else THE_AGENT,
+    return json.dumps([{"from": "you" if one["sender"] == SIMULATED_USER_SENDER else THE_AGENT,
                         "message": one["text"]} for one in seen],
                       indent=2, ensure_ascii=False)
 

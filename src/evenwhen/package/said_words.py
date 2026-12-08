@@ -48,7 +48,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from evenwhen.authoring.reply import COUNTERPART_SENDER
+from evenwhen.authoring.reply import SIMULATED_USER_SENDER
 from evenwhen.package.spoken import FRAME_SECONDS, SAID, TRANSCRIBER, WORD_REACH_SECONDS
 from evenwhen.package.tracks import speech_frames
 
@@ -241,16 +241,16 @@ def turn_words(transcript: Sequence[Mapping[str, Any]], said: Sequence[Mapping[s
     counterpart's track. Each word is ``{"speaker", "text", "started",
     "ended", "confidence", "from"}``."""
     words = [{**word, "from": TRANSCRIBER} for word in transcript
-             if word["speaker"] != COUNTERPART_SENDER]
-    heard = [word for word in transcript if word["speaker"] == COUNTERPART_SENDER]
-    theirs = [at for at, one in enumerate(spoken) if one["speaker"] == COUNTERPART_SENDER]
+             if word["speaker"] != SIMULATED_USER_SENDER]
+    heard = [word for word in transcript if word["speaker"] == SIMULATED_USER_SENDER]
+    theirs = [at for at, one in enumerate(spoken) if one["speaker"] == SIMULATED_USER_SENDER]
     within = {at: _nearest(word, spoken, theirs) for at, word in enumerate(heard)}
     placed = _placed(said_words(said), heard, within, spoken, theirs,
                      _uncovered(speech_frames(pcm), heard))
     for utterance in theirs:
         mine = [at for at, into in within.items() if into == utterance]
         if placed is not None and _lines_up(mine, placed[1]):
-            words += [{"speaker": COUNTERPART_SENDER, "text": text, "started": started,
+            words += [{"speaker": SIMULATED_USER_SENDER, "text": text, "started": started,
                        "ended": ended, "confidence": None, "from": SAID}
                       for into, text, started, ended in placed[0] if into == utterance]
         else:

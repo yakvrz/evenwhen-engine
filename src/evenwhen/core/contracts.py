@@ -213,7 +213,7 @@ BRIEF_CHECK_STAGE = "brief_check"
 #: The agent's turns, each one call of ``reply``; and the counterpart's
 #: model's calls, or, on a spoken episode, its live session.
 AGENT_STAGE = "agent"
-COUNTERPART_STAGE = "counterpart"
+COUNTERPART_STAGE = "simulated_user"
 #: The transcriber's calls, each a track of a spoken episode to its words.
 TRANSCRIBER_STAGE = "transcriber"
 #: The ``finish_reason`` of a live session of the counterpart's closed before

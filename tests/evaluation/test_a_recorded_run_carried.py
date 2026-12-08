@@ -220,7 +220,7 @@ def test_a_run_played_without_judging_asks_no_judging_model_and_is_judged_after(
     ran = desk.run(tmp_path, out, extra=("--no-judge",))
     assert ran["judge"].pages == []
     assert sorted(path.name for path in (out / "call_logs").iterdir()) == [
-        "agent.jsonl", "counterpart.jsonl"]
+        "agent.jsonl", "simulated_user.jsonl"]
     assert not (out / "report.json").exists()
     code, _, said = _judged({**ran, "out": out, "into": tmp_path / "elsewhere" / "carried",
                              "tmp_path": tmp_path})

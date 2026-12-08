@@ -83,7 +83,7 @@ from urllib.parse import urlsplit
 from websockets.exceptions import ConnectionClosed
 from websockets.frames import CloseCode
 
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER, traceparent, variable
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER, traceparent, variable
 from evenwhen.authoring.values import records_misfits
 from evenwhen.core.call_log import CallLog
 from evenwhen.core.report_format import counted, listed
@@ -335,7 +335,7 @@ def _passed(steps: list[dict[str, Any]], step: str, found: str) -> None:
 def _replied(package: Package, reply: Any, setup: Setup, session: str, scratch: Path) -> str:
     """One turn of the agent's, reached by ``reply`` as a run reaches it:
     what it answered, or opened with where it opens."""
-    seen = [] if package.agent_opens else [{"sender": COUNTERPART_SENDER, "text": OPENING}]
+    seen = [] if package.agent_opens else [{"sender": SIMULATED_USER_SENDER, "text": OPENING}]
     log = CallLog(scratch / "agent.jsonl")
     try:
         turn = AgentSource(reply=reply).turn(

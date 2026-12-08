@@ -20,7 +20,7 @@ the provider's cache.
 from __future__ import annotations
 
 from evenwhen.authoring.conversation import Message, Response
-from evenwhen.authoring.reply import COUNTERPART_SENDER
+from evenwhen.authoring.reply import SIMULATED_USER_SENDER
 from evenwhen.core.transcript import placed
 from evenwhen.evaluation.judge_reply import ReplyOptions
 from evenwhen.evaluation.page import BRIEF_SYSTEM, Page, page_from
@@ -77,11 +77,11 @@ def brief_page(brief: str, played: PlayedConversation, names: tuple[str, str],
     closing, closing_quoted = closing_of(names, played.cut_off, played.ending, speech,
                                          breach=False)
     if speech is not None:
-        said = placed([{"speaker": COUNTERPART_SENDER, **one} for one in speech["said"]],
+        said = placed([{"speaker": SIMULATED_USER_SENDER, **one} for one in speech["said"]],
                       speech["utterances"])
         own = ["".join(str(one["text"]) for one in mine).strip()
                for mine, utterance in zip(said, speech["utterances"], strict=True)
-               if utterance["speaker"] == COUNTERPART_SENDER]
+               if utterance["speaker"] == SIMULATED_USER_SENDER]
         shown_as, headings, _blocks = transcript_shown(
             conversation, names, speech, {}, calls=False, own=own,
             opening=IN_ITS_OWN_WORDS.format(agent=agent, counterpart=counterpart),

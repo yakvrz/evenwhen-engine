@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from evenwhen.authoring.reply import AGENT_SENDER, COUNTERPART_SENDER
+from evenwhen.authoring.reply import AGENT_SENDER, SIMULATED_USER_SENDER
 from evenwhen.core.call_log import CallLog
 from evenwhen.core.model_clients import Transcription
 from evenwhen.episodes.seats import SeatFailed, Taken
@@ -50,7 +50,7 @@ def answered(cues: Sequence[Mapping[str, Any]],
     for cue in cues:
         into = next((one for one in spoken if one["speaker"] == AGENT_SENDER
                      and one["started"] <= cue["at"] < one["ended"]), None)
-        started = next((one["started"] for one in spoken if one["speaker"] == COUNTERPART_SENDER
+        started = next((one["started"] for one in spoken if one["speaker"] == SIMULATED_USER_SENDER
                         and one["started"] >= cue["at"]), None)
         held.append({**cue, "caller_started": started,
                      "cut_in": into is not None and started is not None

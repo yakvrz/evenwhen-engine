@@ -222,7 +222,7 @@ session for each conversation, opened at `{base}/live/sessions`.
 - The session starts with the line's format (PCM at 24,000 samples a second), the voice `--voice`
   names (`marin` by default), and instructions: it's a person on a phone call with the agent, as its
   brief describes, never an assistant, and it stops by saying goodbye. Its brief and the manner the
-  conversation drew follow (`evenwhen.prompt.spoken_counterpart.v1`).
+  conversation drew follow (`evenwhen.prompt.spoken_simulated_user.v1`).
 - If the scenario's `brief` gives `interrupts`, the cue to cut in is added to the session's
   instructions once the response it's cued for has gone on for 2 seconds ([Cutting
   in](scenarios.md#cutting-in)). If it gives `pauses`, the player puts 2 to 3 seconds of silence
@@ -233,8 +233,8 @@ session for each conversation, opened at `{base}/live/sessions`.
   of a call](conversations.md#the-words-of-a-call)).
 - It hangs up once neither side has spoken for 3 seconds after the agent's answer to its goodbye,
   or for 8 seconds after the goodbye if the agent hasn't begun to answer.
-- Each session is one call in `call_logs/counterpart.jsonl`, with the `audio_seconds` OpenAI bills.
-  A session closed before its call began has the `finish_reason` `unused`.
+- Each session is one call in `call_logs/simulated_user.jsonl`, with the `audio_seconds` OpenAI
+  bills. A session closed before its call began has the `finish_reason` `unused`.
 
 **The transcriber** transcribes each track whole after the conversation ends, called as OpenAI's
 `POST /audio/transcriptions` is: the track as a WAV file, `response_format=verbose_json` and

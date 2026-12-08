@@ -14,8 +14,8 @@ models](models-operated.md) covers how to choose them, what they cost and how to
 
 The run records which model did what: the LLM judge on every answer it gave and every result it
 decided, the brief check on each conversation it checked, and the simulated user's model in
-`episodes_summary.json` under `counterpart` and in its call log. The transcriber has a call log of
-its own.
+`episodes_summary.json` under `simulated_user` and in its call log. The transcriber has a call log
+of its own.
 
 The model behind your agent is yours, and Evenwhen never chooses it. No model answers a tool call
 either: the agent calls its own tools against your systems.

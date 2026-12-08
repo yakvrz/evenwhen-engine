@@ -14,7 +14,7 @@ def _turns(turns: int, failed: int = 0, **figures) -> dict:
 SUMMARY = {
     "package_name": "demo", "episodes": 2, "failed_to_run": 0, "faulted": [],
     "agent": {"agent_version": "desk-v1", **_turns(4)},
-    "counterpart": {"model": "fake-model", "provider": {"reasoning_effort": "low"},
+    "simulated_user": {"model": "fake-model", "provider": {"reasoning_effort": "low"},
                     **_turns(4)},
 }
 
@@ -43,7 +43,7 @@ def test_the_page_opens_on_the_counts_and_says_what_played_each_side(tmp_path):
 
 
 def test_a_counterpart_whose_provider_records_no_effort_played_without_reasoning(tmp_path):
-    text = _rendered(tmp_path, {**SUMMARY, "counterpart": {"model": "fake-model", **_turns(4)}})
+    text = _rendered(tmp_path, {**SUMMARY, "simulated_user": {"model": "fake-model", **_turns(4)}})
     assert "- the simulated user, played by the model fake-model, without reasoning: " in text
 
 

@@ -272,7 +272,7 @@ for call in cancellations():
 | `response.instructions.text` | the text the operator gave the agent for the response, as the agent reported it: its system instructions, then the tools it was given. `""` if it reported none. It can be quoted like what was said. |
 | `message.text` | what the message says |
 | `call.name`, `call.arguments`, `call.result`, `call.error`, `call.succeeded` | the tool; what it was sent; what came back, `None` if the call reported an error; the error text, `""` if none; whether it reported no error and passed its tool's `succeeded_when` |
-| `conversation.ended_by()` | who ended the conversation: `"agent"` or `"counterpart"` (the simulated user); `None` if it ended another way |
+| `conversation.ended_by()` | who ended the conversation: `"agent"` or `"simulated_user"`; `None` if it ended another way |
 | `conversation(before=x)`, `conversation(after=x)`, and both together | one side of `x`, or the stretch between two events, where `x` is a message, a response or a call. A side is a conversation with the same parts. It's a fault if the `before=` event doesn't come after the `after=` event. |
 
 - **A response is one output of the agent:** its calls, in the order it made them, then its

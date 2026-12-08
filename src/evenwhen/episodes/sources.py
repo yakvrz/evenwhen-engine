@@ -16,7 +16,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from evenwhen.authoring.reply import Reply, as_handed
+from evenwhen.authoring.reply import Reply
 from evenwhen.core.call_log import CallLog, CallRequest, call_record, call_record_error
 from evenwhen.core.completion import ProviderCompletion
 from evenwhen.core.contracts import AGENT_STAGE, STATUS_ACCEPTED, STATUS_REJECTED
@@ -62,7 +62,7 @@ class AgentSource:
         of the agent's that reaches the call log or the episode's row is
         written with its lone surrogates escaped, so nothing the agent hands
         back can stop the run."""
-        handed = as_handed(messages)
+        handed = [dict(one) for one in messages]
         prompt = _as_json({"messages": handed, "traceparent": traceparent})
         try:
             answered = self.reply(handed, session_id, account, traceparent)

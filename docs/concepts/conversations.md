@@ -44,7 +44,7 @@ own live session.
 ## How a conversation ends
 
 The conversation's `stop_reason` says why it ended, and `stopped_by` whose turn stopped it, `agent`
-or `counterpart` (the simulated user):
+or `simulated_user`:
 
 - `done`: the agent's `Reply` said it's done, or the simulated user's model answered with a stop. A
   stop isn't a message, so it appears nowhere in the conversation a rule reads.
@@ -171,7 +171,7 @@ replace it. If no planned conversation was played, the run measured nothing and 
 
 ## Files in a run directory {#what-a-run-keeps}
 
-In these files, `episode` means a conversation and `counterpart` the simulated user.
+In these files, `episode` means a conversation.
 
 | File | Contents |
 | --- | --- |
@@ -182,7 +182,7 @@ In these files, `episode` means a conversation and `counterpart` the simulated u
 | `episodes.jsonl` | every conversation as played: its `episode` id, `session_id`, `scenario`, `account`, `brief`, `manner`, `status`, `stop_reason`, `stopped_by`, `latency_ms`, its `failed_attempts`, its count of `snapshots`, and its `turns`. Each turn has its `sender`, `status`, `text`, `calls`, `done` and `latency_ms`, the `traceparent` on the agent's turns, and `charged_to` and `reason` on a failed turn. Each call has its `name`, `arguments`, `result`, `error` and `via` |
 | `snapshots.jsonl` | every snapshot, each with its conversation, its point (`start`, `after_turn` with the turn it follows, or `end`) and the records |
 | `snapshots/` | each attempt's own snapshots: `<conversation>__attempt_<n>.jsonl` |
-| `recordings/` | each spoken attempt's two tracks: `<conversation>__attempt_<n>.agent.wav` and `<conversation>__attempt_<n>.counterpart.wav`, each listed with its sha256 and length in the row's `speech` |
+| `recordings/` | each spoken attempt's two tracks: `<conversation>__attempt_<n>.agent.wav` and `<conversation>__attempt_<n>.simulated_user.wav`, each listed with its sha256 and length in the row's `speech` |
 | `failed_to_run.jsonl` | the conversations that failed on every attempt, with each attempt's error and whose failure it is |
 | `episodes_summary.json`, `episodes_summary.md` | a summary of playing: the `agent_version`, turns and failures, and the agent's `calls` (`declared_tools`, how many were `reported`, `by_channel`, `in_spans_without_arguments_or_results`, `spans_outside_any_turn`, `spans_after_their_episode`, `naming_no_declared_tool`, `declared_tools_never_called`); the simulated user's `model` and settings; the counts; the conversations that `faulted`; and the `accounts_not_removed` |
 | `model_fidelity.json` | a code check on the simulated user's model: each message that repeats the agent's message before it word for word |
@@ -193,7 +193,7 @@ In these files, `episode` means a conversation and `counterpart` the simulated u
 | `labels.jsonl`, `samples.jsonl` | the second pass's answers and the samples of flags it was asked about |
 | `set_aside/` | each report that `judge --requirements` moved aside instead of overwriting, because it was judged under another package version, other models or another version of Evenwhen, with its rendering: `<began>.<report>`, `<began>` in UTC without separators. Judging the run again reads each rule's last judging from these ([Judging again](results.md#judging-again)). `run --resume` removes them with the run's reports |
 | `pass_estimates.jsonl` | one line per completed pass: each judging stage's projected dollars and the routing session its calls went under, which later estimates compare with what was billed |
-| `call_logs/` | one log per role: `agent.jsonl`, every call of `reply`, counted and never priced; `counterpart.jsonl`, every call of the simulated user's model, or on a call each live session; `judge.jsonl`; `brief_check.jsonl`; and on a spoken run `transcriber.jsonl` |
+| `call_logs/` | one log per role: `agent.jsonl`, every call of `reply`, counted and never priced; `simulated_user.jsonl`, every call of the simulated user's model, or on a call each live session; `judge.jsonl`; `brief_check.jsonl`; and on a spoken run `transcriber.jsonl` |
 | `.attempts.jsonl` | each attempt a pass began, so `run --resume` numbers its attempts after them |
 | `.run.lock`, `.lineage.json.lock` | lock files. `run`, `run --resume` and `judge` hold the run's lock for their whole pass |
 

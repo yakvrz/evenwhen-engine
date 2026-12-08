@@ -87,7 +87,7 @@ class Reading(Protocol):
         conversation's start, in order; none on a text conversation."""
 
     def ended_by(self) -> str | None:
-        """Who ended the conversation: ``"agent"`` or ``"counterpart"``, the
+        """Who ended the conversation: ``"agent"`` or ``"simulated_user"``, the
         side that said it was done or hung up; None where it ended some other
         way, as when the line went silent or the test stopped it."""
 
