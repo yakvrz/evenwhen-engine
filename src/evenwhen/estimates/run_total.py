@@ -32,7 +32,6 @@ from evenwhen.estimates.pages import (
 from evenwhen.estimates.playing import estimate_episodes_usd
 from evenwhen.estimates.second_pass import second_pass_estimate
 from evenwhen.evaluation.estimate_interface import PricedJudges, PricedModel, SyntheticConversation
-from evenwhen.evaluation.judge_reply import BRIEF_LAYOUT_VERSIONS, protocol_layouts
 from evenwhen.package.loaded import Package
 
 
@@ -104,8 +103,7 @@ def _token_priors(package: Package, runs_root: Path | None, counterpart_model: s
         **({COUNTERPART_STAGE: counterpart_model} if counterpart_model is not None else {}),
         **({JUDGE_STAGE: judge_model} if judge_model is not None else {}),
         **({BRIEF_CHECK_STAGE: brief_check.model} if brief_check is not None else {})},
-        layouts={JUDGE_STAGE: protocol_layouts(),
-                 BRIEF_CHECK_STAGE: (BRIEF_LAYOUT_VERSIONS,)},
+        paged=(JUDGE_STAGE, BRIEF_CHECK_STAGE),
         rows=reading_pages([(judge_model, judge_reasoning_effort)] if judge_model is not None
                            else []),
         prefixes=prefixes(package))

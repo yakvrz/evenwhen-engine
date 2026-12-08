@@ -16,7 +16,7 @@ DEFAULT_MAX_TURNS = 32
 
 #: What of a logged call measures it.
 _MEASURED_FIELDS = ("input_tokens", "output_tokens", "total_tokens", "cache_hit_tokens",
-                    "cache_miss_tokens", "cache_write_tokens", "charge_usd", "template_version",
+                    "cache_miss_tokens", "cache_write_tokens", "charge_usd",
                     "reasoning_effort", "reasoning_tokens", "model", "recorded_at",
                     "routing_session", "prefix_sha256", "latency_ms")
 

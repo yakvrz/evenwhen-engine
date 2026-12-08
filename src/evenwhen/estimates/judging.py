@@ -4,7 +4,7 @@ alike."""
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any, NamedTuple
 
 from evenwhen.core import model_rates, token_prior_survey
@@ -13,7 +13,6 @@ from evenwhen.core.contracts import (
     JUDGE_STAGE,
     NO_REASONING,
 )
-from evenwhen.core.judge_protocol import PROTOCOL_VERSION
 from evenwhen.estimates import spread
 from evenwhen.estimates import token_priors as priors
 from evenwhen.estimates.pages import (
@@ -65,8 +64,7 @@ class _JudgeCalls(NamedTuple):
 PLACED_SCALE_PRIOR = 1.0
 
 
-def _placed_scale(own: Mapping[str, Any], predicted: float,
-                  asked_under: Callable[[Sequence[str]], str]) -> tuple[float, str]:
+def _placed_scale(own: Mapping[str, Any], predicted: float) -> tuple[float, str]:
     """What the share a cache can serve by a page's place, ``predicted``, is scaled by, and what
     that stands on: the share this package's calls at the model on a prefix first sent in their
     own pass were served (``own``'s ``cold_hit_share``), over ``predicted``, weighed against
@@ -75,28 +73,13 @@ def _placed_scale(own: Mapping[str, Any], predicted: float,
     if not own.get("cold_hit_share") or predicted <= 0:
         return PLACED_SCALE_PRIOR, (f"{PLACED_SCALE_PRIOR:.2f}, an assumption: providers have "
                                     "served about that much of it on whole first passes")
-    measured, calls, versions = own["cold_hit_share"]
+    measured, calls = own["cold_hit_share"]
     ratio = min(1.0 / predicted, measured / predicted)
     scale = priors.blended(ratio, calls, PLACED_SCALE_PRIOR)
     return scale, (f"{scale:.2f}: this package's {calls} calls at this model on a prefix first "
-                   f"sent in their own pass{asked_under(versions)} were served {measured:.0%}, "
+                   f"sent in their own pass were served {measured:.0%}, "
                    f"{ratio:.2f} of it, weighted against an assumed {PLACED_SCALE_PRIOR:.2f} as "
                    f"{priors.PRIOR_WEIGHT_CALLS} calls")
-
-
-class _Layouts:
-    """How a figure names the prompt layouts its calls were asked under, and whether any figure
-    priced rests on calls of an earlier layout than this protocol's."""
-
-    def __init__(self) -> None:
-        self.earlier = False
-
-    def asked_under(self, versions: Sequence[str]) -> str:
-        """The layouts ``versions`` as a figure's basis names them."""
-        if not set(versions) & set((PROTOCOL_VERSION,)):
-            self.earlier = True
-            return f" under an earlier layout's {' and '.join(versions)}"
-        return priors.asked_under(versions)
 
 
 def _judge_pricing(token_priors: Mapping[str, Any] | None, effort: str, *,
@@ -110,13 +93,8 @@ def _judge_pricing(token_priors: Mapping[str, Any] | None, effort: str, *,
     ledger, and only what this package's recorded runs measured at this judge
     model can bring a figure below it; what other packages measured at this
     model may only raise one, and what other models measured only the prompt,
-    since the charge and the reasoning are the model's own. Every figure a
-    recorded call measures is measured by the calls asked in this protocol's
-    layout; where none of them measured what a cache served or what the
-    model reasoned, by the calls of the latest earlier layout that did, under
-    the same rules (``token_priors.resolve_token_priors``). The prompt and
-    the charge are never measured in an earlier layout: the page is priced
-    as it is written now.
+    since the charge and the reasoning are the model's own
+    (``token_priors.resolve_token_priors``).
 
     - The prompt is the page scaled as :func:`_prompt_ratio` says, and what a
       cache serves of it is :func:`_cache_shares`'s.
@@ -127,21 +105,16 @@ def _judge_pricing(token_priors: Mapping[str, Any] | None, effort: str, *,
       judge's route's dialect, ``route_dialect`` (``token_priors.charge_ratio``)."""
     by_stage = (token_priors or {}).get("measured") or {}
     measured = by_stage.get(stage) or {}
-    own = (measured.get("own") or {}).get("layout") or {}
-    others = (measured.get("others") or {}).get("layout") or {}
-    this_model = (measured.get("this_model") or {}).get("layout") or {}
-    in_this_layout = f" under {' or '.join((PROTOCOL_VERSION,))}"
+    own = (measured.get("own") or {}).get("paged") or {}
+    others = (measured.get("others") or {}).get("paged") or {}
+    this_model = (measured.get("this_model") or {}).get("paged") or {}
     weighed = f"weighted against the assumption as {priors.PRIOR_WEIGHT_CALLS} calls"
-    layouts = _Layouts()
     ratio, prompt = _prompt_ratio(own, others, weighed)
-    hit_share, write_share, served = _cache_shares(own, stage, new, placed, layouts)
+    hit_share, write_share, served = _cache_shares(own, stage, new, placed)
     prompt += served
     prompt += f"; every answer priced as one that quotes, {_QUOTING_ANSWER_TOKENS} tokens"
-    reasoning, reasoned = _reasoning(effort, own, this_model, weighed, layouts)
+    reasoning, reasoned = _reasoning(effort, own, this_model, weighed)
     prompt += reasoned
-    if layouts.earlier:
-        prompt += ("; a figure measured under an earlier prompt layout is used where the same "
-                   f"calls{in_this_layout} measured none, and the prompt is priced as written now")
     charged, charged_basis = priors.charge_ratio({"own": own, "this_model": this_model},
                                                       route_dialect)
     return _JudgeCalls(ratio, hit_share, write_share, reasoning, charged,
@@ -160,25 +133,23 @@ def _prompt_ratio(own: Mapping[str, Any], others: Mapping[str, Any],
     ratio = 1.0
     prompt = "the prompt priced as written"
     if own.get("prompt_per_character"):
-        per_character, calls, versions = own["prompt_per_character"]
+        per_character, calls = own["prompt_per_character"]
         measured_ratio = per_character * CHARACTERS_PER_TOKEN
         ratio = priors.blended(measured_ratio, calls, 1.0)
         prompt += (f", scaled by {ratio:.2f}: {calls} calls measured on this package at this "
-                   f"model{priors.asked_under(versions)} used {measured_ratio:.2f} times the "
+                   f"model used {measured_ratio:.2f} times the "
                    f"tokens of their prompts as written, a ratio {weighed}")
     elif others.get("prompt_per_character"):
-        per_character, calls, versions = others["prompt_per_character"]
+        per_character, calls = others["prompt_per_character"]
         if per_character * CHARACTERS_PER_TOKEN > 1.0:
             ratio = per_character * CHARACTERS_PER_TOKEN
             prompt += (f", scaled by {ratio:.2f}, what {calls} calls of other packages or "
-                       f"models{priors.asked_under(versions)} used against their prompts as "
-                       "written")
+                       "models used against their prompts as written")
     return ratio, prompt
 
 
 def _cache_shares(own: Mapping[str, Any], stage: str, new: float,
-                  placed: tuple[float, float] | None,
-                  layouts: _Layouts) -> tuple[float, float, str]:
+                  placed: tuple[float, float] | None) -> tuple[float, float, str]:
     """The share of a call's prompt priced as a cache hit, the share priced as written to the
     cache, and what they stand on.
 
@@ -190,13 +161,13 @@ def _cache_shares(own: Mapping[str, Any], stage: str, new: float,
     serve them by their place in it (:func:`new_and_placed`): they are priced at that share,
     scaled by :func:`_placed_scale`, as served from the cache, and the rest of each as written to
     it. The rest are priced at the warm cache (:func:`_warm_cache`)."""
-    warm_hit, warm_write, warm = _warm_cache(own, layouts)
-    cold_hit, cold_write, cold = _cold_cache(own, stage, layouts)
+    warm_hit, warm_write, warm = _warm_cache(own)
+    cold_hit, cold_write, cold = _cold_cache(own, stage)
     in_place = placed_hit = 0.0
     on_new = f"priced at the cold cache: {cold}"
     if placed is not None and new > 0:
         in_place, predicted = min(new, placed[0]), placed[1]
-        scale, scale_basis = _placed_scale(own, predicted, layouts.asked_under)
+        scale, scale_basis = _placed_scale(own, predicted)
         placed_hit = min(1.0, predicted * scale)
         on_new = (f"{in_place / new:.0%} of them in a conversation of {PLACED_FROM} or more "
                   "prompts, priced by each prompt's place in it: the first finds the cache cold "
@@ -220,7 +191,7 @@ def _cache_shares(own: Mapping[str, Any], stage: str, new: float,
     return hit_share, write_share, served
 
 
-def _warm_cache(own: Mapping[str, Any], layouts: _Layouts) -> tuple[float, float, str]:
+def _warm_cache(own: Mapping[str, Any]) -> tuple[float, float, str]:
     """The shares of a page on a prefix asked before served from the cache and written to it,
     and what they stand on: as this package's other calls at this model measured them; where none
     did, at the cold cache its calls measured, the least a prefix asked before is served; and
@@ -228,27 +199,27 @@ def _warm_cache(own: Mapping[str, Any], layouts: _Layouts) -> tuple[float, float
     token as written to one, the most a prompt token bills."""
     warm_hit, warm_write = 0.0, 1.0
     if own.get("hit_share"):
-        warm_hit, calls, versions = own["hit_share"]
+        warm_hit, calls = own["hit_share"]
         warm_write = 0.0
         warm = (f"{warm_hit:.0%} of it a cache hit, as measured on this package's {calls} calls at "
-                f"this model on a prefix sent before their pass{layouts.asked_under(versions)}")
+                f"this model on a prefix sent before their pass")
         if own.get("write_share"):
-            warm_write, calls, versions = own["write_share"]
+            warm_write, calls = own["write_share"]
             warm += (f", {warm_write:.0%} of it written to the cache, as measured on {calls} of "
-                     f"them that reported their writes{layouts.asked_under(versions)}")
+                     f"them that reported their writes")
     elif own.get("cold_hit_share"):
         # A first pass's calls are all cold: a prefix asked before is served
         # at least as much as one its pass asked first.
-        warm_hit, calls, versions = own["cold_hit_share"]
+        warm_hit, calls = own["cold_hit_share"]
         warm_write = 0.0
         warm = (f"{warm_hit:.0%} of it a cache hit, the least a prefix sent before gets, as "
                 f"measured on this package's {calls} calls at this model on a prefix first sent in "
-                f"their own pass{layouts.asked_under(versions)}, until its calls on a prefix sent "
-                "before their pass report their cache hits")
+                "their own pass, until its calls on a prefix sent before their pass report their "
+                "cache hits")
         if own.get("cold_write_share"):
-            warm_write, calls, versions = own["cold_write_share"]
+            warm_write, calls = own["cold_write_share"]
             warm += (f", {warm_write:.0%} of it written to the cache, as measured on {calls} of "
-                     f"them that reported their writes{layouts.asked_under(versions)}")
+                     f"them that reported their writes")
     else:
         warm = ("none of it served from a cache and all of it priced as written to one, the most "
                 "a prompt token costs, until this package's calls at this model report their "
@@ -256,8 +227,7 @@ def _warm_cache(own: Mapping[str, Any], layouts: _Layouts) -> tuple[float, float
     return warm_hit, warm_write, warm
 
 
-def _cold_cache(own: Mapping[str, Any], stage: str,
-                layouts: _Layouts) -> tuple[float, float, str]:
+def _cold_cache(own: Mapping[str, Any], stage: str) -> tuple[float, float, str]:
     """The shares of a page on a new prefix served from the cache and written to it, and what
     they stand on: as this package's calls at this model on a prefix first asked in their own
     pass measured them, and where none did, at the builtin survey's
@@ -266,15 +236,14 @@ def _cold_cache(own: Mapping[str, Any], stage: str,
     cold_hit, cold_write = 0.0, 1.0
     builtin = token_prior_survey.cold_cache_shares()
     if own.get("cold_hit_share"):
-        cold_hit, calls, versions = own["cold_hit_share"]
+        cold_hit, calls = own["cold_hit_share"]
         cold_write = 0.0
         cold = (f"{cold_hit:.0%} of it a cache hit, as measured on this package's {calls} calls at "
-                f"this model on a prefix first sent in their own pass"
-                f"{layouts.asked_under(versions)}")
+                "this model on a prefix first sent in their own pass")
         if own.get("cold_write_share"):
-            cold_write, calls, versions = own["cold_write_share"]
+            cold_write, calls = own["cold_write_share"]
             cold += (f", {cold_write:.0%} written to it, as measured on {calls} of them that "
-                     f"reported their writes{layouts.asked_under(versions)}")
+                     f"reported their writes")
     elif stage in builtin:
         cold_hit, cold_write = builtin[stage]
         calls, runs = token_prior_survey.cold_cache_support()[stage]
@@ -288,8 +257,8 @@ def _cold_cache(own: Mapping[str, Any], stage: str,
     return cold_hit, cold_write, cold
 
 
-def _reasoning(effort: str, own: Mapping[str, Any], this_model: Mapping[str, Any], weighed: str,
-               layouts: _Layouts) -> tuple[float, str]:
+def _reasoning(effort: str, own: Mapping[str, Any], this_model: Mapping[str, Any],
+               weighed: str) -> tuple[float, str]:
     """The reasoning tokens a call at ``effort`` is priced at, and what they stand on:
     ``_REASONING_TOKENS`` a call, weighed against the mean this package's calls at that effort
     spent, and raised to what other packages' calls at this model at that effort spent where
@@ -299,16 +268,16 @@ def _reasoning(effort: str, own: Mapping[str, Any], this_model: Mapping[str, Any
     if effort != NO_REASONING:
         reasoning = float(_REASONING_TOKENS[effort])
         said += f"; the reasoning at {effort} assumed at {reasoning:.0f} tokens per call"
-        spent, versions = (own.get("reasoning") or {}).get(effort) or ((), ())
+        spent = (own.get("reasoning") or {}).get(effort) or []
         if spent:
             reasoning = priors.blended(sum(spent) / len(spent), len(spent), reasoning)
             said += (f", scaled to {reasoning:.0f} by {len(spent)} calls at {effort} measured on "
-                     f"this package at this model{layouts.asked_under(versions)}, {weighed}")
-        elsewhere, versions = (this_model.get("reasoning") or {}).get(effort) or ((), ())
+                     f"this package at this model, {weighed}")
+        elsewhere = (this_model.get("reasoning") or {}).get(effort) or []
         if elsewhere and sum(elsewhere) / len(elsewhere) > reasoning:
             reasoning = sum(elsewhere) / len(elsewhere)
             said += (f", raised to {reasoning:.0f}, what {len(elsewhere)} calls of other "
-                     f"packages at this model{layouts.asked_under(versions)} used")
+                     "packages at this model used")
     return reasoning, said
 
 
@@ -363,10 +332,10 @@ def _seconds_a_call(token_priors: Mapping[str, Any] | None, stage: str) -> float
     package's recorded calls, or on other packages' where it has none; None
     where no call measured it."""
     measured = ((token_priors or {}).get("measured") or {}).get(stage) or {}
-    layouts = [(measured.get(which) or {}).get("layout") or {} for which in ("own", "this_model")]
-    for layout in layouts:
-        if layout.get("seconds"):
-            return round(layout["seconds"][0], 2)
+    for which in ("own", "this_model"):
+        paged = (measured.get(which) or {}).get("paged") or {}
+        if paged.get("seconds"):
+            return round(paged["seconds"][0], 2)
     return None
 
 

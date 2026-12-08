@@ -27,7 +27,6 @@ from evenwhen.estimates.judging import _judge_pricing, judging_estimate
 from evenwhen.estimates.pages import Judging
 from evenwhen.evaluation.estimate_interface import PricedModel
 from evenwhen.evaluation.estimate_request import synthetic_conversations
-from evenwhen.evaluation.judge_reply import protocol_layouts
 from evenwhen.evaluation.page import Page, brief_prefix, prefixes_of, requirement_prefix
 from evenwhen.package.loader import load
 from four_files import ORDER_DESK
@@ -64,7 +63,7 @@ def _logged(run_dir: Path, stage: str, calls: list[dict]) -> None:
 def _priors(out_dir: Path) -> dict:
     return token_priors.resolve_token_priors(
         recorded_runs_of(out_dir), package=package_at(out_dir.parent), models={contracts.JUDGE_STAGE: SMALL},
-        layouts={contracts.JUDGE_STAGE: protocol_layouts()})
+        paged=(contracts.JUDGE_STAGE,))
 
 
 def _two_passes(tmp_path: Path) -> Path:
@@ -97,7 +96,7 @@ def test_a_call_is_cold_where_its_prefixs_first_recorded_call_came_in_its_own_pa
 
 
 def test_the_cold_and_the_warm_cache_are_measured_apart(tmp_path):
-    figures = _priors(_two_passes(tmp_path))["measured"][contracts.JUDGE_STAGE]["own"]["layout"]
+    figures = _priors(_two_passes(tmp_path))["measured"][contracts.JUDGE_STAGE]["own"]["paged"]
     assert figures["cold_hit_share"][:2] == (pytest.approx(0.1), 4)
     assert figures["cold_write_share"][:2] == (pytest.approx(0.8), 4)
     assert figures["hit_share"][:2] == (pytest.approx(0.9), 6)

@@ -20,7 +20,6 @@ from evenwhen.core.contracts import BRIEF_CHECK_STAGE, JUDGE_STAGE, LINEAGE_FILE
 from evenwhen.core.judge_protocol import PROTOCOL_VERSION
 from evenwhen.estimates import pages as estimate_pages
 from evenwhen.estimates import recorded_runs, token_priors
-from evenwhen.evaluation import judge_reply
 from evenwhen.evaluation.estimate_request import synthetic_conversations
 from evenwhen.evaluation.page_asked_again import asked_again
 from evenwhen.evaluation.page_conversation import PlayedConversation
@@ -37,10 +36,6 @@ MAX_TURNS = 8
 
 #: Every page a test logs is a page of its own unless it names one.
 _PAGES = itertools.count()
-
-#: The version of the protocol's layout, as an estimate's basis names it.
-LAYOUT = PROTOCOL_VERSION
-
 
 @pytest.fixture(scope="module")
 def package():
@@ -130,7 +125,7 @@ def test_the_pages_an_episode_asked_are_weighed_against_the_dry_runs_ceiling(
     assert counted.basis.startswith(
         f"2 conversations at {an_episode:.0f} prompts per conversation: 1 per conversation, "
         f"measured over 6 judged conversations of this package's calls to acme/judge reasoning at "
-        f"low under {LAYOUT}, 5 prompts in all, weighted against the dry run's upper bound as "
+        "low, 5 prompts in all, weighted against the dry run's upper bound as "
         f"{token_priors.PRIOR_WEIGHT_CALLS} calls")
 
 
@@ -139,7 +134,7 @@ def test_nothing_recorded_is_priced_at_the_ceiling(tmp_path, package):
     assert counted.calls == counted.upper_bound
     assert counted.basis.startswith(
         "2 conversations at the dry run's upper bound: this package has no judged conversation "
-        f"recorded in calls to acme/judge reasoning at low under {LAYOUT}")
+        "recorded in calls to acme/judge reasoning at low")
 
 
 def test_an_episode_is_never_priced_below_what_it_asked(tmp_path, package):
@@ -150,22 +145,14 @@ def test_an_episode_is_never_priced_below_what_it_asked(tmp_path, package):
     assert _counted(package, tmp_path).calls == 2 * asked
 
 
-def test_no_report_is_read_and_a_protocol_change_discards_the_measurement(
-        tmp_path, package):
-    """A report of any schema beside the run leaves the measurement as the
-    calls made it; calls asked under another version of the protocol
-    measure nothing of this one."""
+def test_no_report_is_read(tmp_path, package):
+    """A report of any schema beside the run leaves the measurement as the calls made it."""
     run = _runs(tmp_path) / "judged"
     _played(run, 2)
     _asked(run, JUDGE_STAGE, 2)
     (run / run_artifacts.REPORT).write_text(json.dumps({"schema": "evenwhen.report.v1"}))
     assert _counted(package, tmp_path).calls == pytest.approx(
         2 * token_priors.blended(1, 2, _ceiling(package, tmp_path)))
-    other = _runs(tmp_path / "other") / "judged"
-    _played(other, 2)
-    _asked(other, JUDGE_STAGE, 2, version="evenwhen.prompt.judge.v0")
-    counted = _counted(package, tmp_path / "other")
-    assert counted.calls == counted.upper_bound
 
 
 def test_a_judge_is_its_model_and_its_effort(tmp_path, package):
@@ -304,26 +291,6 @@ def test_the_share_of_pages_asked_again_is_measured_from_the_call_logs(tmp_path)
     assert estimate_pages.asked_again_share(_desk_runs(out), JUDGE, BRIEF_CHECK_STAGE)[0] == prior
 
 
-def test_the_share_asked_again_is_measured_under_an_earlier_prompt_version_too(tmp_path):
-    """A new prompt layout has no calls of its own yet; the share asked again is a
-    property of the model reading the package's prompts, so the calls under an earlier
-    version measure it in place of the prior."""
-    out = _runs(tmp_path) / "next"
-    run = _runs(tmp_path) / "judged"
-    earlier = "evenwhen.prompt.judge.v0"
-    _asked(run, JUDGE_STAGE, 9, version=earlier)
-    page = asked_again(_page(), ())
-    CallLog(run_artifacts.call_log(run, JUDGE_STAGE), truncate=False).record(call_record(
-        stage=JUDGE_STAGE, unit_id="judge_again", attempt=1, max_attempts=1,
-        status="accepted",
-        request=CallRequest(page.whole, template_version=earlier, reasoning_effort=JUDGE[1]),
-        completion=ProviderCompletion(output='{"answer":"no"}', model=JUDGE[0])))
-    share, basis = estimate_pages.asked_again_share(_desk_runs(out), JUDGE, JUDGE_STAGE)
-    assert share == token_priors.blended(1 / 9, 9, estimate_pages.ASKED_AGAIN_PRIOR)
-    assert "was asked 1 again of the 9 distinct prompts" in basis
-    assert "under any prompt version" in basis
-
-
 def test_a_runs_prompts_take_the_length_the_packages_recorded_prompts_had(package, tmp_path):
     """A synthetic conversation runs to the turn limit and a played one seldom does, so once the
     package's calls to the judge are recorded, a run's prompts are as long as theirs were as
@@ -345,7 +312,7 @@ def test_a_runs_prompts_take_the_length_the_packages_recorded_prompts_had(packag
                                           output_tokens=40)))
     priors = token_priors.resolve_token_priors(
         recorded_runs_of(out), package=package.identity(), models={JUDGE_STAGE: JUDGE[0]},
-        layouts={JUDGE_STAGE: judge_reply.protocol_layouts()})
+        paged=(JUDGE_STAGE,))
     measured = estimate_pages.with_the_measured_length(assumed, priors)
     assert measured.page == pytest.approx(
         token_priors.blended(estimate_pages.written_tokens(page), 10, assumed.page))

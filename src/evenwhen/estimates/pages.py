@@ -24,7 +24,6 @@ from evenwhen.episodes.shown_brief import shown_brief
 from evenwhen.estimates import recorded_runs
 from evenwhen.estimates.token_priors import (
     PRIOR_WEIGHT_CALLS,
-    asked_under,
     blended,
 )
 from evenwhen.evaluation import trial
@@ -214,13 +213,13 @@ def pages_of_a_run(package: Package, *, scenarios: Sequence[str],
         an_episode = max(mean, blended(mean, asked, most))
         basis = (f"{counted(len(scenarios), 'conversation')} at {an_episode:.0f} prompts per "
                  f"conversation: {mean:.0f} per conversation, measured over "
-                 f"{counted(episodes, 'judged conversation')} of this package's calls to {named} "
-                 f"under {_LAYOUT}, {asked} prompts in all, weighted against the dry run's upper "
-                 f"bound as {PRIOR_WEIGHT_CALLS} calls")
+                 f"{counted(episodes, 'judged conversation')} of this package's calls to {named}, "
+                 f"{asked} prompts in all, weighted against the dry run's upper bound as "
+                 f"{PRIOR_WEIGHT_CALLS} calls")
     else:
         an_episode = most
         basis = (f"{counted(len(scenarios), 'conversation')} at the dry run's upper bound: this "
-                 f"package has no judged conversation recorded in calls to {named} under {_LAYOUT}")
+                 f"package has no judged conversation recorded in calls to {named}")
     if replies is not None:
         basis += (f"; each conversation on a prompt as long as {replies:.1f} simulated user "
                   "replies and the agent's answers to them")
@@ -264,22 +263,22 @@ _ASSUMED_LENGTH = "; each prompt priced from the assumed prompt token counts"
 def with_the_measured_length(pages: Judging,
                              token_priors: Mapping[str, Any] | None) -> Judging:
     """A run's pages, ``pages``, each as long as the pages this package's recorded calls to
-    the judge sent under this protocol's layout were as written, on average, weighed against
+    the judge sent were as written, on average, weighed against
     the length the synthetic conversations give as ``token_priors.blended`` weighs a
     measurement (``token_priors``, ``token_priors.resolve_token_priors``); as they are where
     no such call is recorded. A synthetic conversation runs to the turn limit, and a played
     one seldom does."""
     measured = ((((token_priors or {}).get("measured") or {}).get(JUDGE_STAGE) or {})
-                .get("own") or {}).get("layout") or {}
+                .get("own") or {}).get("paged") or {}
     if not measured.get("page_characters"):
         return pages
-    characters, calls, versions = measured["page_characters"]
+    characters, calls = measured["page_characters"]
     mean = characters / CHARACTERS_PER_TOKEN
     page = blended(mean, calls, pages.page)
     return pages._replace(page=page, basis=(
         f"{pages.basis.removesuffix(_ASSUMED_LENGTH)}; each prompt priced at {page:,.0f} tokens as "
         f"written: the mean of the {counted(calls, 'prompt')} this package's calls to the judge "
-        f"sent{asked_under(versions)}, {mean:,.0f}, weighted against "
+        f"sent, {mean:,.0f}, weighted against "
         f"{pages.page:,.0f} from the assumed prompt token counts as "
         f"{PRIOR_WEIGHT_CALLS} calls"))
 
@@ -330,14 +329,9 @@ def _placed_of_a_run(package: Package, recorded: Sequence[Recorded],
 
 
 def _pages_asked(runs: Sequence[Path], judge: tuple[str, str]) -> list[tuple[int, int]]:
-    """What this package's recorded runs, ``runs``, asked under this protocol's layout,
-    from their call logs: for each set of judged episodes, how many episodes
-    it holds, and the distinct pages ``judge``, ``(model, effort)``, was asked of
-    them; each page as it was first asked, never a page asked
-    again. A set judged under more than one version of the layout is counted
-    under the one that asked the judge the most pages of it, the latest of
-    those tied, and under it alone: each version asks an outcome on a page of
-    its own, and a pass judging part of the episodes asks fewer.
+    """What this package's recorded runs, ``runs``, asked, from their call logs: for each set of
+    judged episodes, how many episodes it holds, and the distinct pages ``judge``, ``(model,
+    effort)``, was asked of them; each page as it was first asked, never a page asked again.
 
     The runs are the package's, wherever they are kept beneath the runs root,
     as the token priors find them (``recorded_runs.package_runs``). A call log
@@ -347,17 +341,12 @@ def _pages_asked(runs: Sequence[Path], judge: tuple[str, str]) -> list[tuple[int
     episodes are one measurement, their pages pooled: a copy of a run judged
     again calls only the pages the answers it was copied with leave
     unanswered, and a copy of its call logs repeats calls counted already."""
-    held: dict[frozenset[str], dict[str, set[str]]] = {}
+    held: dict[frozenset[str], set[str]] = {}
     for log in logs(runs, JUDGE_STAGE):
         sessions = _judged_sessions(log.parent.parent)
-        if not sessions:
-            continue
-        for version, logged in _pages_by_version(log, judge).items():
-            if logged.first:
-                held.setdefault(sessions, {}).setdefault(version, set()).update(logged.first)
-    return [(len(sessions), max((len(by_version[one]) for one in (PROTOCOL_VERSION,)
-                                 if one in by_version), default=0))
-            for sessions, by_version in held.items()]
+        if sessions:
+            held.setdefault(sessions, set()).update(_pages_logged(log, judge).first)
+    return [(len(sessions), len(pages)) for sessions, pages in held.items()]
 
 
 def logs(runs: Sequence[Path], stage: str) -> list[Path]:
@@ -393,41 +382,22 @@ def _logged_pages() -> LoggedPages:
 
 
 def _pages_logged(log: Path, model: tuple[str, str]) -> LoggedPages:
-    """The pages a call log holds calls of ``model``, ``(model, effort)``,
-    on, under any version of the stage's prompt, of this layout or an earlier one."""
-    every = _logged_pages()
-    for logged in _pages_by_version(log, model, every_version=True).values():
-        for pages, more in zip(every, logged, strict=True):
-            pages |= more
-    return every
-
-
-def _pages_by_version(log: Path, model: tuple[str, str],
-                      versions: Sequence[str] | None = None, *,
-                      every_version: bool = False) -> dict[str, LoggedPages]:
-    """The pages a call log holds calls of ``model``, ``(model, effort)``, on, by the
-    version of the prompt each page was asked under, of ``versions``, those of this
-    protocol's layout where none are named, or of every version where
-    ``every_version``. The trial's calls, marked ``trial`` in the log,
-    ask no page of the package's (`evaluation/trial.py`), and are left
-    out."""
+    """The pages a call log holds calls of ``model``, ``(model, effort)``, on. The trial's
+    calls, marked ``trial`` in the log, ask no page of the package's (`evaluation/trial.py`),
+    and are left out."""
     pages = _PAGES_OF_A_LOG.get(_stamp(log), {})
     if model not in pages:
         pages = {}
         for _row in _indexing_pages(log, [model], pages):
             pass
-    versions = (PROTOCOL_VERSION,) if versions is None else versions
-    return {version: LoggedPages(*(set(one) for one in logged))
-            for version, logged in pages[model].items() if every_version or version in versions}
+    return LoggedPages(*(set(one) for one in pages[model]))
 
 
-#: The pages each call log read holds calls of a model on, by the model and
-#: the effort it reasoned at, and by the version of the prompt version each
-#: was asked under (:func:`_indexing_pages`): under the log's device, inode,
-#: size and time of its last change, so a log the estimate has read is not
-#: read again for its pages, and a log changed since is.
-_PAGES_OF_A_LOG: dict[tuple[int, int, int, int],
-                      dict[tuple[str, str], dict[str, LoggedPages]]] = {}
+#: The pages each call log read holds calls of a model on, by the model and the effort it
+#: reasoned at (:func:`_indexing_pages`): under the log's device, inode, size and time of its
+#: last change, so a log the estimate has read is not read again for its pages, and a log
+#: changed since is.
+_PAGES_OF_A_LOG: dict[tuple[int, int, int, int], dict[tuple[str, str], LoggedPages]] = {}
 
 
 def _stamp(log: Path) -> tuple[int, int, int, int] | None:
@@ -439,22 +409,19 @@ def _stamp(log: Path) -> tuple[int, int, int, int] | None:
 
 
 def _indexing_pages(log: Path, models: Sequence[tuple[str, str]],
-                    pages: dict[tuple[str, str], dict[str, LoggedPages]]
-                    ) -> Iterator[Mapping[str, Any]]:
+                    pages: dict[tuple[str, str], LoggedPages]) -> Iterator[Mapping[str, Any]]:
     """The rows of ``log``, as ``logged_calls.logged_rows`` reads them,
     keeping in ``pages`` on the way, and in :data:`_PAGES_OF_A_LOG`, the
     pages the log holds calls of each of ``models``, ``(model, effort)``,
-    on, by the version each was asked under (:class:`LoggedPages`)."""
+    on (:class:`LoggedPages`)."""
     stamp = _stamp(log)
-    pages.update({model: {} for model in models})
+    pages.update({model: _logged_pages() for model in models})
     for row in logged_calls.logged_rows(log):
-        version = row.get("template_version")
         model = (row.get("model"), row.get("reasoning_effort"))
         if (row.get("schema") == CALL_RECORD_SCHEMA and not row.get("trial")
-                and model in models and isinstance(version, str)
-                and isinstance(row.get("prompt_sha256"), str)
+                and model in models and isinstance(row.get("prompt_sha256"), str)
                 and isinstance(row.get("prompt"), str)):
-            logged = pages[model].setdefault(version, _logged_pages())
+            logged = pages[model]
             (logged.again if is_asked_again(row["prompt"]) else logged.first).add(
                 row["prompt_sha256"])
         yield row
@@ -470,11 +437,6 @@ def reading_pages(models: Sequence[tuple[str, str]]
     return lambda log: _indexing_pages(log, models, {})
 
 
-#: The versions of this protocol's layout, as an estimate's basis names them:
-#: what calls under any of them measured prices this version's.
-_LAYOUT = " or ".join((PROTOCOL_VERSION,))
-
-
 #: The share of a judging model's pages priced as asked again, where this
 #: package's runs have measured none. A reply whose quote is not found where
 #: it says is asked once more, on its page with a note beneath
@@ -488,7 +450,7 @@ def asked_again_share(runs: Sequence[Path], model: tuple[str, str],
                       stage: str) -> tuple[float, str]:
     """The share of a judging model's pages in ``stage`` asked again, and
     what it stands on: the distinct pages this package's recorded runs asked
-    ``model``, ``(model, effort)``, again under any version of the stage's prompt, over
+    ``model``, ``(model, effort)``, again, over
     the distinct pages they asked it first, weighed against
     :data:`ASKED_AGAIN_PRIOR` as ``token_priors.blended`` weighs a
     measurement, each page a call; the prior alone where none is recorded.
@@ -507,7 +469,7 @@ def asked_again_share(runs: Sequence[Path], model: tuple[str, str],
     share = blended(min(1.0, len(again) / len(first)), len(first),
                                 ASKED_AGAIN_PRIOR)
     return share, (f"{share:.0%} {said}: {named} was asked {len(again)} again of the {len(first)} "
-                   "distinct prompts this package's runs sent it under any prompt version, "
+                   "distinct prompts this package's runs sent it, "
                    f"weighted against an assumed {ASKED_AGAIN_PRIOR:.0%} as "
                    f"{PRIOR_WEIGHT_CALLS} prompts")
 

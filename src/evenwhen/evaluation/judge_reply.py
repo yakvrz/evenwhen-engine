@@ -1,5 +1,5 @@
 """The judge's reply: how a page is put to a model and how its reply is
-read back, and the versions and layouts of the text it is asked in.
+read back, and the version of the text it is asked in.
 
 One protocol, stated once, at the bottom of the tree, so every call above it
 asks and reads the same way. A second reply shape is a second answer to "what
@@ -105,19 +105,12 @@ NOT_REACHED = "not_reached"
 #: answer to it carries this version.
 BRIEF_PROTOCOL_VERSION = "evenwhen.prompt.brief.v1"
 
-#: The versions of the brief check's page whose calls price it.
-BRIEF_LAYOUT_VERSIONS = (BRIEF_PROTOCOL_VERSION,)
-
 
 def protocol_of(stage: str) -> str:
     """The version of the text a page in ``stage`` is asked in: the brief
     check's page's, or the prompt version's."""
     return BRIEF_PROTOCOL_VERSION if stage == contracts.BRIEF_CHECK_STAGE else PROTOCOL_VERSION
 
-
-def protocol_layouts() -> tuple[tuple[str, ...], ...]:
-    """The versions of the judge's page whose calls price it."""
-    return ((PROTOCOL_VERSION,),)
 
 
 # -- the reply schemas -----------------------------------------------------------

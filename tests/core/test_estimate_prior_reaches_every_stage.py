@@ -35,7 +35,6 @@ from evenwhen.estimates.token_priors import (
     resolve_token_priors,
 )
 from evenwhen.evaluation.estimate_interface import PricedModel
-from evenwhen.evaluation.judge_reply import protocol_layouts
 from evenwhen.evaluation.page import whole_of
 
 SMALL, LARGE = "acme/judge-small", "acme/judge-large"
@@ -138,7 +137,7 @@ def priors_at(out_dir, judge=SMALL):
     return resolve_token_priors(
         recorded_runs_of(out_dir), package=package_at(Path(out_dir).parent),
         models={contracts.COUNTERPART_STAGE: SMALL, contracts.JUDGE_STAGE: judge},
-        layouts={contracts.JUDGE_STAGE: protocol_layouts()})
+        paged=(contracts.JUDGE_STAGE,))
 
 
 #: The pages a test's run asks: twenty episodes of thirty-four, each a page
@@ -209,7 +208,7 @@ def test_the_pages_are_priced_at_what_a_run_of_this_package_measured(tmp_path):
     measured = _judging(priors_at(out_dir))
     assert measured["calls"] == shaped["calls"] == 680
     assert _pricing(priors_at(out_dir)).ratio == pytest.approx((500 * 1.25 + 10) / 510)
-    assert (f"500 calls measured on this package at this model under {PROTOCOL_VERSION} "
+    assert ("500 calls measured on this package at this model "
             "used 1.25 times the tokens of their prompts as written"
             ) in measured["token_prior_basis"]
 
@@ -317,15 +316,14 @@ def test_another_packages_calls_only_raise(tmp_path):
         tmp_path / "longer", PROTOCOL_VERSION, package="other", prompt_tokens=6_000)),
         effort="low")
     assert longer.prompt(1_000.0) == pytest.approx((0.0, 0.0, 2_000.0), rel=1e-3)
-    assert (f"scaled by 2.00, what 40 calls of other packages or models under {PROTOCOL_VERSION} "
+    assert ("scaled by 2.00, what 40 calls of other packages or models "
             "used against their prompts as written") in longer.basis
     higher = _pricing(priors_at(_measuring_every_figure(
         tmp_path / "higher", PROTOCOL_VERSION, package="other", share=1.5, reasoning=900)),
         effort="low")
     assert higher.charged == pytest.approx(1.5) and higher.reasoning == 900.0
-    for said in (f"the share charged on 40 calls of other packages at this model under {PROTOCOL_VERSION}",
-                 f"raised to 900, what 40 calls of other packages at this model under "
-                 f"{PROTOCOL_VERSION} used"):
+    for said in ("the share charged on 40 calls of other packages at this model",
+                 "raised to 900, what 40 calls of other packages at this model used"):
         assert said in higher.basis
 
 

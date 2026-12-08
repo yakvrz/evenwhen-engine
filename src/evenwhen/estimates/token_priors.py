@@ -2,7 +2,7 @@
 recorded runs' call logs measured."""
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -103,7 +103,7 @@ def builtin_prior_basis(pricing_class: str) -> str:
 def resolve_token_priors(runs_root: Path | None, *,
                          package: Mapping[str, Any],
                          models: Mapping[str, str],
-                         layouts: Mapping[str, Sequence[Sequence[str]]] = {},
+                         paged: Collection[str] = (),
                          rows: Callable[[Path], Iterable[Mapping[str, Any]]] = logged_rows,
                          prefixes: Mapping[str, tuple[str, str]] = {},
                          recorded: Path | None = None
@@ -135,14 +135,9 @@ def resolve_token_priors(runs_root: Path | None, *,
     ``charged`` what the provider charged the calls whose logs hold a charge,
     as a ratio of what the rate table bills them, or None where none do.
 
-    ``layouts`` names, for a role whose prompt text is versioned, the
-    versions asked in each layout of it, the layout it is priced in first
-    with its current version first, then the earlier layouts, the latest
-    first; each of its ``own`` and ``others`` then also holds ``"layout"``,
-    what the calls asked in that layout measured (:meth:`Pool.in_layout`).
-    The layout decides what a provider's cache serves and what a reply runs
-    to, so a call asked in an earlier layout measures those figures only
-    where no call in the layout priced in did, and never the prompt.
+    ``paged`` names the roles whose calls are each on a page; each of their ``own``,
+    ``others`` and ``this_model`` then also holds ``"paged"``, what those calls measured
+    (:meth:`Pool.paged`).
 
     ``prefixes`` holds, for each model ``models`` names, the prefix of
     every recorded call at that model: the one its row names, or, for a row
@@ -173,8 +168,8 @@ def resolve_token_priors(runs_root: Path | None, *,
         pools = _pooled(calls, models, held)
         spread = spreads(runs_root, package, rows)
     return {"measured": {stage: {which: {**pool.measured(),
-                                         **({"layout": pool.in_layout(layouts[stage])}
-                                            if stage in layouts else {})}
+                                         **({"paged": pool.paged()}
+                                            if stage in paged else {})}
                                  for which, pool in by.items()}
                          for stage, by in pools.items()},
             "prefixes": {model: frozenset(found) for model, found in held.items()},
@@ -270,33 +265,26 @@ def charge_ratio(measured: Mapping[str, Any] | None, route_dialect: str) -> tupl
     :data:`CHARGE_SHARE_FLOOR`, is the only measurement that may bring the
     figure below the table. The share other packages' calls at this model
     were charged may only raise it; another model's charges say nothing of
-    this one's. A charge measured in one layout
-    (:meth:`Pool.in_layout`) names the versions its calls were asked
-    under."""
+    this one's."""
     if route_dialect != OPENROUTER:
         return 1.0, "the rate table's figure: this route doesn't report a charge to measure"
     own, elsewhere = (measured or {}).get("own"), (measured or {}).get("this_model")
     ratio = 1.0
     said = "the rate table's figure"
     if own and own.get("charged"):
-        share, calls, *versions = own["charged"]
+        share, calls = own["charged"]
         ratio = max(CHARGE_SHARE_FLOOR, blended(share, calls, 1.0))
         said = (f"{ratio:.2f} of the rate table's figure: OpenRouter charged this package's "
-                f"{calls} calls at this model{asked_under(*versions)} {share:.2f} of the table's "
+                f"{calls} calls at this model {share:.2f} of the table's "
                 f"price, weighted against the table as {PRIOR_WEIGHT_CALLS} calls, and never below "
                 f"{CHARGE_SHARE_FLOOR}")
     if elsewhere and elsewhere.get("charged") and elsewhere["charged"][0] > ratio:
-        share, calls, *versions = elsewhere["charged"]
+        share, calls = elsewhere["charged"]
         ratio = share
         said += (f", raised to {share:.2f}, the share charged on {calls} calls of other packages "
-                 f"at this model{asked_under(*versions)}")
+                 "at this model")
     return ratio, said
 
-
-def asked_under(versions: Sequence[str] = ()) -> str:
-    """How a figure names the versions of the prompt text the calls it
-    stands on were asked under: nothing where it names none."""
-    return f" under {' and '.join(versions)}" if versions else ""
 
 
 def counterpart_call(token_priors: Mapping[str, Any] | None,

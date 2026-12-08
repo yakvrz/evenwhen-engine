@@ -18,7 +18,6 @@ from evenwhen.estimates.pages import Judging, prefixes, reading_pages, with_the_
 from evenwhen.evaluation import judge_setup, report_readers
 from evenwhen.evaluation.estimate_interface import PricedModel
 from evenwhen.evaluation.judge_names import judge_name
-from evenwhen.evaluation.judge_reply import protocol_layouts
 from evenwhen.evaluation.kept_replies import kept_answers
 from evenwhen.evaluation.page import Page, requirement_prefix
 from evenwhen.evaluation.quote_found import flagged_by
@@ -94,7 +93,7 @@ def second_pass_estimate(second_pass: PricedModel, prompts: float, page: float, 
     flagged = flagged or 0
     priors = token_priors.resolve_token_priors(
         runs_root, package=package.identity(), models={JUDGE_STAGE: second_pass.model},
-        layouts={JUDGE_STAGE: protocol_layouts()},
+        paged=(JUDGE_STAGE,),
         rows=reading_pages([(second_pass.model, second_pass.reasoning_effort)]),
         prefixes=prefixes(package))
 

@@ -31,7 +31,6 @@ from evenwhen.estimates.second_pass import flags_kept, second_pass_estimate
 from evenwhen.evaluation.estimate_interface import PRICED_IN_ONE_SESSION, PricedJudges, PricedModel
 from evenwhen.evaluation.judge_interface import ConversationToJudge
 from evenwhen.evaluation.judge_names import judge_name
-from evenwhen.evaluation.judge_reply import BRIEF_LAYOUT_VERSIONS, protocol_layouts
 from evenwhen.package.loaded import Package
 from evenwhen.package.recorded import Recorded
 from evenwhen.runs import artifacts as run_artifacts
@@ -127,8 +126,7 @@ def _token_priors(package: Package, runs_root: Path | None, source: Path | None,
         models={JUDGE_STAGE: judge_model,
                 **({BRIEF_CHECK_STAGE: brief_check_model}
                    if brief_check_model is not None else {})},
-        layouts={JUDGE_STAGE: protocol_layouts(),
-                 BRIEF_CHECK_STAGE: (BRIEF_LAYOUT_VERSIONS,)},
+        paged=(JUDGE_STAGE, BRIEF_CHECK_STAGE),
         rows=reading_pages([(judge_model, judges.judge.reasoning_effort)]),
         prefixes=prefixes(package))
 

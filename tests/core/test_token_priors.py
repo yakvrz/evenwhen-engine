@@ -17,7 +17,6 @@ from evenwhen.core.contracts import (
 from evenwhen.core.judge_protocol import PROTOCOL_VERSION
 from evenwhen.estimates import recorded_runs, token_priors
 from evenwhen.estimates.pages import CHARACTERS_PER_TOKEN
-from evenwhen.evaluation.judge_reply import protocol_layouts
 from test_estimate_prior_reaches_every_stage import (
     LARGE,
     MODELS,
@@ -42,7 +41,7 @@ def _measured(tmp_path, package="t", models=MODELS):
     return token_priors.resolve_token_priors(
         recorded_runs_of(_runs(tmp_path) / package / "next"), package=package_at(_runs(tmp_path) / package),
         models=models,
-        layouts={JUDGE: protocol_layouts()})["measured"]
+        paged=(JUDGE,))["measured"]
 
 
 def test_a_role_is_measured_call_weighted_over_the_logs_its_runs_left(tmp_path):
@@ -60,16 +59,14 @@ def test_a_call_copied_into_another_run_is_measured_once(tmp_path):
     """A run that re-judges another's episodes starts from a copy of its call
     logs. The copied calls were paid for once and measure once."""
     logged_calls(_runs(tmp_path) / "t" / "played", JUDGE, 5, prompt_tokens=1_000,
-                 output_tokens=50, version="evenwhen.prompt.judge.v0")
+                 output_tokens=50)
     shutil.copytree(_runs(tmp_path) / "t" / "played", _runs(tmp_path) / "t" / "rejudged")
     logged_calls(_runs(tmp_path) / "t" / "rejudged", JUDGE, 2, prompt_tokens=4_000,
                  output_tokens=50)
     own = _measured(tmp_path)[JUDGE]["own"]
     assert (own["calls"], own["runs"]) == (7, 2)
     assert own["prompt"] == pytest.approx((5 * 1_000 + 2 * 4_000) / 7)
-    per_character, calls, versions = own["layout"]["prompt_per_character"]
-    assert (calls, versions) == (2, (PROTOCOL_VERSION,))
-    assert per_character == pytest.approx(4_000.0 / (3_000 * CHARACTERS_PER_TOKEN), rel=1e-4)
+    assert own["paged"]["prompt_per_character"][1] == 7
 
 
 def test_a_replaced_pass_measures_the_live_role(tmp_path):
@@ -125,10 +122,8 @@ def test_the_counterparts_measured_calls_only_ever_rise_by_other_packages(tmp_pa
 
 
 def test_the_counterpart_is_priced_from_the_cache_its_models_calls_measured(tmp_path):
-    """The counterpart's prompt text is not versioned by layout: this
-    package's calls at its model, under any version, price what the cache
-    served and wrote of a prompt; another model's calls here price none of
-    it."""
+    """This package's calls at the counterpart's model price what the cache served and wrote
+    of a prompt; another model's calls here price none of it."""
     logged_calls(_runs(tmp_path) / "t" / "r1", COUNTERPART, 30, prompt_tokens=1_000,
                  hit=900, write=50, output_tokens=40, version="an earlier simulated user prompt")
     logged_calls(_runs(tmp_path) / "t" / "r1", COUNTERPART, 30, prompt_tokens=1_000,
@@ -177,7 +172,7 @@ def test_a_run_is_its_packages_by_its_lineage_wherever_it_is_kept(tmp_path):
     logged_calls(_runs(tmp_path) / "another", JUDGE, 10, prompt_tokens=9_000, output_tokens=50)
     measured = token_priors.resolve_token_priors(
         recorded_runs_of(_runs(tmp_path) / "next"), package=package_at(package), models=MODELS,
-        layouts={JUDGE: protocol_layouts()})["measured"][JUDGE]
+        paged=(JUDGE,))["measured"][JUDGE]
     assert (measured["own"]["calls"], measured["own"]["runs"]) == (20, 2)
     assert measured["own"]["prompt"] == 1_000
     assert measured["others"]["calls"] == 10
@@ -217,7 +212,7 @@ def test_a_run_whose_package_moved_is_its_packages_by_its_fingerprint_or_its_rep
         "by_fingerprint", "judged_here"]
     measured = token_priors.resolve_token_priors(
         recorded_runs_of(_runs(tmp_path) / "next"), package=identity, models=MODELS,
-        layouts={JUDGE: protocol_layouts()})["measured"][JUDGE]
+        paged=(JUDGE,))["measured"][JUDGE]
     assert (measured["own"]["calls"], measured["own"]["runs"]) == (20, 2)
     assert measured["others"]["calls"] == 10
 
@@ -255,10 +250,10 @@ def test_the_trials_calls_measure_nothing(tmp_path):
                  effort="high", reasoning=20, trial=True)
     own = _measured(tmp_path)[JUDGE]["own"]
     assert (own["calls"], own["prompt"], own["out"]) == (4, 1_000.0, 10.0)
-    per_character, calls, versions = own["layout"]["prompt_per_character"]
-    assert (calls, versions) == (4, (PROTOCOL_VERSION,))
+    per_character, calls = own["paged"]["prompt_per_character"]
+    assert calls == 4
     assert per_character == pytest.approx(1_000.0 / (3_000 * CHARACTERS_PER_TOKEN), rel=1e-4)
-    assert own["layout"]["reasoning"]["high"] == ([900] * 4, (PROTOCOL_VERSION,))
+    assert own["paged"]["reasoning"]["high"] == [900] * 4
 
 
 def test_without_a_runs_root_nothing_is_measured(tmp_path):
@@ -301,7 +296,7 @@ def test_a_call_whose_ids_are_not_strings_or_numbers_still_measures(tmp_path):
     assert _measured(tmp_path)[JUDGE]["own"]["calls"] == 1
 
 
-def test_the_judges_reasoning_is_measured_a_call_by_layout_and_effort(tmp_path):
+def test_the_judges_reasoning_is_measured_a_call_by_effort(tmp_path):
     """Each call that reasoned and reported how much measures the reasoning
     it spent, a call truncated at its cap among them at what it billed. A call
     that reported no reasoning measures none."""
@@ -315,4 +310,4 @@ def test_the_judges_reasoning_is_measured_a_call_by_layout_and_effort(tmp_path):
                  version=PROTOCOL_VERSION, effort="low")
     own = _measured(tmp_path)[JUDGE]["own"]
     assert own["calls"] == 4
-    assert own["layout"]["reasoning"]["low"] == ([300, 300, 11_200], (PROTOCOL_VERSION,))
+    assert own["paged"]["reasoning"]["low"] == [300, 300, 11_200]
