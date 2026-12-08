@@ -5,14 +5,14 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "evenwhen-engine"
 dynamic = ["version"]
-description = "The language what an AI agent is held to is written in as checkable requirements, the means to play a package's scenarios against the agent and judge them, and to check a run's evidence."
+description = "Test a chat or voice AI agent against the rules its operator writes, with evidence anyone can check."
 requires-python = ">=3.11"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Evenwhen maintainers" }]
 classifiers = [
-  "Development Status :: 3 - Alpha",
+  "Development Status :: 5 - Production/Stable",
   "Intended Audience :: Developers",
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
@@ -145,7 +145,7 @@ ignore_names = [
 ]
 
 [tool.setuptools_scm]
-# The version is the latest release tag's, v0.7.0 and after: a build at a tag is that version,
-# and any other build names the commits since it and the commit itself, 0.7.1.dev3+g1a2b3c4.
+# The version is the latest release tag's: a build at the tag v1.0.0 is 1.0.0, and any other
+# build names the commits since the tag and the commit itself, 1.0.1.dev3+g1a2b3c4.
 tag_regex = "^v(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"
 git_describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--match", "v[0-9]*.[0-9]*.[0-9]*", "--exclude", "v*[!0-9.]*"]
