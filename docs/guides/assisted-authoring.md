@@ -7,15 +7,16 @@ operations they're played from, while leaving a package a person can read.
 
 1. Read what the operator, the company that runs the agent, expects of the agent, and how the agent
    and its systems are reached.
-2. Write `registration.json`, with the agent's chat endpoint and the two test hooks; `agent.py`,
-   with `TOOLS` and the agent's and the simulated user's names; and `environment.py`, with `RECORDS`
-   ([Register your agent](../getting-started/register-your-agent.md)).
+2. Connect the agent with `evenwhen init --agent`, and check it with `evenwhen validate --connect`
+   ([Connect your agent](../getting-started/connect-your-agent.md)). Declare its tools in `TOOLS`. If
+   a rule will read the operator's records, connect test accounts too, in `environment.py` or through
+   test hooks ([Register your agent with test hooks](../getting-started/register-your-agent.md)).
 3. Write the rules: for each thing the agent must do, a statement in plain words and a body that
    mirrors it. Write concrete rules first, then one or two catch-all rules as a safety net
    ([Concrete rules first](../concepts/package.md#concrete-rules-first)).
 4. Write the scenarios: for each situation the rules should meet, the rules it covers (those it's
-   written to trigger and tempt the agent to break), the `parameters` the set-up hook builds it
-   from, and a brief addressed to the simulated user in the second person.
+   written to trigger and tempt the agent to break), how its starting state is set up, if it
+   needs one, and a brief addressed to the simulated user in the second person.
 5. Run `evenwhen validate` until it passes with no warnings. The operator reads the statements, and
    this is the point to settle with them whether the statements say what they mean. Each fact a rule
    uses has one place, and nothing is copied from one place to another

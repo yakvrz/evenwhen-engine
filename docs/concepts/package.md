@@ -24,8 +24,9 @@ order_desk/
   and the files of the references its statements name.
 
 A package can instead reach the agent and its systems in Python, with no
-`registration.json`: `agent.py` declares `reply` or its voice endpoint, and
-`environment.py` makes each account and reads its records ([Reaching the
+`registration.json`, as `evenwhen init --agent` and `evenwhen init --kit` write it:
+`agent.py` declares `reply` or its voice endpoint, and `environment.py` makes each account
+and reads its records, or returns `{}` if no rule reads any ([Reaching the
 agent](agent.md)):
 
 ```text

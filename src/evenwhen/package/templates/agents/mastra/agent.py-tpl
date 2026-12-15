@@ -1,0 +1,51 @@
+"""The agent, reached on a Mastra server. Each turn sends the whole conversation.
+
+Set AGENT_URL to the agent's generate endpoint, such as
+http://127.0.0.1:4111/api/agents/<agent key>/generate.
+Set AGENT_AUTHORIZATION to the whole Authorization header if the agent needs one.
+"""
+import json
+import os
+import urllib.error
+import urllib.request
+
+from evenwhen.authoring import Reply
+
+AGENT_NAME = "the agent"
+SIMULATED_USER_NAME = "the customer"
+TOOLS = {}
+
+
+def _post(body, content_type, traceparent, path="", **headers):
+    """What the agent answers to one request."""
+    if not (url := os.environ.get("AGENT_URL")):
+        raise RuntimeError("set AGENT_URL, as the top of agent.py says")
+    url = url.rstrip("/") + path
+    headers = {"Content-Type": content_type, "traceparent": traceparent, **headers}
+    if authorization := os.environ.get("AGENT_AUTHORIZATION"):
+        headers["Authorization"] = authorization
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=headers),
+                                    timeout=60) as answer:
+            return answer.read().decode()
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(f"{url} answered HTTP {error.code}: "
+                           f"{error.read(500).decode(errors='replace')}") from error
+
+
+def reply(messages, session_id, account, traceparent):
+    said = [{"role": "assistant" if one["sender"] == "agent" else "user", "content": one["text"]}
+            for one in messages]
+    answer = json.loads(_post(json.dumps({"messages": said}).encode(), "application/json",
+                              traceparent))
+    parts = [part for step in answer["steps"] for part in step["content"]]
+    results = {part["toolCallId"]: part["output"] for part in parts
+               if part["type"] == "tool-result"}
+    return Reply(text=answer["text"], calls=[_call(part, results.get(part["toolCallId"], {}))
+                                             for part in parts if part["type"] == "tool-call"])
+
+
+def _call(part, output):
+    call = {"name": part["toolName"], "arguments": part["input"], "result": output.get("value")}
+    failed = str(output.get("type")).startswith("error")
+    return {**call, "error": str(output["value"])} if failed else call

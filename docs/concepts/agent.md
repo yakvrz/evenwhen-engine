@@ -2,16 +2,18 @@
 
 Your agent is the system under test, and Evenwhen reaches it as it's deployed:
 
-- An agent behind an HTTP chat endpoint or a voice websocket needs no code. Declare the endpoint and
-  your test hooks in [`registration.json`](#registrationjson).
-- A package can instead reach the agent and your systems in Python: `reply` or `speaks` in
-  `agent.py`, and `create_account`, `snapshot` and optionally `delete_account` in
-  [`environment.py`](#environmentpy).
+- In Python: [`reply`](#reply) in `agent.py` for a chat agent, or [`speaks`](#speaks) for a voice
+  agent. `evenwhen init --agent` writes `reply` for common frameworks ([Connect your
+  agent](../getting-started/connect-your-agent.md)). `create_account`, `snapshot` and optionally
+  `delete_account` in [`environment.py`](#environmentpy) reach your systems' test accounts. If no rule
+  reads records, the first two return `{}`.
+- With no Python: declare an HTTP chat endpoint or a voice websocket, and two test hooks on your
+  systems, in [`registration.json`](#registrationjson).
 
 The agent calls its own tools against your systems. Evenwhen never runs a tool and doesn't sit in
 the path of any call; the calls and the instructions reach the run in the agent's spans, its replies
 or its voice connection ([How calls reach a run](#how-calls-reach-a-run)). Each conversation runs on
-a fresh account in your systems.
+a fresh account in your systems, if the package creates one.
 
 ## `registration.json`
 
@@ -148,8 +150,9 @@ malformed, a name isn't text, or `AGENT_OPENS` isn't `True` or `False`. `agent.p
 
 ### `reply`
 
-`reply` plays written conversations with an agent declared in Python. A chat agent on its own is
-usually reached through `registration.json` instead.
+`reply` plays written conversations with the agent. `evenwhen init --agent` writes one for an Agno,
+LangGraph, Mastra, OpenAI Agents SDK or Vercel AI SDK agent, or a plain HTTP endpoint, which needs
+nothing added to the agent.
 
 ```python
 from evenwhen.authoring import Reply

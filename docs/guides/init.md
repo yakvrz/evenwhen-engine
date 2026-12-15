@@ -1,5 +1,21 @@
 # Start a new package
 
+`evenwhen init` writes one of three packages: one that reaches [your own agent](#your-own-agent), an example
+with mocks of its systems, below, or [a kit](#a-kit) for a common kind of agent.
+
+## Your own agent
+
+```bash
+evenwhen init my_agent --agent langgraph
+```
+
+That writes a package that reaches your chat agent as it is, with two rules and two scenarios that work with
+any agent, and no mocks. `evenwhen init --agent` lists the kinds: `http`, `agno`, `langgraph`, `mastra`,
+`openai-agents` and `vercel-ai`. [Connect your agent](../getting-started/connect-your-agent.md) goes from here
+to a first run.
+
+## An example package
+
 ```bash
 evenwhen init order_desk
 ```
@@ -295,6 +311,9 @@ def asks_to_cancel_an_order_still_processing(account):
 ### `order_desk/ruff.toml`
 
 ```
+# The editor's type stub, which `evenwhen validate` writes, is left out.
+extend-exclude = ["typings"]
+
 # Ruff's classic rules, pinned so the package lints the same if ruff's defaults change.
 [lint]
 select = ["E4", "E7", "E9", "F"]

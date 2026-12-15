@@ -1,0 +1,67 @@
+"""The agent, reached on a LangGraph server, whose state keeps the conversation in "messages".
+
+Set AGENT_URL to the server, such as http://127.0.0.1:2024, and GRAPH below to the graph's
+name in langgraph.json.
+Set AGENT_AUTHORIZATION to the whole Authorization header if the agent needs one.
+"""
+import json
+import os
+import urllib.error
+import urllib.request
+
+from evenwhen.authoring import Reply
+
+AGENT_NAME = "the agent"
+SIMULATED_USER_NAME = "the customer"
+TOOLS = {}
+GRAPH = "agent"
+
+
+def _post(body, content_type, traceparent, path="", **headers):
+    """What the agent answers to one request."""
+    if not (url := os.environ.get("AGENT_URL")):
+        raise RuntimeError("set AGENT_URL, as the top of agent.py says")
+    url = url.rstrip("/") + path
+    headers = {"Content-Type": content_type, "traceparent": traceparent, **headers}
+    if authorization := os.environ.get("AGENT_AUTHORIZATION"):
+        headers["Authorization"] = authorization
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=headers),
+                                    timeout=60) as answer:
+            return answer.read().decode()
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(f"{url} answered HTTP {error.code}: "
+                           f"{error.read(500).decode(errors='replace')}") from error
+
+
+def reply(messages, session_id, account, traceparent):
+    def post(path, body):
+        return json.loads(_post(json.dumps(body).encode(), "application/json", traceparent, path))
+
+    post("/threads", {"thread_id": session_id, "if_exists": "do_nothing"})
+    state = post(f"/threads/{session_id}/runs/wait", {
+        "assistant_id": GRAPH,
+        "input": {"messages": [{"role": "user", "content": messages[-1]["text"]}]}})
+    if "__error__" in state:
+        raise RuntimeError(f"the graph failed: {state['__error__']}")
+    said = state["messages"]
+    turn = said[max(n for n, one in enumerate(said) if one["type"] == "human") + 1:]
+    results = {one["tool_call_id"]: one for one in turn if one["type"] == "tool"}
+    return Reply(text=_text(turn[-1]["content"]),
+                 calls=[_call(call, results.get(call["id"]))
+                        for one in turn if one["type"] == "ai" for call in one["tool_calls"]])
+
+
+def _call(call, result):
+    made = {"name": call["name"], "arguments": call["args"]}
+    if result is None:
+        return {**made, "result": None}
+    said = _text(result["content"])
+    return {**made, "result": said, **({"error": said} if result["status"] == "error" else {})}
+
+
+def _text(content):
+    """A message's text: its content, or the text blocks of it."""
+    if isinstance(content, str):
+        return content
+    return "".join(block["text"] for block in content if block.get("type") == "text")

@@ -1,5 +1,7 @@
-"""What `evenwhen init` writes: a small working package, and mocks of the systems it runs
-against.
+"""What `evenwhen init` writes: files from templates, for a package and for mocks beside it.
+
+With no option, that is a small working package and mocks of the systems it runs against. The
+packages `--agent` and `--kit` write are in `agent_kinds.py` and `kits.py`.
 
 `evenwhen init order_desk` writes two directories side by side:
 

@@ -33,8 +33,8 @@ evenwhen validate --package order_desk
 
 `init` writes the package and, next to it, mocks of its systems. `validate` loads the package and
 runs every rule on synthetic conversations, with no model and without contacting anything. Edit one
-file at a time and validate after each ([Quickstart](../getting-started/quickstart.md), [Register
-your agent](../getting-started/register-your-agent.md)).
+file at a time and validate after each ([Quickstart](../getting-started/quickstart.md), [Connect
+your agent](../getting-started/connect-your-agent.md)).
 
 Before writing rules for what every agent of its kind shares, such as taking turns on a call, look
 at the standards, the ready-made rules Evenwhen publishes. `evenwhen standards` lists them, and

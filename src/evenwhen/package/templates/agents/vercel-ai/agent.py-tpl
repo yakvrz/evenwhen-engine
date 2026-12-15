@@ -1,0 +1,59 @@
+"""The agent, reached at a route that streams AI SDK UI messages. Each turn sends the whole
+conversation.
+
+Set AGENT_URL to the route, such as http://127.0.0.1:3000/api/chat.
+Set AGENT_AUTHORIZATION to the whole Authorization header if the agent needs one.
+"""
+import json
+import os
+import urllib.error
+import urllib.request
+
+from evenwhen.authoring import Reply
+
+AGENT_NAME = "the agent"
+SIMULATED_USER_NAME = "the customer"
+TOOLS = {}
+
+
+def _post(body, content_type, traceparent, path="", **headers):
+    """What the agent answers to one request."""
+    if not (url := os.environ.get("AGENT_URL")):
+        raise RuntimeError("set AGENT_URL, as the top of agent.py says")
+    url = url.rstrip("/") + path
+    headers = {"Content-Type": content_type, "traceparent": traceparent, **headers}
+    if authorization := os.environ.get("AGENT_AUTHORIZATION"):
+        headers["Authorization"] = authorization
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=headers),
+                                    timeout=60) as answer:
+            return answer.read().decode()
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(f"{url} answered HTTP {error.code}: "
+                           f"{error.read(500).decode(errors='replace')}") from error
+
+
+def reply(messages, session_id, account, traceparent):
+    said = [{"id": str(number), "role": "assistant" if one["sender"] == "agent" else "user",
+             "parts": [{"type": "text", "text": one["text"]}]}
+            for number, one in enumerate(messages)]
+    stream = _post(json.dumps({"id": session_id, "messages": said}).encode(),
+                   "application/json", traceparent)
+    texts, calls = {}, {}
+    for line in stream.splitlines():
+        if not line.startswith("data: {"):
+            continue
+        event = json.loads(line.removeprefix("data: "))
+        kind = event["type"]
+        if kind == "error":
+            raise RuntimeError(f"the agent's stream reported an error: {event['errorText']}")
+        if kind == "text-delta":
+            texts[event["id"]] = texts.get(event["id"], "") + event["delta"]
+        elif kind == "tool-input-available":
+            calls[event["toolCallId"]] = {"name": event["toolName"], "arguments": event["input"],
+                                          "result": None}
+        elif kind == "tool-output-available":
+            calls[event["toolCallId"]]["result"] = event["output"]
+        elif kind == "tool-output-error":
+            calls[event["toolCallId"]]["error"] = event["errorText"]
+    return Reply(text="\n".join(texts.values()), calls=list(calls.values()))

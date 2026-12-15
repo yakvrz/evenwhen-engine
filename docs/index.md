@@ -6,12 +6,13 @@ flagged, with evidence anyone can check.
 You write each requirement as a rule: a plain-language statement and a Python function that runs on
 every conversation. You write scenarios that test those rules. Evenwhen plays each scenario between
 your agent and a simulated user, a model playing the person your agent talks to from the scenario's
-brief, on a fresh test account. It reads the account's records before and after each agent response,
-checks every rule on every conversation, and writes a report.
+brief. It checks every rule on every conversation, and writes a report. If you connect your systems'
+test accounts, each conversation gets a fresh one, and rules can check its records before and after
+each agent response.
 
-A package holds the rules and scenarios, and says how to reach the agent and its test accounts. A
-chat agent behind an HTTP endpoint is declared in `registration.json`, with two test hooks on your
-staging systems, so you write no Python to connect it.
+A package holds the rules and scenarios, and says how to reach the agent. `evenwhen init --agent` writes
+one that reaches a chat agent as it is, for Agno, LangGraph, Mastra, the OpenAI Agents SDK, the Vercel AI
+SDK or any other HTTP endpoint.
 
 ## What the results rest on
 
@@ -31,9 +32,10 @@ staging systems, so you write no Python to connect it.
 | Page | What you get |
 |---|---|
 | [Installation](getting-started/install.md) | Evenwhen installed, and a provider key |
-| [Quickstart](getting-started/quickstart.md) | a validated package, from an empty directory |
-| [A first run](getting-started/first-run.md) | the scaffolded package estimated and run against its mocks |
-| [Register your agent](getting-started/register-your-agent.md) | your own chat agent connected through `registration.json` |
+| [Connect your agent](getting-started/connect-your-agent.md) | your own chat agent connected and run |
+| [Quickstart](getting-started/quickstart.md) | an example package, read file by file and validated |
+| [A first run](getting-started/first-run.md) | the example estimated and run against its mocks |
+| [Register your agent with test hooks](getting-started/register-your-agent.md) | test accounts and their records, for rules that check them |
 | [Status and limitations](getting-started/status.md) | what has evidence, and the known defects |
 
 Then:

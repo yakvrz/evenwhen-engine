@@ -1,7 +1,8 @@
 # Quickstart
 
-Scaffold a package with `evenwhen init`, read it file by file, and validate it. Nothing here calls a
-model or needs a key.
+Scaffold an example package with `evenwhen init`, read it file by file, and validate it. Nothing here
+calls a model or needs a key. To start from your own agent instead, see [Connect your
+agent](connect-your-agent.md).
 
 ## Install and scaffold
 
@@ -216,7 +217,9 @@ itself as the project: Pyright and Pylance read stubs under `typings/` at the pr
 ## What comes next
 
 - [A first run](first-run.md) starts the mocks, estimates a run and runs it.
-- [Register your agent](register-your-agent.md) replaces the example with your own agent, file by file.
+- [Connect your agent](connect-your-agent.md) writes a package that reaches your own agent.
+- [Register your agent with test hooks](register-your-agent.md) replaces the example with your own agent
+  and test accounts, file by file.
 - With a coding agent, `evenwhen skills --out-dir .claude/skills` writes the skills it uses to connect
   your agent, write rules and scenarios, and run the package ([Author and edit with an
   assistant](../guides/assisted-authoring.md)).

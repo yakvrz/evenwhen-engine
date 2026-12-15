@@ -1,8 +1,14 @@
-# Register your agent
+# Register your agent with test hooks
 
-Connect your chat agent by declaring its HTTP endpoint and two test hooks in `registration.json`, with no
-Python. This page goes from nothing to a first judged run. Every field is in [Reaching the
-agent](../concepts/agent.md).
+Some rules check your systems' records, such as an order's status before the agent cancelled it. For those, a
+run needs a test account it can set up and read back. This page declares your agent's endpoint and two HTTP
+test hooks in `registration.json`, with no Python, and goes from nothing to a first judged run. If no rule reads
+your records, you don't need the hooks: [Connect your agent](connect-your-agent.md) is shorter. Every field is
+in [Reaching the agent](../concepts/agent.md).
+
+`registration.json` fits an agent that exports OpenTelemetry spans, which is how its tool calls reach the run
+(step 5). If your agent's answer reports its tool calls instead, keep the `reply` that `evenwhen init --agent`
+wrote and set up the accounts in Python ([`environment.py`](../concepts/agent.md#environmentpy)).
 
 You need:
 

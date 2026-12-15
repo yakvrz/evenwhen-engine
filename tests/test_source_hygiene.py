@@ -959,7 +959,7 @@ _SPELLED_IN_CAPITALS = frozenset({
     "OWASP", "PNAS",
     "ATM", "CFPB", "CFR", "DSS", "EU", "FFIEC", "PCI", "PIN", "UK",
     "AT", "BT", "CPNI", "FCC", "GB", "SIM", "US",
-    "BCCRT", "FR",
+    "BCCRT", "FR", "UI",
 })
 
 def _shouted_words(line: str) -> list[str]:

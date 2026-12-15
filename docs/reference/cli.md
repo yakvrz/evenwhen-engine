@@ -29,7 +29,11 @@ beside them in `<dir>-mocks/`, mocks of the store's staging API, the agent servi
 hooks. The package name must be snake_case, and nothing is ever overwritten ([Start a new
 package](../guides/init.md)).
 
-- `--voice` scaffolds the same agent reached on a call: `registration.json` declares its voice
+- `--agent <kind>` writes a package that reaches your own chat agent as it is, with two rules and two
+  scenarios that work with any agent, and no mocks. The kinds are `http`, `agno`, `langgraph`, `mastra`,
+  `openai-agents` and `vercel-ai`, and `--agent` alone lists them ([Connect your
+  agent](../getting-started/connect-your-agent.md)).
+- `--voice` scaffolds the example order agent reached on a call: `registration.json` declares its voice
   endpoint, the agent speaks first, and the mocks add `voice.py`, a live voice line in front of the
   agent service.
 - `--kit <name>` writes a kit instead: the rules a kind of agent usually owes, with the figures that

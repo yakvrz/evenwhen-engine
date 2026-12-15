@@ -1,0 +1,7 @@
+"""The rules the agent must follow: two from Evenwhen's published standards to start from. Add
+your own, each a function under @requirement(statement="...").
+"""
+from evenwhen.authoring import standard
+
+standard("Statements", 1, rules=("says_an_action_happened_only_once_confirmed",
+                                 "declines_saying_why_and_what_instead"))

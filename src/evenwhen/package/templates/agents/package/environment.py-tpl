@@ -1,0 +1,13 @@
+"""The customer's account in your systems. Nothing is set up and no records are read. For a rule
+that checks your systems' records, set a test account up in create_account, return its records
+from snapshot, and declare them in RECORDS.
+"""
+RECORDS = {"type": "object", "properties": {}}
+
+
+def create_account(session_id, seed):
+    return {}
+
+
+def snapshot(account):
+    return {}

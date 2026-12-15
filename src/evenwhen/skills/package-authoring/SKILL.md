@@ -12,7 +12,7 @@ package that loads; `evenwhen validate` and each command's `--help` cover the re
 ## Order of work
 
 1. Read what the operator expects of the agent, and how the package reaches the agent and its
-   records: `registration.json`, `TOOLS` and `RECORDS`.
+   records: `reply` or `registration.json`, `TOOLS`, and `RECORDS` if rules read records.
 2. Write each thing the agent must do as a rule: its whole statement in plain words, and a body that
    mirrors it. For what every call shares, read the standards first ("A standard", below).
 3. Write a first scenario, validate, then write the rest. `evenwhen validate --package <package>
@@ -27,8 +27,9 @@ package that loads; `evenwhen validate` and each command's `--help` cover the re
 
 ## The language
 
-A package is `registration.json`, which declares how a chat agent and the test hooks are reached,
-and four Python files. `agent.py` lists the agent's tools, `environment.py` describes the records,
+A package is four Python files, with a `registration.json` if the agent is reached through test
+hooks. `agent.py` lists the agent's tools and, with no `registration.json`, reaches the agent;
+`environment.py` describes the records,
 `requirements.py` (or one module per section in `requirements/`) has the rules, and `scenarios.py`
 has the scenarios. The language is Python, run on real values, plus eleven words:
 

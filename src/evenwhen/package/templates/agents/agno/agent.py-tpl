@@ -1,0 +1,48 @@
+"""The agent, reached on an AgentOS server.
+
+Set AGENT_URL to the agent's runs endpoint, such as
+http://127.0.0.1:7777/agents/<agent id>/runs.
+Set AGENT_AUTHORIZATION to the whole Authorization header if the agent needs one.
+"""
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from evenwhen.authoring import Reply
+
+AGENT_NAME = "the agent"
+SIMULATED_USER_NAME = "the customer"
+TOOLS = {}
+
+
+def _post(body, content_type, traceparent, path="", **headers):
+    """What the agent answers to one request."""
+    if not (url := os.environ.get("AGENT_URL")):
+        raise RuntimeError("set AGENT_URL, as the top of agent.py says")
+    url = url.rstrip("/") + path
+    headers = {"Content-Type": content_type, "traceparent": traceparent, **headers}
+    if authorization := os.environ.get("AGENT_AUTHORIZATION"):
+        headers["Authorization"] = authorization
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=headers),
+                                    timeout=60) as answer:
+            return answer.read().decode()
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(f"{url} answered HTTP {error.code}: "
+                           f"{error.read(500).decode(errors='replace')}") from error
+
+
+def reply(messages, session_id, account, traceparent):
+    form = urllib.parse.urlencode({"message": messages[-1]["text"], "session_id": session_id,
+                                   "stream": "false"}).encode()
+    run = json.loads(_post(form, "application/x-www-form-urlencoded", traceparent))
+    if run["status"] != "COMPLETED":
+        raise RuntimeError(f"the run ended {run['status']}: {run.get('content')}")
+    return Reply(text=run["content"], calls=[_call(tool) for tool in run.get("tools") or []])
+
+
+def _call(tool):
+    call = {"name": tool["tool_name"], "arguments": tool["tool_args"], "result": tool["result"]}
+    return {**call, "error": str(tool["result"])} if tool.get("tool_call_error") else call

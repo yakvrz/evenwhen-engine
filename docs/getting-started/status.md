@@ -40,6 +40,11 @@ on every later 1.x version.
   `registration.json`. `validate` passes it with no warnings and no key, and `init` writes mocks to
   run it against. `evenwhen init --voice` writes a package reached on a call. It warns only that no
   scenario covers its rule on how soon the agent speaks.
+- **The chat connections.** Each package `evenwhen init --agent` writes has been connected to a running
+  agent of its kind, with a scripted model behind the agent, and held eight three-turn conversations at
+  once with its tool calls read back: Agno 3.3, LangGraph API 0.20, Mastra 1.89, OpenAI Agents SDK 0.27
+  and Vercel AI SDK 7.1. The `http` kind was checked the same way on an endpoint that calls no tools.
+  None has been in a judged run yet.
 - **A registered agent, run and judged.** The test suite runs and judges a package with
   `registration.json` and no Python connecting the agent, against a real server on localhost, with
   the simulated user and the judge scripted. Code checks read records through its hooks, the run

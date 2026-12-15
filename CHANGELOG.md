@@ -2,6 +2,13 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+- `init --agent <kind>` writes a package that reaches your own chat agent as it is, with no test
+  hooks: `agno`, `langgraph`, `mastra`, `openai-agents`, `vercel-ai`, or `http` for any other
+  endpoint. `init --agent` lists the kinds.
+- The lint settings `init` writes leave out `typings/`, where `validate` writes the editor's type stub.
+
 ## 1.0.0
 
 The first stable release. What it covers, and what has evidence behind it, is in

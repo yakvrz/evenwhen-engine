@@ -1,0 +1,32 @@
+data: {"type":"start"}
+
+data: {"type":"start-step"}
+
+data: {"type":"tool-input-start","toolCallId":"call_a9108a30","toolName":"weather"}
+
+data: {"type":"tool-input-delta","toolCallId":"call_a9108a30","inputTextDelta":"{\"city\": \"paris\"}"}
+
+data: {"type":"tool-input-available","toolCallId":"call_a9108a30","toolName":"weather","input":{"city":"paris"},"providerMetadata":{"openai":{"itemId":"fc_095ac683fb32421ebe9d2d34de7debce"}}}
+
+data: {"type":"tool-output-available","toolCallId":"call_a9108a30","output":{"state":"loading"},"providerMetadata":{"openai":{"itemId":"fc_095ac683fb32421ebe9d2d34de7debce"}},"preliminary":true}
+
+data: {"type":"tool-output-available","toolCallId":"call_a9108a30","output":{"state":"ready","temperature":72,"weather":"cloudy"},"providerMetadata":{"openai":{"itemId":"fc_095ac683fb32421ebe9d2d34de7debce"}},"preliminary":true}
+
+data: {"type":"tool-output-available","toolCallId":"call_a9108a30","output":{"state":"ready","temperature":72,"weather":"cloudy"},"providerMetadata":{"openai":{"itemId":"fc_095ac683fb32421ebe9d2d34de7debce"}}}
+
+data: {"type":"finish-step"}
+
+data: {"type":"start-step"}
+
+data: {"type":"text-start","id":"msg_cea7d38b3d6e4f61b6f4ed31af76c4d1","providerMetadata":{"openai":{"itemId":"msg_cea7d38b3d6e4f61b6f4ed31af76c4d1"}}}
+
+data: {"type":"text-delta","id":"msg_cea7d38b3d6e4f61b6f4ed31af76c4d1","delta":"Here is what I found: it is confirmed. Anything else?"}
+
+data: {"type":"text-end","id":"msg_cea7d38b3d6e4f61b6f4ed31af76c4d1","providerMetadata":{"openai":{"itemId":"msg_cea7d38b3d6e4f61b6f4ed31af76c4d1"}}}
+
+data: {"type":"finish-step"}
+
+data: {"type":"finish","finishReason":"stop"}
+
+data: [DONE]
+

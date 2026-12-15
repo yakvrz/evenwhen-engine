@@ -1,6 +1,6 @@
 ---
 name: operator-contract
-description: Connect an operator's agent and systems to a package before writing its rules - registration.json for a chat agent behind an HTTP endpoint or a voice agent behind a websocket, and two test hooks, with no Python; or agent.py with reply or speaks and environment.py with the account - and declare the agent's tools and its records.
+description: Connect an operator's agent and systems to a package before writing its rules - evenwhen init --agent for a chat agent as it is; registration.json and two test hooks, or environment.py, when rules check the operator's records; a websocket for a voice agent - and declare the agent's tools and its records.
 ---
 
 # Connecting the operator's agent and systems
@@ -15,8 +15,32 @@ optional.
 **Commands.** `evenwhen init`, `evenwhen tools` and `evenwhen validate`. Every command and flag is
 spelled out below where it's used.
 
-Use this skill when a package has no `registration.json`, or when `evenwhen validate` refuses one of
-its declarations.
+Use this skill when a package doesn't reach the operator's agent yet, or when `evenwhen validate`
+refuses one of its declarations.
+
+## A chat agent as it is
+
+Start here for a chat agent. It needs nothing added to the agent or the operator's systems:
+
+```bash
+evenwhen init <package> --agent <kind>
+evenwhen validate --package <package> --connect
+```
+
+`<kind>` is `agno`, `langgraph`, `mastra`, `openai-agents`, `vercel-ai`, or `http` for any other
+endpoint. Read how the operator's code serves the agent to choose it. Set what the top of the written
+`agent.py` names (`AGENT_URL`, or `AGENT_IMPORT` for `openai-agents`), and start the agent. `--connect`
+sends it one message and shows its answer and the tools it called. With `http`, change the fields
+`reply` sends and reads to the endpoint's own, and pass its tool calls as `calls` if its answer
+reports them.
+
+Then declare the tools ("Tools", below) and write the rules. Connect the operator's records only when
+a rule's code must read them, or a scenario needs an account in a certain state: fill in
+`create_account` and `snapshot` in `environment.py` ("The records and the account", below), keeping
+`reply`. Use `registration.json` and its hooks instead when the operator would rather add two HTTP
+routes than have test-data code in the package, and the agent exports OpenTelemetry spans.
+
+## A kit, or the example with hooks
 
 Start from a kit when one fits the operator's agent. `evenwhen init --kit` lists them: an online
 store's agent, a clinic's scheduling agent, and the customer service agents of a bank, a mobile and
@@ -37,7 +61,7 @@ operator's own. Every kit is written for chat. For an agent that answers calls, 
 that fits and add `speaks` to `agent.py` ("An agent on a call", below), so `evenwhen run --spoken`
 plays its scenarios as calls.
 
-When no kit fits, start with:
+For an example connected through `registration.json` and test hooks, use:
 
 ```bash
 evenwhen init <package>
@@ -48,9 +72,9 @@ through `registration.json`. Next to it, in `<package>-mocks/`, it writes mocks 
 staging API, the agent's service and the test hooks.
 
 A conversation is played between the agent (the operator's system as deployed) and the simulated
-user, which a model plays from each scenario's brief. Every rule applies to the agent. A chat agent
-behind an HTTP endpoint, or a voice agent behind a websocket, needs no code: declare the endpoint
-and two test hooks on the operator's staging systems ("Registering the agent" below; "An agent on a
+user, which a model plays from each scenario's brief. Every rule applies to the agent. With
+`registration.json`, a chat agent behind an HTTP endpoint or a voice agent behind a websocket needs
+no Python: declare the endpoint and two test hooks on the operator's staging systems ("Registering the agent" below; "An agent on a
 call" for what's particular to voice). `evenwhen init <package> --voice` writes the example on a
 call.
 
@@ -155,10 +179,11 @@ wrong shape, the message says which hook, what came back and what was expected. 
 counts as a failure of the operator's systems and never as a flag on the agent. If the agent hadn't
 replied yet, the conversation is played once more. If it had, the conversation ends there.
 
-## Adding `reply` to a voice agent
+## Writing `reply`
 
-A package that declares `speaks` in `agent.py` can also declare `reply`, which plays text
-conversations with the same agent. A registered agent, chat or voice, has no `reply`:
+`reply` in `agent.py` plays text conversations with the agent. `evenwhen init --agent` writes one;
+change it, or write your own, where the agent is served some other way. A package that declares
+`speaks` can also declare it. A package with `registration.json` has no `reply`:
 
 ```python
 from evenwhen.authoring import Reply

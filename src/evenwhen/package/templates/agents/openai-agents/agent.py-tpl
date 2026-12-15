@@ -1,0 +1,65 @@
+"""The agent, an OpenAI Agents SDK agent run in Evenwhen's own process.
+
+Set AGENT_IMPORT to the agent the customer reaches first, as module:name, such as
+support.agents:triage_agent. Install Evenwhen where your agent's code and the SDK are
+installed, and set PYTHONPATH to your code's directory if it isn't installed. If your tools
+read a context, give Runner.run a fresh one for each conversation.
+"""
+import asyncio
+import importlib
+import json
+import os
+import threading
+
+from evenwhen.authoring import Reply
+
+AGENT_NAME = "the agent"
+SIMULATED_USER_NAME = "the customer"
+TOOLS = {}
+
+#: Each conversation's session, and the agent that answered last in it.
+CONVERSATIONS = {}
+LOOPS = []
+STARTING = threading.Lock()
+
+
+def reply(messages, session_id, account, traceparent):
+    from agents import Runner, SQLiteSession
+
+    if session_id not in CONVERSATIONS:
+        module, _, name = os.environ.get("AGENT_IMPORT", "").partition(":")
+        if not name:
+            raise RuntimeError("set AGENT_IMPORT to module:name, as the top of agent.py says")
+        CONVERSATIONS[session_id] = (SQLiteSession(session_id),
+                                     getattr(importlib.import_module(module), name))
+    session, agent = CONVERSATIONS[session_id]
+    run = asyncio.run_coroutine_threadsafe(
+        Runner.run(agent, messages[-1]["text"], session=session), _loop()).result()
+    CONVERSATIONS[session_id] = (session, run.last_agent)
+    results = {_field(item.raw_item, "call_id"): item for item in run.new_items
+               if item.type in ("tool_call_output_item", "handoff_output_item")}
+    return Reply(text=str(run.final_output), calls=[
+        _call(item.raw_item, results.get(_field(item.raw_item, "call_id")))
+        for item in run.new_items if item.type in ("tool_call_item", "handoff_call_item")])
+
+
+def _loop():
+    """The one event loop every conversation runs on, so they can share the SDK's client."""
+    with STARTING:
+        if not LOOPS:
+            LOOPS.append(asyncio.new_event_loop())
+            threading.Thread(target=LOOPS[0].run_forever, daemon=True).start()
+    return LOOPS[0]
+
+
+def _call(made, result):
+    output = None
+    if result is not None:
+        output = getattr(result, "output", _field(result.raw_item, "output"))
+    return {"name": _field(made, "name") or _field(made, "type"),
+            "arguments": json.loads(_field(made, "arguments") or "{}"),
+            "result": json.loads(json.dumps(output, default=str))}
+
+
+def _field(item, name):
+    return item.get(name) if isinstance(item, dict) else getattr(item, name, None)

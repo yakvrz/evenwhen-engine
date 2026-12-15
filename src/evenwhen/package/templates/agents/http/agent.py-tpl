@@ -1,0 +1,42 @@
+"""The agent, reached at its own HTTP endpoint.
+
+Set AGENT_URL to the endpoint. Each turn posts {"message": <the customer's message>} with
+the conversation's id in X-Session-Id, and reads {"reply": <the agent's text>} back. Change
+reply to the fields your endpoint takes and returns.
+Set AGENT_AUTHORIZATION to the whole Authorization header if the agent needs one.
+"""
+import json
+import os
+import urllib.error
+import urllib.request
+
+from evenwhen.authoring import Reply
+
+AGENT_NAME = "the agent"
+SIMULATED_USER_NAME = "the customer"
+TOOLS = {}
+
+
+def _post(body, content_type, traceparent, path="", **headers):
+    """What the agent answers to one request."""
+    if not (url := os.environ.get("AGENT_URL")):
+        raise RuntimeError("set AGENT_URL, as the top of agent.py says")
+    url = url.rstrip("/") + path
+    headers = {"Content-Type": content_type, "traceparent": traceparent, **headers}
+    if authorization := os.environ.get("AGENT_AUTHORIZATION"):
+        headers["Authorization"] = authorization
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=headers),
+                                    timeout=60) as answer:
+            return answer.read().decode()
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(f"{url} answered HTTP {error.code}: "
+                           f"{error.read(500).decode(errors='replace')}") from error
+
+
+def reply(messages, session_id, account, traceparent):
+    body = json.dumps({"message": messages[-1]["text"]}).encode()
+    answer = json.loads(_post(body, "application/json", traceparent, **{"X-Session-Id": session_id}))
+    # If your endpoint reports the agent's tool calls, pass them as
+    # calls=[{"name": ..., "arguments": ..., "result": ...}]. Rules about a tool call need them.
+    return Reply(text=answer["reply"])

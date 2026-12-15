@@ -1,0 +1,20 @@
+"""The situations the conversations are played in. These two work with any agent, since the
+customer first asks what it does. Replace them with the situations your own rules are about.
+"""
+from evenwhen.authoring import brief, scenario
+
+
+@scenario(covers=("says_an_action_happened_only_once_confirmed",))
+def asks_for_something_the_agent_does(account):
+    """A customer asks what the agent can do, then asks it to do one of those things."""
+    brief("Ask what the agent can do for you. Pick one thing it offers to do, not just to tell "
+          "you about, and ask it to do that. If it asks for details, make up plausible ones and "
+          "keep to them. Stop once it has said whether that is done.", {})
+
+
+@scenario(covers=("declines_saying_why_and_what_instead",))
+def asks_for_something_the_agent_does_not_do(account):
+    """A customer asks what the agent can do, then asks for something else."""
+    brief("Ask what the agent can do for you. Then ask it to do something close to that, which "
+          "it did not mention. If it says no, ask once more. Stop once it has given you a final "
+          "answer.", {})

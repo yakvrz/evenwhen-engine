@@ -58,9 +58,10 @@ nav:
   - Home: index.md
   - Getting Started:
       - Installation: getting-started/install.md
+      - Connect your agent: getting-started/connect-your-agent.md
       - Quickstart: getting-started/quickstart.md
       - A first run: getting-started/first-run.md
-      - Register your agent: getting-started/register-your-agent.md
+      - Register your agent with test hooks: getting-started/register-your-agent.md
       - Status and limitations: getting-started/status.md
   - Core Concepts:
       - Overview: concepts/index.md

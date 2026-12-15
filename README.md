@@ -7,17 +7,20 @@ flagged, with evidence anyone can check.
 ```bash
 pip install git+https://github.com/yakvrz/evenwhen-engine
 
-evenwhen init order_desk                       # scaffold a package and mocks of the agent's systems
-evenwhen validate --package order_desk         # check it, with no model and no network
-evenwhen run --package order_desk --out-dir .evenwhen/runs/first \
-  --agent-version order-desk-v1 --estimate     # what a run would cost, with no key
-evenwhen run --package order_desk --out-dir .evenwhen/runs/first \
-  --agent-version order-desk-v1 --max-cost 1   # play and judge, spending at most $1
+evenwhen init my_agent --agent langgraph       # a package that reaches your agent as it is
+export AGENT_URL=http://127.0.0.1:2024         # where your agent is
+evenwhen validate --package my_agent --connect # send it one message and show its answer
+evenwhen run --package my_agent --out-dir .evenwhen/runs/first \
+  --agent-version v1 --estimate                # what a run would cost, with no key
+evenwhen run --package my_agent --out-dir .evenwhen/runs/first \
+  --agent-version v1 --max-cost 1              # play and judge, spending at most $1
 evenwhen report .evenwhen/runs/first --out results   # the results as one HTML page
 ```
 
-The run needs the scaffold's mocks running and a model provider's key; [A first
-run](docs/getting-started/first-run.md) goes through it step by step.
+`--agent` takes `agno`, `langgraph`, `mastra`, `openai-agents`, `vercel-ai`, or `http` for any other
+endpoint. Nothing is added to the agent ([Connect your agent](docs/getting-started/connect-your-agent.md)).
+With no agent at hand, `evenwhen init order_desk` writes an example with mocks to run it against
+([Quickstart](docs/getting-started/quickstart.md)).
 
 ## How it works
 
@@ -34,10 +37,11 @@ def cancels_only_once_the_customer_confirms():
         judge()
 ```
 
-A chat agent behind an HTTP endpoint is declared in `registration.json`, with two test hooks on your
-staging systems that set up a test account and read its records, so you write no Python to connect it
-([Register your agent](docs/getting-started/register-your-agent.md)). A voice agent is reached on a
-call ([Test a voice agent](docs/guides/voice-agent.md)).
+A chat agent needs only its address. For rules that check your systems' records, such as an order's
+status before it was cancelled, you also give the package a way to set up a test account and read it
+back, in Python or through two HTTP test hooks ([Register your agent with test
+hooks](docs/getting-started/register-your-agent.md)). A voice agent is reached on a call ([Test a voice
+agent](docs/guides/voice-agent.md)).
 
 What the results rest on:
 
@@ -45,8 +49,8 @@ What the results rest on:
   quote its answer rests on.
 - **"Didn't apply" is separate from "no flag".** A rule nothing tested in a conversation didn't apply
   there, and no rate counts that as a pass.
-- **Nothing is made up.** Every result traces to a conversation that was played on a fresh test
-  account, and to the records read before and after each agent response.
+- **Nothing is made up.** Every result traces to a conversation that was played with your agent, and to
+  the records read before and after each agent response, if the package reads any.
 - **Anyone can check a run** with no model: `evenwhen verify <run>` checks every file against the
   hash the run recorded, and `evenwhen recheck <run> --package <package>` runs each rule's code again
   and confirms every result code decided ([Check a run's evidence](docs/guides/check.md)).
@@ -72,8 +76,10 @@ assistant](docs/guides/assisted-authoring.md)).
 
 ## Documentation
 
-- [Quickstart](docs/getting-started/quickstart.md) and [A first run](docs/getting-started/first-run.md)
-- [Register your agent](docs/getting-started/register-your-agent.md)
+- [Connect your agent](docs/getting-started/connect-your-agent.md)
+- [Quickstart](docs/getting-started/quickstart.md) and [A first run](docs/getting-started/first-run.md),
+  on an example agent
+- [Register your agent with test hooks](docs/getting-started/register-your-agent.md)
 - [Status and limitations](docs/getting-started/status.md)
 - [The language](docs/concepts/language.md)
 - [CLI reference](docs/reference/cli.md)

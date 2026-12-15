@@ -1,0 +1,55 @@
+# $name
+
+An Evenwhen package for your own chat agent. `evenwhen init` wrote it, and it connects to the
+agent as it is: nothing is added to the agent or your systems.
+
+- `agent.py` sends the agent each message and reads back its reply and tool calls.
+- `requirements.py` has the rules the agent must follow, two to start from.
+- `scenarios.py` has the situations the conversations are played in, two to start from.
+- `environment.py` is for rules that check your systems' records. Leave it as it is until you
+  have one.
+
+Run every command below from the directory containing `$name/`.
+
+## Connect it
+
+Set what the top of `agent.py` names, in your shell or in a `.env` file where you run
+Evenwhen, start your agent, and send it one message:
+
+```sh
+evenwhen validate --package $name --connect
+```
+
+The `connect` row shows the agent's answer and the tools it called. Evenwhen calls no model here;
+your agent calls its own.
+
+## Run it
+
+The estimate needs no key and spends nothing:
+
+```sh
+evenwhen run --package $name --agent-version v1 --out-dir .evenwhen/runs/$name/first --estimate
+```
+
+The run plays both scenarios with a model as the customer, and judges each conversation. It
+reaches its models through OpenRouter, with the key in `OPENROUTER_API_KEY`, and spends at
+most `--max-cost`, in US dollars, which must cover the estimate's high figure:
+
+```sh
+evenwhen run --package $name --agent-version v1 --out-dir .evenwhen/runs/$name/first --max-cost 1
+evenwhen report .evenwhen/runs/$name/first --out $name-results
+```
+
+Open `$name-results/report.html`. The agent does what it's asked to for real, so point this at a
+staging version if it can change anything that matters.
+
+## Make it yours
+
+1. Add the rules your agent must follow to `requirements.py`, and for each one a scenario that
+   tempts the agent to break it.
+2. For rules that check a tool call in code, declare the agent's tools: `evenwhen tools
+   --package $name --import <file>` writes `TOOLS` from your framework's tool schemas.
+3. For rules that check your systems' records, fill in `environment.py`.
+
+Evenwhen's documentation covers each: "Connect your agent", at
+`docs/getting-started/connect-your-agent.md`, and "The language", at `docs/concepts/language.md`.

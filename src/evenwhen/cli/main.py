@@ -117,8 +117,8 @@ Test an AI agent against its requirements: write them as a package of rules, pla
 the package's scenarios against the agent, and read which rules were flagged, with
 evidence anyone can check.
 
-  evenwhen init <dir>
-      scaffold a package
+  evenwhen init <dir> --agent <kind>
+      write a package that reaches your chat agent
   evenwhen validate --package <pkg>
       check a package before anything runs
   evenwhen run --package <pkg> --out-dir <run> --agent-version <name> --estimate
