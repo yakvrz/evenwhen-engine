@@ -44,7 +44,7 @@ airline-desk = [
 # hears how the agent said a number, for its says_numbers_in_groups: imported only
 # when they run. torch and torchaudio are released together, and are held to one
 # release.
-voice = ["speechbrain>=1.1,<2", "torch==2.11.*", "torchaudio==2.11.*", "transformers>=5,<6"]
+voice = ["speechbrain>=1.1,<2", "torch>=2.11,<2.16", "torchaudio==2.11.*", "transformers>=5,<6"]
 dev = [
   "pytest>=8.0",
   # Runs the suite in parallel (the default addopts below). Safe because every
