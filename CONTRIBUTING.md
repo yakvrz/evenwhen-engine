@@ -32,7 +32,7 @@ git diff --check                   # trailing whitespace and conflict markers
 
 `mkdocs build --strict` needs the docs extras (`pip install -e '.[docs]'`).
 
-The behaviour tier is the default and takes well under a minute. The gate tier
+The behaviour tier is the default and takes two to three minutes. The gate tier
 is change-independent — run it once, at the landing boundary. While iterating,
 run the one directory you touched (`pytest tests/package`); a scoped run is
 never the basis for "the suite is green".
